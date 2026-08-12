@@ -72,14 +72,21 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 		// Moving
 		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ThisClass::Move);
+		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Completed, this, &ThisClass::MoveEnd);//for gamepad
 		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ThisClass::Look);
 
 		// Looking
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ThisClass::Look);
 		
-		//Dodge & Sprint
-		EnhancedInputComponent->BindAction(DodgeOrSprintAction, ETriggerEvent::Started, this, &ThisClass::DashPressed);
-		EnhancedInputComponent->BindAction(DodgeOrSprintAction, ETriggerEvent::Completed, this, &ThisClass::DashReleased);
+		//Dodge & Sprint （keyboard）
+		EnhancedInputComponent->BindAction(DodgeOrSprintAction, ETriggerEvent::Started, this, &ThisClass::DashKeyPressed);
+		EnhancedInputComponent->BindAction(DodgeOrSprintAction, ETriggerEvent::Completed, this, &ThisClass::DashKeyReleased);
+		
+		//Dodge
+		EnhancedInputComponent->BindAction(DodgeAction, ETriggerEvent::Started, this, &ThisClass::Dodge);
+		
+		//Sprint
+		EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Started, this, &ThisClass::DoSprint);
 	}
 	else
 	{
@@ -89,11 +96,23 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 void ACPlayerCharacter::Move(const FInputActionValue& Value)
 {
-	// input is a Vector2D
-	FVector2D MovementVector = Value.Get<FVector2D>();
-
-	// route the input
+	const FVector2D MovementVector = Value.Get<FVector2D>();
+		
+	
+	
+	/*UE_LOG(LogTemp, Warning, TEXT("Move: X=%f Y=%f"), 
+	MovementVector.X, MovementVector.Y);*/
 	DoMove(MovementVector.X, MovementVector.Y);
+	
+}
+
+void ACPlayerCharacter::MoveEnd()
+{
+	if (bIsSprinting)
+	{
+		DoSprintEnd();
+		//UE_LOG(LogTemp,Display, TEXT("Gamepad Sprint End"));
+	}
 }
 
 void ACPlayerCharacter::Look(const FInputActionValue& Value)
@@ -105,7 +124,21 @@ void ACPlayerCharacter::Look(const FInputActionValue& Value)
 	DoLook(LookAxisVector.X, LookAxisVector.Y);
 }
 
+void ACPlayerCharacter::SprintStart(const FInputActionValue& Value)
+{
+	DoSprintStart();
+}
 
+void ACPlayerCharacter::SprintEnd(const FInputActionValue& Value)
+{
+	DoSprintEnd();
+}
+
+
+void ACPlayerCharacter::Dodge(const FInputActionValue& Value)
+{
+	DoDodge();
+}
 
 
 void ACPlayerCharacter::DoMove(float Right, float Forward)
@@ -142,16 +175,18 @@ void ACPlayerCharacter::DoLook(float Yaw, float Pitch)
 
 void ACPlayerCharacter::DoJumpStart()
 {
+	
 	Jump();
 }
 
 void ACPlayerCharacter::DoJumpEnd()
 {
+	
 	StopJumping();
 }
 
 
-void ACPlayerCharacter::DashPressed(const FInputActionValue& Value)
+void ACPlayerCharacter::DashKeyPressed(const FInputActionValue& Value)
 {
 
 	//timer计时器
@@ -164,7 +199,7 @@ void ACPlayerCharacter::DashPressed(const FInputActionValue& Value)
 		false);
 }
 
-void ACPlayerCharacter::DashReleased(const FInputActionValue& Value)
+void ACPlayerCharacter::DashKeyReleased(const FInputActionValue& Value)
 {
 	//清除timer
 	GetWorldTimerManager().ClearTimer(SprintTimerHandle);
@@ -185,15 +220,29 @@ void ACPlayerCharacter::DoDodge()
 	UE_LOG(LogTemp,Display, TEXT(" Dodge"));
 }
 
-void ACPlayerCharacter::DoSprintStart()
+void ACPlayerCharacter::DoSprint()
 {
+	if (!bIsSprinting)
+	{
+		DoSprintStart();
+	}
+	else
+	{
+		DoSprintEnd();
+	}
+}
+
+void ACPlayerCharacter::DoSprintStart()
+{	
 	bIsSprinting = true;
+	GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
 	UE_LOG(LogTemp,Display, TEXT(" Sprint Start"));
 }
 
 void ACPlayerCharacter::DoSprintEnd()
 {
 	bIsSprinting = false;
+	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
 	UE_LOG(LogTemp,Display, TEXT(" Sprint End"));
 }
 

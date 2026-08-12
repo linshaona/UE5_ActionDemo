@@ -42,9 +42,6 @@ public:
 	UCameraComponent* FollowCamera;
 	
 
-	bool bIsSprinting = false;
-	FTimerHandle SprintTimerHandle;
-	const float DodgeTime = 0.3f;
 protected:
 
 	/** Jump Input Action */
@@ -67,18 +64,40 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> DodgeOrSprintAction;
 	
-
+	//Gamepad
+	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<UInputAction> SprintAction;
+	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<UInputAction> DodgeAction;
+	
+	
+	//Sprint and Dodge(Keyboard)
+	bool bIsSprinting = false;
+	FTimerHandle SprintTimerHandle;
+	const float DodgeTime = 0.3f;
+	
+	
+	const float WalkSpeed = 500.0f;
+	const float SprintSpeed = 700.0f;
+protected:
 	/** Called for movement input */
 	void Move(const FInputActionValue& Value);
+	void MoveEnd();
 
 	/** Called for looking input */
 	void Look(const FInputActionValue& Value);
 	
-	void DodgeOrSprint(const FInputActionInstance& Instance);
+
+	void SprintStart(const FInputActionValue& Value);
+	void SprintEnd(const FInputActionValue& Value);
 	
-	//检测冲刺还是闪避,使用timer计算键位按下和释放的时间差
-	void DashPressed(const FInputActionValue& Value);
-	void DashReleased(const FInputActionValue& Value);
+	void Dodge(const FInputActionValue& Value);
+	
+	//检测冲刺还是闪避,使用timer计算键位按下和释放的时间差(Keyboard)
+	void DashKeyPressed(const FInputActionValue& Value);
+	void DashKeyReleased(const FInputActionValue& Value);
+	
+	
 
 public:
 
@@ -100,6 +119,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoDodge();
+	
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoSprint();
 	
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoSprintStart();

@@ -28,7 +28,9 @@ public:
 	
 	
 protected:
-
+	bool bAlive{false};
 	
 public:
+	bool GetAlive() const {return bAlive;} ;
+	void SetAlive(const bool&Value){bAlive=Value;}
 };
