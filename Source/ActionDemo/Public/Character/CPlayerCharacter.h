@@ -72,13 +72,23 @@ protected:
 	
 	
 	//Sprint and Dodge(Keyboard)
+	bool bSprintPressed = false;
+	bool bHasMoveInput = false;
 	bool bIsSprinting = false;
 	FTimerHandle SprintTimerHandle;
 	const float DodgeTime = 0.3f;
 	
+	UPROPERTY(EditAnywhere, Category="Movement")
+	float WalkSpeed = 500.0f;
+	UPROPERTY(EditAnywhere, Category="Movement")
+	float SprintSpeed = 700.0f;
+	UPROPERTY(EditAnywhere, Category="Movement")
+	float SpeedInterpRate = 5.f;
 	
-	const float WalkSpeed = 500.0f;
-	const float SprintSpeed = 700.0f;
+	float TargetSpeed=0.0f;
+	
+	
+	bool bIsLocked = false;
 protected:
 	/** Called for movement input */
 	void Move(const FInputActionValue& Value);
@@ -128,13 +138,27 @@ public:
 	
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoSprintEnd();
-public:
+	
 
+	
 	/** Returns CameraBoom subobject **/
 	FORCEINLINE class USpringArmComponent* GetCameraBoom() const { return CameraBoom; }
 
 	/** Returns FollowCamera subobject **/
 	FORCEINLINE class UCameraComponent* GetFollowCamera() const { return FollowCamera; }
 
+	UFUNCTION(BlueprintCallable, Category="Input")
+	bool GetIsSprinting() const { return bIsSprinting; }
+	
+	UFUNCTION(BlueprintCallable, Category="Input")
+	void SetLockOn(const bool Value);
+	
+	UFUNCTION(BlueprintCallable, Category="Input")
+	bool GetLocked() const { return bIsLocked; }
 
+	UFUNCTION(BlueprintCallable, Category="Input")
+	bool GetHasMoveInput() const { return bHasMoveInput; };
+	
+	UFUNCTION(BlueprintCallable, Category="Input")
+	void SetMovement(const bool Value);
 };

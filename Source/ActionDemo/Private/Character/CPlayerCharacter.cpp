@@ -51,12 +51,25 @@ void ACPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	
+	TargetSpeed = WalkSpeed;
 }
 
 // Called every frame
 void ACPlayerCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+	
+	float CurrentSpeed =
+	 GetCharacterMovement()->MaxWalkSpeed;
+
+	float NewSpeed = FMath::FInterpTo(
+		CurrentSpeed,
+		TargetSpeed,
+		DeltaTime,
+		SpeedInterpRate
+	);
+
+	GetCharacterMovement()->MaxWalkSpeed = NewSpeed;
 }
 
 // Called to bind functionality to input
@@ -96,9 +109,17 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 void ACPlayerCharacter::Move(const FInputActionValue& Value)
 {
-	const FVector2D MovementVector = Value.Get<FVector2D>();
+
 		
+	const FVector2D MovementVector = Value.Get<FVector2D>();
 	
+	bHasMoveInput = !MovementVector.IsNearlyZero();
+	
+	if(bSprintPressed && bHasMoveInput)
+	{
+		DoSprintStart();
+	}
+
 	
 	/*UE_LOG(LogTemp, Warning, TEXT("Move: X=%f Y=%f"), 
 	MovementVector.X, MovementVector.Y);*/
@@ -108,10 +129,11 @@ void ACPlayerCharacter::Move(const FInputActionValue& Value)
 
 void ACPlayerCharacter::MoveEnd()
 {
-	if (bIsSprinting)
+	bHasMoveInput = false;
+
+	if(bIsSprinting)
 	{
 		DoSprintEnd();
-		//UE_LOG(LogTemp,Display, TEXT("Gamepad Sprint End"));
 	}
 }
 
@@ -190,7 +212,8 @@ void ACPlayerCharacter::DashKeyPressed(const FInputActionValue& Value)
 {
 
 	//timer计时器
-
+	bSprintPressed = true;
+	
 	GetWorldTimerManager().SetTimer(
 		SprintTimerHandle,
 		this,
@@ -202,6 +225,7 @@ void ACPlayerCharacter::DashKeyPressed(const FInputActionValue& Value)
 void ACPlayerCharacter::DashKeyReleased(const FInputActionValue& Value)
 {
 	//清除timer
+	bSprintPressed = false;
 	GetWorldTimerManager().ClearTimer(SprintTimerHandle);
 	
 	if (!bIsSprinting)
@@ -235,14 +259,41 @@ void ACPlayerCharacter::DoSprint()
 void ACPlayerCharacter::DoSprintStart()
 {	
 	bIsSprinting = true;
-	GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
+	//bSprintPressed = true;
+	TargetSpeed = SprintSpeed;
 	UE_LOG(LogTemp,Display, TEXT(" Sprint Start"));
 }
 
 void ACPlayerCharacter::DoSprintEnd()
 {
+	//bSprintPressed = false;
 	bIsSprinting = false;
-	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	TargetSpeed = WalkSpeed;
 	UE_LOG(LogTemp,Display, TEXT(" Sprint End"));
 }
+
+void ACPlayerCharacter::SetLockOn(const bool Value)
+{
+	bIsLocked = Value;
+	SetMovement(Value);
+	//TO DO View locked
+}
+
+void ACPlayerCharacter::SetMovement(const bool Value)
+{
+	if (Value)
+	{
+		GetCharacterMovement()->bOrientRotationToMovement = false;
+
+		bUseControllerRotationYaw = true;
+	}
+	else
+	{
+		GetCharacterMovement()->bOrientRotationToMovement = true;
+
+		bUseControllerRotationYaw = false;
+	}
+}
+
+
 
