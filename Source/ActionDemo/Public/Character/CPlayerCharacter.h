@@ -7,6 +7,7 @@
 #include "CPlayerCharacter.generated.h"
 
 
+class UCLockedTargetComponent;
 struct FInputActionInstance;
 class USpringArmComponent;
 class UCameraComponent;
@@ -70,6 +71,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> DodgeAction;
 	
+	UPROPERTY(EditAnywhere, Category="Component")
+	TObjectPtr<UCLockedTargetComponent> LockedComp;
+	
+	
+	
+	UPROPERTY(VisibleAnywhere, Category="Input")
+	FVector2D MovementVector{};
 	
 	//Sprint and Dodge(Keyboard)
 	bool bSprintPressed = false;
@@ -83,12 +91,11 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Movement")
 	float SprintSpeed = 700.0f;
 	UPROPERTY(EditAnywhere, Category="Movement")
-	float SpeedInterpRate = 5.f;
+	float SpeedSwitchInterpRate = 5.f;
 	
 	float TargetSpeed=0.0f;
 	
-	
-	bool bIsLocked = false;
+
 protected:
 	/** Called for movement input */
 	void Move(const FInputActionValue& Value);
@@ -107,6 +114,9 @@ protected:
 	void DashKeyPressed(const FInputActionValue& Value);
 	void DashKeyReleased(const FInputActionValue& Value);
 	
+	void HandleShiftSwitchInterp(float DeltaTime) const;
+	
+	//锁定
 	
 
 public:
@@ -114,10 +124,15 @@ public:
 	/** Handles move inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoMove(float Right, float Forward);
+	
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoLockedMove(float Right, float Forward);
 
 	/** Handles look inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoLook(float Yaw, float Pitch);
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoLockedLook(float Yaw, float Pitch);
 
 	/** Handles jump pressed inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
@@ -139,6 +154,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoSprintEnd();
 	
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoLocked();
+	//UFUNCTION(BlueprintCallable, Category="Input")
+	//virtual void DoLookAtTarget(float DeltaTime);
 
 	
 	/** Returns CameraBoom subobject **/
@@ -150,15 +169,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	bool GetIsSprinting() const { return bIsSprinting; }
 	
-	UFUNCTION(BlueprintCallable, Category="Input")
-	void SetLockOn(const bool Value);
-	
-	UFUNCTION(BlueprintCallable, Category="Input")
-	bool GetLocked() const { return bIsLocked; }
+
 
 	UFUNCTION(BlueprintCallable, Category="Input")
 	bool GetHasMoveInput() const { return bHasMoveInput; };
-	
-	UFUNCTION(BlueprintCallable, Category="Input")
-	void SetMovement(const bool Value);
+
 };

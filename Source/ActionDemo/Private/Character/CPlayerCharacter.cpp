@@ -6,6 +6,7 @@
 #include "EnhancedInputComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/CLockedTargetComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 
@@ -52,6 +53,8 @@ void ACPlayerCharacter::BeginPlay()
 	Super::BeginPlay();
 	
 	TargetSpeed = WalkSpeed;
+	
+	LockedComp = FindComponentByClass<UCLockedTargetComponent>();
 }
 
 // Called every frame
@@ -59,17 +62,9 @@ void ACPlayerCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	
-	float CurrentSpeed =
-	 GetCharacterMovement()->MaxWalkSpeed;
-
-	float NewSpeed = FMath::FInterpTo(
-		CurrentSpeed,
-		TargetSpeed,
-		DeltaTime,
-		SpeedInterpRate
-	);
-
-	GetCharacterMovement()->MaxWalkSpeed = NewSpeed;
+	HandleShiftSwitchInterp(DeltaTime);
+	
+	
 }
 
 // Called to bind functionality to input
@@ -109,9 +104,7 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 void ACPlayerCharacter::Move(const FInputActionValue& Value)
 {
-
-		
-	const FVector2D MovementVector = Value.Get<FVector2D>();
+	MovementVector = Value.Get<FVector2D>();
 	
 	bHasMoveInput = !MovementVector.IsNearlyZero();
 	
@@ -123,8 +116,15 @@ void ACPlayerCharacter::Move(const FInputActionValue& Value)
 	
 	/*UE_LOG(LogTemp, Warning, TEXT("Move: X=%f Y=%f"), 
 	MovementVector.X, MovementVector.Y);*/
-	DoMove(MovementVector.X, MovementVector.Y);
-	
+	/*if (LockedComp->GetLocked())
+	{
+		DoLockedMove(MovementVector.X, MovementVector.Y);
+	}
+	else
+	{
+		DoMove(MovementVector.X, MovementVector.Y);
+	}*/
+	DoMove(MovementVector.X,MovementVector.Y);
 }
 
 void ACPlayerCharacter::MoveEnd()
@@ -183,9 +183,17 @@ void ACPlayerCharacter::DoMove(float Right, float Forward)
 	}
 }
 
-void ACPlayerCharacter::DoLook(float Yaw, float Pitch)
+void ACPlayerCharacter::DoLockedMove(float Right, float Forward)
 {
 	if (GetController() != nullptr)
+	{
+		
+	}
+}
+
+void ACPlayerCharacter::DoLook(float Yaw, float Pitch)
+{
+	if (GetController() != nullptr&&!LockedComp->GetLocked())
 	{
 		// add yaw and pitch input to controller
 		AddControllerYawInput(Yaw);
@@ -193,6 +201,13 @@ void ACPlayerCharacter::DoLook(float Yaw, float Pitch)
 	}
 }
 
+void ACPlayerCharacter::DoLockedLook(float Yaw, float Pitch)
+{
+	if (GetController() != nullptr)
+	{
+		
+	}
+}
 
 
 void ACPlayerCharacter::DoJumpStart()
@@ -239,6 +254,22 @@ void ACPlayerCharacter::DashKeyReleased(const FInputActionValue& Value)
 	
 }
 
+void ACPlayerCharacter::HandleShiftSwitchInterp(float DeltaTime) const
+{
+	float CurrentSpeed =
+	 GetCharacterMovement()->MaxWalkSpeed;
+
+	float NewSpeed = FMath::FInterpTo(
+		CurrentSpeed,
+		TargetSpeed,
+		DeltaTime,
+		SpeedSwitchInterpRate
+	);
+
+	GetCharacterMovement()->MaxWalkSpeed = NewSpeed;
+	//UE_LOG(LogTemp, Warning, TEXT("NewSpeed: %f"), NewSpeed);
+}
+
 void ACPlayerCharacter::DoDodge()
 {
 	UE_LOG(LogTemp,Display, TEXT(" Dodge"));
@@ -261,7 +292,7 @@ void ACPlayerCharacter::DoSprintStart()
 	bIsSprinting = true;
 	//bSprintPressed = true;
 	TargetSpeed = SprintSpeed;
-	UE_LOG(LogTemp,Display, TEXT(" Sprint Start"));
+	//UE_LOG(LogTemp,Display, TEXT(" Sprint Start"));
 }
 
 void ACPlayerCharacter::DoSprintEnd()
@@ -269,31 +300,14 @@ void ACPlayerCharacter::DoSprintEnd()
 	//bSprintPressed = false;
 	bIsSprinting = false;
 	TargetSpeed = WalkSpeed;
-	UE_LOG(LogTemp,Display, TEXT(" Sprint End"));
+	//UE_LOG(LogTemp,Display, TEXT(" Sprint End"));
 }
 
-void ACPlayerCharacter::SetLockOn(const bool Value)
+void ACPlayerCharacter::DoLocked()
 {
-	bIsLocked = Value;
-	SetMovement(Value);
-	//TO DO View locked
+	
 }
 
-void ACPlayerCharacter::SetMovement(const bool Value)
-{
-	if (Value)
-	{
-		GetCharacterMovement()->bOrientRotationToMovement = false;
-
-		bUseControllerRotationYaw = true;
-	}
-	else
-	{
-		GetCharacterMovement()->bOrientRotationToMovement = true;
-
-		bUseControllerRotationYaw = false;
-	}
-}
 
 
 
