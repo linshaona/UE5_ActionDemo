@@ -9,6 +9,7 @@
 #include "Components/CLockedTargetComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Net/UnrealNetwork.h"
 
 
 // Sets default values
@@ -45,6 +46,12 @@ ACPlayerCharacter::ACPlayerCharacter()
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
+	
+	GetCharacterMovement()->MaxAcceleration = 1200.f;
+	GetCharacterMovement()->BrakingDecelerationWalking = 1500.f;
+	GetCharacterMovement()->GroundFriction = 8.f;
+	
+	bReplicates = true;
 }
 
 // Called when the game starts or when spawned
@@ -52,9 +59,15 @@ void ACPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	
-	TargetSpeed = WalkSpeed;
+	//TargetSpeed = WalkSpeed;
 	
 	LockedComp = FindComponentByClass<UCLockedTargetComponent>();
+	
+	if (LockedComp)
+	{
+		//加委托监听
+		LockedComp->OnLockStateChanged.AddDynamic(this, &ACPlayerCharacter::SetLockedMovement);
+	}
 }
 
 // Called every frame
@@ -62,8 +75,8 @@ void ACPlayerCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	
-	HandleShiftSwitchInterp(DeltaTime);
-	
+	//HandleShiftSwitchInterp(DeltaTime);
+	 
 	
 }
 
@@ -95,11 +108,21 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 		
 		//Sprint
 		EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Started, this, &ThisClass::DoSprint);
+		
+		//Lock
+		EnhancedInputComponent->BindAction(LockAction, ETriggerEvent::Started, this, &ThisClass::Locked);
 	}
 	else
 	{
 		UE_LOG(LogTemp, Error, TEXT("'%s' Failed to find an Enhanced Input component! This template is built to use the Enhanced Input system. If you intend to use the legacy system, then you will need to update this C++ file."), *GetNameSafe(this));
 	}
+}
+
+void ACPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	
+	DOREPLIFETIME(ACPlayerCharacter, bIsSprinting);
 }
 
 void ACPlayerCharacter::Move(const FInputActionValue& Value)
@@ -154,6 +177,11 @@ void ACPlayerCharacter::SprintStart(const FInputActionValue& Value)
 void ACPlayerCharacter::SprintEnd(const FInputActionValue& Value)
 {
 	DoSprintEnd();
+}
+
+void ACPlayerCharacter::OnRep_IsSprinting()
+{
+	GetCharacterMovement()->MaxWalkSpeed = bIsSprinting ? SprintSpeed : WalkSpeed;
 }
 
 
@@ -256,18 +284,73 @@ void ACPlayerCharacter::DashKeyReleased(const FInputActionValue& Value)
 
 void ACPlayerCharacter::HandleShiftSwitchInterp(float DeltaTime) const
 {
-	float CurrentSpeed =
-	 GetCharacterMovement()->MaxWalkSpeed;
+	const float Target =
+		bIsSprinting ? SprintSpeed : WalkSpeed;
 
-	float NewSpeed = FMath::FInterpTo(
-		CurrentSpeed,
-		TargetSpeed,
+	const float Current =
+		GetCharacterMovement()->MaxWalkSpeed;
+
+	const float NewSpeed = FMath::FInterpTo(
+		Current,
+		Target,
 		DeltaTime,
 		SpeedSwitchInterpRate
 	);
-
+	
 	GetCharacterMovement()->MaxWalkSpeed = NewSpeed;
 	//UE_LOG(LogTemp, Warning, TEXT("NewSpeed: %f"), NewSpeed);
+}
+
+void ACPlayerCharacter::Locked()
+{
+	if (LockedComp)
+	{
+		LockedComp->SetLocked(!LockedComp->GetLocked());
+		DoLocked(LockedComp->GetLocked());
+		//DoLocked(true);
+	}
+}
+
+void ACPlayerCharacter::SetLockedMovement(const bool Value)
+{
+	if (GetCharacterMovement() == nullptr) return;
+	
+	if (Value)
+	{
+		/*GetCharacterMovement()->bOrientRotationToMovement = false;
+
+		//bUseControllerRotationYaw = true;
+		//平滑插值转身
+		GetCharacterMovement()->bUseControllerDesiredRotation = true;
+		GetCharacterMovement()->RotationRate = FRotator(0.f, 270.0f, 0.f); */
+		
+		// 关键点 1：严禁直接开启 bUseControllerRotationYaw
+		bUseControllerRotationYaw = false;
+
+		// 关键点 2：关闭自由朝向移动
+		GetCharacterMovement()->bOrientRotationToMovement = false;
+
+		// 关键点 3：开启期望平滑转向，并设置平滑角速度
+		GetCharacterMovement()->bUseControllerDesiredRotation = true;
+		GetCharacterMovement()->RotationRate = FRotator(0.0f, 400.0f, 0.0f);
+	}
+	else
+	{
+		/*GetCharacterMovement()->bOrientRotationToMovement = true;
+		GetCharacterMovement()->bUseControllerDesiredRotation = false;
+		bUseControllerRotationYaw = false;*/
+		
+		bUseControllerRotationYaw = false;
+		GetCharacterMovement()->bUseControllerDesiredRotation = false;
+		GetCharacterMovement()->bOrientRotationToMovement = true;
+		GetCharacterMovement()->RotationRate = FRotator(0.0f, 500.0f, 0.0f);
+		
+	}
+}
+
+void ACPlayerCharacter::ServerSetLockedMovement_Implementation(bool bLocked)
+{
+	SetLockedMovement(bLocked);
 }
 
 void ACPlayerCharacter::DoDodge()
@@ -289,22 +372,83 @@ void ACPlayerCharacter::DoSprint()
 
 void ACPlayerCharacter::DoSprintStart()
 {	
-	bIsSprinting = true;
+	if (HasAuthority())
+	{
+		bIsSprinting = true;
+		GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
+	}
+	else
+	{
+		GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
+		ServerStartSprint();
+	}
+	
+	if (LockedComp)
+	{
+		if (LockedComp->GetLocked())
+		{
+			SetLockedMovement(false);
+		}
+	}
 	//bSprintPressed = true;
-	TargetSpeed = SprintSpeed;
+	//TargetSpeed = SprintSpeed;
 	//UE_LOG(LogTemp,Display, TEXT(" Sprint Start"));
 }
 
+void ACPlayerCharacter::ServerStartSprint_Implementation()
+{
+	bIsSprinting = true;
+	GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
+
+}
+
+
 void ACPlayerCharacter::DoSprintEnd()
 {
-	//bSprintPressed = false;
-	bIsSprinting = false;
-	TargetSpeed = WalkSpeed;
+	if (HasAuthority())
+	{
+		bIsSprinting = false;
+		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	
+	}
+	else
+	{
+		ServerStopSprint();
+		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	}
+	if (LockedComp)
+	{
+		if (LockedComp->GetLocked())
+		{
+			SetLockedMovement(true);
+		}
+	}
+	//TargetSpeed = WalkSpeed;
 	//UE_LOG(LogTemp,Display, TEXT(" Sprint End"));
 }
 
-void ACPlayerCharacter::DoLocked()
+void ACPlayerCharacter::ServerStopSprint_Implementation()
 {
+	bIsSprinting = false;
+	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+	if (LockedComp)
+	{
+		if (LockedComp->GetLocked())
+		{
+			SetLockedMovement(true);
+		}
+	}
+}
+
+void ACPlayerCharacter::DoLocked(const bool Value)
+{
+	if (!LockedComp) return;
+	
+	//SetLockedMovement(Value);	
+	LockedComp->HandleLocked(Value);
+	/*LockedComp->SetLocked(Value);
+	LockedComp->SetEnableCameraTracking(Value);
+	LockedComp->LookAtLockedTarget(GetWorld()->GetDeltaSeconds());*/
 	
 }
 

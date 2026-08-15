@@ -27,6 +27,8 @@ struct FTargetCandidate
 		return TotalScore < Other.TotalScore;
 	}
 };
+//委托声明
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnLockStateChanged, bool, bIsLocked);
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class ACTIONDEMO_API UCLockedTargetComponent : public UActorComponent
@@ -42,6 +44,7 @@ protected:
 	// Called when the game starts
 	virtual void BeginPlay() override;
 
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 public:
 	// Called every frame
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
@@ -55,11 +58,13 @@ protected:
 	UPROPERTY(EditAnywhere)
 	FName EnemyTag = TEXT("Enemy");
 	
-	UPROPERTY(VisibleAnywhere)
-	TObjectPtr<AActor> CurTargetActor;
+	//UPROPERTY(VisibleAnywhere,Replicated)
+	//TObjectPtr<AActor> CurTargetActor;
 	
+	UPROPERTY(ReplicatedUsing = OnRep_IsLocked, VisibleAnywhere, BlueprintReadOnly, Category = "LockOn")
 	bool bIsLocked{false};
-	UPROPERTY()
+	
+	UPROPERTY(VisibleAnywhere,Replicated)
 	TObjectPtr<AActor> CurLockedTarget;
 	
 	UPROPERTY(EditAnywhere)
@@ -72,6 +77,9 @@ protected:
 	float LockedPitchOffset {-20.0f};
 	//UPROPERTY(EditAnywhere)
 	//FVector LockedTargetOffset{0.0f,0.0f,30.0f};//距离物体的一个锁定点
+	
+	UPROPERTY(Replicated, BlueprintReadWrite, Category="Locked")
+	bool bEnableCameraTracking{false}; 
 
 public:
 	UFUNCTION(BlueprintCallable, Category="Locked")
@@ -85,14 +93,12 @@ public:
 	AActor* FindBestScreenTarget(AActor* OwningPlayer, float SearchRadius, float ScreenCenterWeight = 0.6f);
 	
 	UFUNCTION(BlueprintCallable, Category="Locked")
-	void HandleLocked();
+	void HandleLocked(const bool Value);
 	
-		
-	UFUNCTION(BlueprintCallable, Category="Locked")
-	void SetLockedMovement(const bool Value);
 	
 	UFUNCTION(BlueprintCallable, Category="Locked")
 	void SetLockOn(const bool Value);
+	
 	
 	UFUNCTION(BlueprintCallable, Category="Locked")
 	void LookAtLockedTarget(float DeltaTime);
@@ -100,4 +106,21 @@ public:
 	
 	UFUNCTION(BlueprintCallable, Category="Input")
 	bool GetLocked() const { return bIsLocked; }
+	
+	
+	UFUNCTION(BlueprintCallable, Category="Input")
+	void SetLocked(const bool Value)  { bIsLocked = Value; }
+	
+	UPROPERTY(BlueprintAssignable)
+	FOnLockStateChanged OnLockStateChanged; 
+	
+	UFUNCTION(BlueprintCallable, Category="Locked")
+	void SetEnableCameraTracking(bool bEnable);
+	
+protected:
+	UFUNCTION()
+	void OnRep_IsLocked();
+	
+	UFUNCTION(Server, Reliable)
+	void ServerSetLockOn(bool bNewLocked, AActor* NewTarget);
 };

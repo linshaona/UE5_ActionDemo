@@ -18,6 +18,9 @@ public:
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
+	
+	
+
 
 public:
 	// Called every frame
@@ -28,9 +31,18 @@ public:
 	
 	
 protected:
+	UPROPERTY(ReplicatedUsing = OnRep_Alive)
 	bool bAlive{false};
 	
 public:
 	bool GetAlive() const {return bAlive;} ;
 	void SetAlive(const bool&Value){bAlive=Value;}
+	
+//NetWork relate
+protected:
+	
+	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;	
+	
+	UFUNCTION()
+	void OnRep_Alive();
 };

@@ -15,6 +15,8 @@ ACWeapon::ACWeapon()
 	
 	WeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponMesh"));
 	WeaponMesh->SetupAttachment(WeaponRootComp);
+	
+	bReplicates = true;
 }
 
 // Called when the game starts or when spawned

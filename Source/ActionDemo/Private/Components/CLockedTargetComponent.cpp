@@ -4,11 +4,12 @@
 #include "Components/CLockedTargetComponent.h"
 
 
-
+#include "Character/CPlayerCharacter.h"
 #include "Engine/OverlapResult.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/KismetMathLibrary.h"
+#include "Net/UnrealNetwork.h"
 #include "Utils/CGameFunctionLibrary.h"
 
 
@@ -17,9 +18,11 @@ UCLockedTargetComponent::UCLockedTargetComponent()
 	
 	PrimaryComponentTick.bCanEverTick = true;
 
-	
+	SetIsReplicatedByDefault(true);
 	
 	//PlayerController = Cast<APlayerController>(OwnerCharacter->GetController());
+	
+	
 }
 
 
@@ -32,13 +35,24 @@ void UCLockedTargetComponent::BeginPlay()
 	
 }
 
+void UCLockedTargetComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	
+	DOREPLIFETIME(UCLockedTargetComponent, bIsLocked);
+	DOREPLIFETIME(UCLockedTargetComponent, CurLockedTarget);
+}
+
 
 void UCLockedTargetComponent::TickComponent(float DeltaTime, ELevelTick TickType,
-                                      FActorComponentTickFunction* ThisTickFunction)
+                                            FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-
+	if (bIsLocked && bEnableCameraTracking)
+	{
+		LookAtLockedTarget(DeltaTime);
+	}
 }
 
 
@@ -122,54 +136,74 @@ AActor* UCLockedTargetComponent::FindBestScreenTarget(AActor* OwningPlayer, floa
 	return Candidates[0].Actor;
 }
 
-void UCLockedTargetComponent::HandleLocked()
-{
-	if (CurLockedTarget == nullptr) return;
-	
-	
-}
-
-void UCLockedTargetComponent::SetLockedMovement(const bool Value)
+void UCLockedTargetComponent::HandleLocked(const bool Value)
 {
 	if (OwnerCharacter == nullptr) return;
-	if (OwnerCharacter->GetCharacterMovement() == nullptr) return;
 	
-	if (Value)
-	{
-		OwnerCharacter->GetCharacterMovement()->bOrientRotationToMovement = false;
-
-		OwnerCharacter->bUseControllerRotationYaw = true;
-	}
-	else
-	{
-		OwnerCharacter->GetCharacterMovement()->bOrientRotationToMovement = true;
-
-		OwnerCharacter->bUseControllerRotationYaw = false;
-	}
+	
+	SetLockOn(Value);
+	SetEnableCameraTracking(Value);
+	//LookAtLockedTarget(GetWorld()->GetDeltaSeconds());
+	
 }
+
+
 
 void UCLockedTargetComponent::SetLockOn(const bool Value)
 {
-	bIsLocked = Value;
-	SetLockedMovement(Value);
+	AActor* NewTarget = nullptr;
+
 	if (Value)
 	{
-		CurLockedTarget = FindBestScreenTarget(GetOwner(), LockedSearchRadius, 0.6f); 
-		if (IsValid(CurLockedTarget))
-		{
-			UE_LOG(LogTemp,Display,TEXT("CurLockedTarget %s"),*CurLockedTarget->GetName());
-		}else 
-			UE_LOG(LogTemp,Display,TEXT("CurLockedTarget is null"));
+		NewTarget = FindBestScreenTarget(
+			GetOwner(),
+			LockedSearchRadius,
+			0.6f
+		);
+		UE_LOG(LogTemp,Display,TEXT("Found best target: %s"), *NewTarget->GetName());
+	}
+	
+	if (GetOwner()->HasAuthority())
+	{
+		bIsLocked = Value;
+		CurLockedTarget = NewTarget;
+		OnLockStateChanged.Broadcast(bIsLocked);
+	}
+	else
+	{
+		ServerSetLockOn(Value, NewTarget);
+	}
+	
+}
+
+void UCLockedTargetComponent::ServerSetLockOn_Implementation(bool bNewLocked, AActor* NewTarget)
+{
+	bIsLocked = bNewLocked;
+
+	if (bNewLocked)
+	{
+		CurLockedTarget = NewTarget;
 	}
 	else
 	{
 		CurLockedTarget = nullptr;
 	}
+	OnLockStateChanged.Broadcast(bIsLocked);
+	
 }
+
 void UCLockedTargetComponent::LookAtLockedTarget(float DeltaTime)
 {
+	if (!bEnableCameraTracking)  // 添加这一行
+		return;
+	
+	//UE_LOG(LogTemp,Display,TEXT("LookAtLockedTarget: bIsLocked=%d, CurLockedTarget=%s"), bIsLocked, CurLockedTarget ? *CurLockedTarget->GetName() : TEXT("None"));
+	
 	if (!bIsLocked || !CurLockedTarget || !OwnerCharacter)
 		return;
+	
+	//只在本地控制端执行
+	if (!OwnerCharacter->IsLocallyControlled()) return;
 	
 	if (!OwnerCharacter->GetController())
 		return;
@@ -196,5 +230,15 @@ void UCLockedTargetComponent::LookAtLockedTarget(float DeltaTime)
 
 	OwnerCharacter->GetController()->SetControlRotation(NewRot);
 
+}
+
+void UCLockedTargetComponent::SetEnableCameraTracking(bool bEnable)
+{
+	bEnableCameraTracking = bEnable;
+}
+
+void UCLockedTargetComponent::OnRep_IsLocked()
+{
+	OnLockStateChanged.Broadcast(bIsLocked);
 }
 

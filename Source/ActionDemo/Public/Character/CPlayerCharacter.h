@@ -4,10 +4,10 @@
 
 #include "CoreMinimal.h"
 #include "CBaseCharacter.h"
+#include "Components/CLockedTargetComponent.h"
 #include "CPlayerCharacter.generated.h"
 
 
-class UCLockedTargetComponent;
 struct FInputActionInstance;
 class USpringArmComponent;
 class UCameraComponent;
@@ -71,6 +71,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> DodgeAction;
 	
+	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<UInputAction> LockAction;
+	
+	
 	UPROPERTY(EditAnywhere, Category="Component")
 	TObjectPtr<UCLockedTargetComponent> LockedComp;
 	
@@ -80,9 +84,13 @@ protected:
 	FVector2D MovementVector{};
 	
 	//Sprint and Dodge(Keyboard)
+
 	bool bSprintPressed = false;
 	bool bHasMoveInput = false;
+	
+	UPROPERTY(ReplicatedUsing=OnRep_IsSprinting)
 	bool bIsSprinting = false;
+	
 	FTimerHandle SprintTimerHandle;
 	const float DodgeTime = 0.3f;
 	
@@ -97,6 +105,8 @@ protected:
 	
 
 protected:
+	void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
 	/** Called for movement input */
 	void Move(const FInputActionValue& Value);
 	void MoveEnd();
@@ -104,9 +114,11 @@ protected:
 	/** Called for looking input */
 	void Look(const FInputActionValue& Value);
 	
-
+	
 	void SprintStart(const FInputActionValue& Value);
 	void SprintEnd(const FInputActionValue& Value);
+	
+
 	
 	void Dodge(const FInputActionValue& Value);
 	
@@ -117,7 +129,7 @@ protected:
 	void HandleShiftSwitchInterp(float DeltaTime) const;
 	
 	//锁定
-	
+	void Locked();
 
 public:
 
@@ -151,11 +163,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoSprintStart();
 	
+
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoSprintEnd();
 	
 	UFUNCTION(BlueprintCallable, Category="Input")
-	virtual void DoLocked();
+	virtual void DoLocked(const bool Value) ;
 	//UFUNCTION(BlueprintCallable, Category="Input")
 	//virtual void DoLookAtTarget(float DeltaTime);
 
@@ -173,5 +186,25 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category="Input")
 	bool GetHasMoveInput() const { return bHasMoveInput; };
+	
+	UFUNCTION()
+	void SetLockedMovement(const bool Value);
+	
+	UFUNCTION(BlueprintCallable, Category="Input")
+	bool GetIsLocked() const { if (LockedComp) { return LockedComp->GetLocked(); } return false; }
+	
+protected:
+	
+	UFUNCTION(Server, Reliable)
+	void ServerSetLockedMovement(bool bLocked);
 
+	UFUNCTION()
+	void OnRep_IsSprinting();
+	
+	UFUNCTION(Server, Reliable)
+	void ServerStartSprint();
+	
+	UFUNCTION(Server, Reliable)
+	void ServerStopSprint();	
+	
 };

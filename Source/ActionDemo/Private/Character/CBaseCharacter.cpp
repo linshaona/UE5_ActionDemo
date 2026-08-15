@@ -4,6 +4,7 @@
 #include "ActionDemo/Public/Character/CBaseCharacter.h"
 
 #include "MaterialStatsCommon.h"
+#include "Net/UnrealNetwork.h"
 
 
 // Sets default values
@@ -32,5 +33,17 @@ void ACBaseCharacter::Tick(float DeltaTime)
 void ACBaseCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
+}
+
+void ACBaseCharacter::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	
+	DOREPLIFETIME(ACBaseCharacter, bAlive);
+}
+
+void ACBaseCharacter::OnRep_Alive()
+{
+	//TO DO 增加死亡表现
 }
 
