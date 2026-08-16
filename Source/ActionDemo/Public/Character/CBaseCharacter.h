@@ -13,8 +13,9 @@ class ACTIONDEMO_API ACBaseCharacter : public ACharacter
 
 public:
 	// Sets default values for this character's properties
-	ACBaseCharacter();
+	//ACBaseCharacter();
 
+	ACBaseCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;

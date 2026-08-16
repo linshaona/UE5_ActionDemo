@@ -160,36 +160,39 @@ void UCLockedTargetComponent::SetLockOn(const bool Value)
 			LockedSearchRadius,
 			0.6f
 		);
-		UE_LOG(LogTemp,Display,TEXT("Found best target: %s"), *NewTarget->GetName());
+
+		// 如果没有找到目标，直接返回，不进入锁定状态
+		if (!NewTarget)
+		{
+			UE_LOG(LogTemp, Display, TEXT("SetLockOn: No target found within radius %f"), LockedSearchRadius);
+			bIsLocked = false;
+			CurLockedTarget = nullptr;
+			bEnableCameraTracking = false;
+			return;
+		}
+
+		UE_LOG(LogTemp, Display, TEXT("Found best target: %s"), *NewTarget->GetName());
 	}
-	
-	if (GetOwner()->HasAuthority())
-	{
-		bIsLocked = Value;
-		CurLockedTarget = NewTarget;
-		OnLockStateChanged.Broadcast(bIsLocked);
-	}
-	else
+
+	// 客户端与服务端均立即更新本地状态（客户端预测/本地即时生效）
+	bIsLocked = Value;
+	CurLockedTarget = NewTarget;
+	bEnableCameraTracking = Value;
+	OnLockStateChanged.Broadcast(bIsLocked);
+
+	// 客户端发送RPC同步给服务端
+	if (!GetOwner()->HasAuthority())
 	{
 		ServerSetLockOn(Value, NewTarget);
 	}
-	
 }
 
 void UCLockedTargetComponent::ServerSetLockOn_Implementation(bool bNewLocked, AActor* NewTarget)
 {
 	bIsLocked = bNewLocked;
-
-	if (bNewLocked)
-	{
-		CurLockedTarget = NewTarget;
-	}
-	else
-	{
-		CurLockedTarget = nullptr;
-	}
+	CurLockedTarget = bNewLocked ? NewTarget : nullptr;
+	bEnableCameraTracking = bNewLocked;
 	OnLockStateChanged.Broadcast(bIsLocked);
-	
 }
 
 void UCLockedTargetComponent::LookAtLockedTarget(float DeltaTime)
@@ -239,6 +242,7 @@ void UCLockedTargetComponent::SetEnableCameraTracking(bool bEnable)
 
 void UCLockedTargetComponent::OnRep_IsLocked()
 {
+	bEnableCameraTracking = bIsLocked;
 	OnLockStateChanged.Broadcast(bIsLocked);
 }
 

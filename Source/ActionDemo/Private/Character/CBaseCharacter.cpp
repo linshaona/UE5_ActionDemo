@@ -7,12 +7,17 @@
 #include "Net/UnrealNetwork.h"
 
 
-// Sets default values
+/*// Sets default values
 ACBaseCharacter::ACBaseCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
 	
+	
+}*/
+
+ACBaseCharacter::ACBaseCharacter(const FObjectInitializer& ObjectInitializer): Super(ObjectInitializer)
+{
 	
 }
 

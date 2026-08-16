@@ -1,0 +1,67 @@
+﻿// make by linshao
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "AbilitySystemComponent.h"
+#include "AttributeSet.h"
+#include "CBaseAttributeSet.generated.h"
+
+/**
+ * 
+ */
+
+//属性初始化的宏
+#define ATTRIBUTE_ACCESSORS(ClassName,PropertyName) \
+	GAMEPLAYATTRIBUTE_PROPERTY_GETTER(ClassName, PropertyName) \
+	GAMEPLAYATTRIBUTE_VALUE_GETTER(PropertyName) \
+	GAMEPLAYATTRIBUTE_VALUE_SETTER(PropertyName) \
+	GAMEPLAYATTRIBUTE_VALUE_INITTER(PropertyName) 
+
+//广播
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FAttributesInitialized);
+
+UCLASS()
+class ACTIONDEMO_API UCBaseAttributeSet : public UAttributeSet
+{
+	GENERATED_BODY()
+	
+public:
+	//生命周期需要重写的函数
+	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
+	
+	virtual void PostGameplayEffectExecute(const struct FGameplayEffectModCallbackData& Data) override;
+	
+		
+	UPROPERTY(BlueprintAssignable)
+	FAttributesInitialized OnAttributeSetInitialized;
+	
+	UPROPERTY(ReplicatedUsing = OnRep_AttributesInitialized)
+	bool bAttributesInitialized = false;
+	
+	UFUNCTION()
+	void OnRep_AttributesInitialized();
+	
+	
+	
+	UPROPERTY(BlueprintReadOnly,ReplicatedUsing = OnRep_Health/*网络同步的回调函数*/)
+	FGameplayAttributeData Health;
+		
+	UPROPERTY(BlueprintReadOnly,ReplicatedUsing = OnRep_MaxHealth/*网络同步的回调函数*/)
+	FGameplayAttributeData MaxHealth;
+	
+	UPROPERTY(BlueprintReadOnly,ReplicatedUsing = OnRep_Defense/*网络同步的回调函数*/)
+	FGameplayAttributeData Defense;
+		
+	
+	UFUNCTION()
+	void OnRep_Health(const FGameplayAttributeData& OldValue);
+	UFUNCTION()
+	void OnRep_MaxHealth(const FGameplayAttributeData& OldValue);
+	UFUNCTION()
+	void OnRep_Defense(const FGameplayAttributeData& OldValue);
+	
+	ATTRIBUTE_ACCESSORS(ThisClass, Health);
+	ATTRIBUTE_ACCESSORS(ThisClass, MaxHealth);
+	ATTRIBUTE_ACCESSORS(ThisClass, Defense);
+};

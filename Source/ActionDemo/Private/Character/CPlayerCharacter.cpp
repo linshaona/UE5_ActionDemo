@@ -1,5 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
-
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Character/CPlayerCharacter.h"
 
@@ -9,32 +8,22 @@
 #include "Components/CLockedTargetComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
-#include "Net/UnrealNetwork.h"
-
+#include "Animation/AnimMontage.h"
+#include "Animation/AnimInstance.h"
 
 // Sets default values
-ACPlayerCharacter::ACPlayerCharacter()
+ACPlayerCharacter::ACPlayerCharacter(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UCCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
+	MyMovementComponent = Cast<UCCharacterMovementComponent>(GetCharacterMovement());
+
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
-		
+
 	// Don't rotate when the controller rotates. Let that just affect the camera.
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationRoll = false;
-
-	// Configure character movement
-	GetCharacterMovement()->bOrientRotationToMovement = true;
-	GetCharacterMovement()->RotationRate = FRotator(0.0f, 500.0f, 0.0f);
-
-	// Note: For faster iteration times these variables, and many more, can be tweaked in the Character Blueprint
-	// instead of recompiling to adjust them
-	GetCharacterMovement()->JumpZVelocity = 500.f;
-	GetCharacterMovement()->AirControl = 0.35f;
-	GetCharacterMovement()->MaxWalkSpeed = 500.f;
-	GetCharacterMovement()->MinAnalogWalkSpeed = 20.f;
-	GetCharacterMovement()->BrakingDecelerationWalking = 2000.f;
-	GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;
 
 	// Create a camera boom (pulls in towards the player if there is a collision)
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
@@ -46,26 +35,19 @@ ACPlayerCharacter::ACPlayerCharacter()
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
-	
-	GetCharacterMovement()->MaxAcceleration = 1200.f;
-	GetCharacterMovement()->BrakingDecelerationWalking = 1500.f;
-	GetCharacterMovement()->GroundFriction = 8.f;
-	
+
 	bReplicates = true;
+	bUseControllerRotationYaw = false;
 }
 
 // Called when the game starts or when spawned
 void ACPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
-	
-	//TargetSpeed = WalkSpeed;
-	
+
 	LockedComp = FindComponentByClass<UCLockedTargetComponent>();
-	
 	if (LockedComp)
 	{
-		//加委托监听
 		LockedComp->OnLockStateChanged.AddDynamic(this, &ACPlayerCharacter::SetLockedMovement);
 	}
 }
@@ -74,87 +56,99 @@ void ACPlayerCharacter::BeginPlay()
 void ACPlayerCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
-	
-	//HandleShiftSwitchInterp(DeltaTime);
-	 
-	
+
+	// 同步冲刺状态供动画蓝图快速读取
+	if (MyMovementComponent)
+	{
+		bIsSprinting = MyMovementComponent->IsSprinting();
+	}
+
+	// 检测运动 -> 静止的瞬间（仅在锁定状态下检测并触发延迟转身对齐目标）
+	const float Speed2D = GetVelocity().Size2D();
+	const bool bIsCurrentlyMoving = bHasMoveInput || (Speed2D > 10.0f);
+
+	if (bWasMoving && !bIsCurrentlyMoving && GetIsLocked())
+	{
+		ScheduleTurnInPlace(TurnInPlaceDelay);
+	}
+	bWasMoving = bIsCurrentlyMoving;
+
+	// 处理原地转向（蒙太奇转身或小角度平滑过渡）的旋转插值
+	if (bIsTurningInPlace || bIsAligningSmallAngle)
+	{
+		UpdateTurnInPlace(DeltaTime);
+	}
 }
 
 // Called to bind functionality to input
 void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
-	
-	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent)) {
-		
+
+	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))
+	{
 		// Jumping
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 
 		// Moving
 		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ThisClass::Move);
-		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Completed, this, &ThisClass::MoveEnd);//for gamepad
+		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Completed, this, &ThisClass::MoveEnd); // for gamepad
 		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ThisClass::Look);
 
 		// Looking
 		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ThisClass::Look);
-		
-		//Dodge & Sprint （keyboard）
+
+		// Dodge & Sprint （keyboard）
 		EnhancedInputComponent->BindAction(DodgeOrSprintAction, ETriggerEvent::Started, this, &ThisClass::DashKeyPressed);
 		EnhancedInputComponent->BindAction(DodgeOrSprintAction, ETriggerEvent::Completed, this, &ThisClass::DashKeyReleased);
-		
-		//Dodge
+
+		// Dodge
 		EnhancedInputComponent->BindAction(DodgeAction, ETriggerEvent::Started, this, &ThisClass::Dodge);
-		
-		//Sprint
+
+		// Sprint
 		EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Started, this, &ThisClass::DoSprint);
-		
-		//Lock
+
+		// Lock
 		EnhancedInputComponent->BindAction(LockAction, ETriggerEvent::Started, this, &ThisClass::Locked);
 	}
 	else
 	{
-		UE_LOG(LogTemp, Error, TEXT("'%s' Failed to find an Enhanced Input component! This template is built to use the Enhanced Input system. If you intend to use the legacy system, then you will need to update this C++ file."), *GetNameSafe(this));
+		UE_LOG(LogTemp, Error, TEXT("'%s' Failed to find an Enhanced Input component! This template is built to use the Enhanced Input system."), *GetNameSafe(this));
 	}
-}
-
-void ACPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
-{
-	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	
-	DOREPLIFETIME(ACPlayerCharacter, bIsSprinting);
 }
 
 void ACPlayerCharacter::Move(const FInputActionValue& Value)
 {
 	MovementVector = Value.Get<FVector2D>();
-	
 	bHasMoveInput = !MovementVector.IsNearlyZero();
-	
-	if(bSprintPressed && bHasMoveInput)
+
+	// 玩家输入移动时立即取消等待的转身，并打断正在播放的原地转向蒙太奇
+	if (bHasMoveInput)
+	{
+		CancelTurnInPlaceTimer();
+
+		if (bIsTurningInPlace)
+		{
+			StopTurnInPlace(0.15f);
+		}
+	}
+
+	if (bSprintPressed && bHasMoveInput)
 	{
 		DoSprintStart();
 	}
 
-	
-	/*UE_LOG(LogTemp, Warning, TEXT("Move: X=%f Y=%f"), 
-	MovementVector.X, MovementVector.Y);*/
-	/*if (LockedComp->GetLocked())
-	{
-		DoLockedMove(MovementVector.X, MovementVector.Y);
-	}
-	else
-	{
-		DoMove(MovementVector.X, MovementVector.Y);
-	}*/
-	DoMove(MovementVector.X,MovementVector.Y);
+	MovementVector = MovementVector.GetClampedToMaxSize(1.0f);
+
+	DoMove(MovementVector.X, MovementVector.Y);
 }
 
 void ACPlayerCharacter::MoveEnd()
 {
 	bHasMoveInput = false;
 
-	if(bIsSprinting)
+	if (MyMovementComponent && MyMovementComponent->IsSprinting())
 	{
 		DoSprintEnd();
 	}
@@ -162,10 +156,7 @@ void ACPlayerCharacter::MoveEnd()
 
 void ACPlayerCharacter::Look(const FInputActionValue& Value)
 {
-	// input is a Vector2D
 	FVector2D LookAxisVector = Value.Get<FVector2D>();
-
-	// route the input
 	DoLook(LookAxisVector.X, LookAxisVector.Y);
 }
 
@@ -179,33 +170,21 @@ void ACPlayerCharacter::SprintEnd(const FInputActionValue& Value)
 	DoSprintEnd();
 }
 
-void ACPlayerCharacter::OnRep_IsSprinting()
-{
-	GetCharacterMovement()->MaxWalkSpeed = bIsSprinting ? SprintSpeed : WalkSpeed;
-}
-
-
 void ACPlayerCharacter::Dodge(const FInputActionValue& Value)
 {
 	DoDodge();
 }
 
-
 void ACPlayerCharacter::DoMove(float Right, float Forward)
 {
 	if (GetController() != nullptr)
 	{
-		// find out which way is forward
 		const FRotator Rotation = GetController()->GetControlRotation();
 		const FRotator YawRotation(0, Rotation.Yaw, 0);
 
-		// get forward vector
 		const FVector ForwardDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
-
-		// get right vector 
 		const FVector RightDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
 
-		// add movement 
 		AddMovementInput(ForwardDirection, Forward);
 		AddMovementInput(RightDirection, Right);
 	}
@@ -221,9 +200,8 @@ void ACPlayerCharacter::DoLockedMove(float Right, float Forward)
 
 void ACPlayerCharacter::DoLook(float Yaw, float Pitch)
 {
-	if (GetController() != nullptr&&!LockedComp->GetLocked())
+	if (GetController() != nullptr && (!LockedComp || !LockedComp->GetLocked()))
 	{
-		// add yaw and pitch input to controller
 		AddControllerYawInput(Yaw);
 		AddControllerPitchInput(Pitch);
 	}
@@ -233,30 +211,25 @@ void ACPlayerCharacter::DoLockedLook(float Yaw, float Pitch)
 {
 	if (GetController() != nullptr)
 	{
-		
 	}
 }
 
-
 void ACPlayerCharacter::DoJumpStart()
 {
-	
+	CancelTurnInPlaceTimer();
+	StopTurnInPlace(0.1f);
 	Jump();
 }
 
 void ACPlayerCharacter::DoJumpEnd()
 {
-	
 	StopJumping();
 }
 
-
 void ACPlayerCharacter::DashKeyPressed(const FInputActionValue& Value)
 {
-
-	//timer计时器
 	bSprintPressed = true;
-	
+
 	GetWorldTimerManager().SetTimer(
 		SprintTimerHandle,
 		this,
@@ -267,11 +240,10 @@ void ACPlayerCharacter::DashKeyPressed(const FInputActionValue& Value)
 
 void ACPlayerCharacter::DashKeyReleased(const FInputActionValue& Value)
 {
-	//清除timer
 	bSprintPressed = false;
 	GetWorldTimerManager().ClearTimer(SprintTimerHandle);
-	
-	if (!bIsSprinting)
+
+	if (MyMovementComponent && !MyMovementComponent->IsSprinting())
 	{
 		DoDodge();
 	}
@@ -279,179 +251,232 @@ void ACPlayerCharacter::DashKeyReleased(const FInputActionValue& Value)
 	{
 		DoSprintEnd();
 	}
-	
-}
-
-void ACPlayerCharacter::HandleShiftSwitchInterp(float DeltaTime) const
-{
-	const float Target =
-		bIsSprinting ? SprintSpeed : WalkSpeed;
-
-	const float Current =
-		GetCharacterMovement()->MaxWalkSpeed;
-
-	const float NewSpeed = FMath::FInterpTo(
-		Current,
-		Target,
-		DeltaTime,
-		SpeedSwitchInterpRate
-	);
-	
-	GetCharacterMovement()->MaxWalkSpeed = NewSpeed;
-	//UE_LOG(LogTemp, Warning, TEXT("NewSpeed: %f"), NewSpeed);
 }
 
 void ACPlayerCharacter::Locked()
 {
 	if (LockedComp)
 	{
-		LockedComp->SetLocked(!LockedComp->GetLocked());
-		DoLocked(LockedComp->GetLocked());
-		//DoLocked(true);
+		const bool bNewLock = !LockedComp->GetLocked();
+		DoLocked(bNewLock);
 	}
 }
 
 void ACPlayerCharacter::SetLockedMovement(const bool Value)
 {
-	if (GetCharacterMovement() == nullptr) return;
-	
+	if (MyMovementComponent)
+	{
+		MyMovementComponent->SetLockedMovement(Value);
+	}
+
 	if (Value)
 	{
-		/*GetCharacterMovement()->bOrientRotationToMovement = false;
-
-		//bUseControllerRotationYaw = true;
-		//平滑插值转身
-		GetCharacterMovement()->bUseControllerDesiredRotation = true;
-		GetCharacterMovement()->RotationRate = FRotator(0.f, 270.0f, 0.f); */
-		
-		// 关键点 1：严禁直接开启 bUseControllerRotationYaw
-		bUseControllerRotationYaw = false;
-
-		// 关键点 2：关闭自由朝向移动
-		GetCharacterMovement()->bOrientRotationToMovement = false;
-
-		// 关键点 3：开启期望平滑转向，并设置平滑角速度
-		GetCharacterMovement()->bUseControllerDesiredRotation = true;
-		GetCharacterMovement()->RotationRate = FRotator(0.0f, 400.0f, 0.0f);
+		// 静止状态下进入锁定，延迟 TurnInPlaceDelay 秒后再执行转身面向目标（给镜头平滑过渡留出缓冲）
+		ScheduleTurnInPlace(TurnInPlaceDelay);
 	}
 	else
 	{
-		/*GetCharacterMovement()->bOrientRotationToMovement = true;
-		GetCharacterMovement()->bUseControllerDesiredRotation = false;
-		bUseControllerRotationYaw = false;*/
-		
-		bUseControllerRotationYaw = false;
-		GetCharacterMovement()->bUseControllerDesiredRotation = false;
-		GetCharacterMovement()->bOrientRotationToMovement = true;
-		GetCharacterMovement()->RotationRate = FRotator(0.0f, 500.0f, 0.0f);
-		
+		// 解除锁定，取消等待中的转身，并停止正在执行的转身
+		CancelTurnInPlaceTimer();
+		StopTurnInPlace(0.15f);
 	}
-}
-
-void ACPlayerCharacter::ServerSetLockedMovement_Implementation(bool bLocked)
-{
-	SetLockedMovement(bLocked);
 }
 
 void ACPlayerCharacter::DoDodge()
 {
-	UE_LOG(LogTemp,Display, TEXT(" Dodge"));
+	CancelTurnInPlaceTimer();
+	StopTurnInPlace(0.1f);
+	UE_LOG(LogTemp, Display, TEXT("Dodge"));
 }
 
 void ACPlayerCharacter::DoSprint()
 {
-	if (!bIsSprinting)
+	if (MyMovementComponent)
 	{
-		DoSprintStart();
-	}
-	else
-	{
-		DoSprintEnd();
+		if (!MyMovementComponent->IsSprinting())
+		{
+			DoSprintStart();
+		}
+		else
+		{
+			DoSprintEnd();
+		}
 	}
 }
 
 void ACPlayerCharacter::DoSprintStart()
-{	
-	if (HasAuthority())
-	{
-		bIsSprinting = true;
-		GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
-	}
-	else
-	{
-		GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
-		ServerStartSprint();
-	}
-	
-	if (LockedComp)
-	{
-		if (LockedComp->GetLocked())
-		{
-			SetLockedMovement(false);
-		}
-	}
-	//bSprintPressed = true;
-	//TargetSpeed = SprintSpeed;
-	//UE_LOG(LogTemp,Display, TEXT(" Sprint Start"));
-}
-
-void ACPlayerCharacter::ServerStartSprint_Implementation()
 {
-	bIsSprinting = true;
-	GetCharacterMovement()->MaxWalkSpeed = SprintSpeed;
+	CancelTurnInPlaceTimer();
+	StopTurnInPlace(0.15f);
 
+	if (MyMovementComponent)
+	{
+		MyMovementComponent->SetWantsToSprint(true);
+	}
 }
-
 
 void ACPlayerCharacter::DoSprintEnd()
 {
-	if (HasAuthority())
+	if (MyMovementComponent)
 	{
-		bIsSprinting = false;
-		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
-	
-	}
-	else
-	{
-		ServerStopSprint();
-		GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
-	}
-	if (LockedComp)
-	{
-		if (LockedComp->GetLocked())
-		{
-			SetLockedMovement(true);
-		}
-	}
-	//TargetSpeed = WalkSpeed;
-	//UE_LOG(LogTemp,Display, TEXT(" Sprint End"));
-}
-
-void ACPlayerCharacter::ServerStopSprint_Implementation()
-{
-	bIsSprinting = false;
-	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
-	if (LockedComp)
-	{
-		if (LockedComp->GetLocked())
-		{
-			SetLockedMovement(true);
-		}
+		MyMovementComponent->SetWantsToSprint(false);
 	}
 }
 
 void ACPlayerCharacter::DoLocked(const bool Value)
 {
 	if (!LockedComp) return;
-	
-	//SetLockedMovement(Value);	
 	LockedComp->HandleLocked(Value);
-	/*LockedComp->SetLocked(Value);
-	LockedComp->SetEnableCameraTracking(Value);
-	LockedComp->LookAtLockedTarget(GetWorld()->GetDeltaSeconds());*/
-	
 }
 
+void ACPlayerCharacter::ScheduleTurnInPlace(float Delay)
+{
+	CancelTurnInPlaceTimer();
 
+	if (GetController() == nullptr || !GetIsLocked()) return;
 
+	const float Speed2D = GetVelocity().Size2D();
+	const bool bIsFalling = GetCharacterMovement() ? GetCharacterMovement()->IsFalling() : false;
+	if (bHasMoveInput || Speed2D > 10.0f || bIsFalling)
+	{
+		return;
+	}
 
+	GetWorldTimerManager().SetTimer(
+		TurnInPlaceTimerHandle,
+		this,
+		&ACPlayerCharacter::OnTurnInPlaceTimerElapsed,
+		Delay,
+		false
+	);
+}
+
+void ACPlayerCharacter::CancelTurnInPlaceTimer()
+{
+	GetWorldTimerManager().ClearTimer(TurnInPlaceTimerHandle);
+}
+
+void ACPlayerCharacter::OnTurnInPlaceTimerElapsed()
+{
+	TryTriggerTurnInPlace();
+}
+
+void ACPlayerCharacter::UpdateTurnInPlace(float DeltaTime)
+{
+	if (!bIsTurningInPlace && !bIsAligningSmallAngle) return;
+
+	// 平滑插值胶囊体朝向至目标角度（小角度插值速度更快）
+	const FRotator CurrentRot = GetActorRotation();
+	const float InterpSpeed = bIsAligningSmallAngle ? 12.0f : TurnInterpSpeed;
+	const FRotator NewRot = FMath::RInterpTo(CurrentRot, TurnTargetRotation, DeltaTime, InterpSpeed);
+	//SetActorRotation(FRotator(0.f, NewRot.Yaw, 0.f));
+
+	const float RemainingYawDiff = FMath::Abs(FRotator::NormalizeAxis(TurnTargetRotation.Yaw - NewRot.Yaw));
+
+	// 1. 蒙太奇转身状态退出判定
+	if (bIsTurningInPlace)
+	{
+		UAnimInstance* AnimInst = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+		const bool bIsMontagePlaying = AnimInst && (
+			(AM_Turn_90_L && AnimInst->Montage_IsPlaying(AM_Turn_90_L)) ||
+			(AM_Turn_90_R && AnimInst->Montage_IsPlaying(AM_Turn_90_R)) ||
+			(AM_Turn_180_L && AnimInst->Montage_IsPlaying(AM_Turn_180_L)) ||
+			(AM_Turn_180_R && AnimInst->Montage_IsPlaying(AM_Turn_180_R))
+		);
+
+		if (!bIsMontagePlaying || RemainingYawDiff < 1.0f)
+		{
+			bIsTurningInPlace = false;
+		}
+	}
+
+	// 2. 小角度平滑插值完成判定
+	if (bIsAligningSmallAngle && RemainingYawDiff < 1.0f)
+	{
+		bIsAligningSmallAngle = false;
+	}
+}
+
+bool ACPlayerCharacter::TryTriggerTurnInPlace()
+{
+	if (GetController() == nullptr || !GetIsLocked()) return false;
+
+	// 正在移动、空中、或正在播放其他蒙太奇时不触发
+	const float Speed2D = GetVelocity().Size2D();
+	const bool bIsFalling = GetCharacterMovement() ? GetCharacterMovement()->IsFalling() : false;
+	if (bHasMoveInput || Speed2D > 10.0f || bIsFalling) return false;
+
+	UAnimInstance* AnimInst = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+	if (!AnimInst || AnimInst->IsAnyMontagePlaying()) return false;
+
+	// 计算控制朝向（相机/锁定方向）与当前 Actor 朝向的 Yaw 偏角 [-180, 180]
+	const FRotator ControlRot = GetController()->GetControlRotation();
+	const FRotator ActorRot = GetActorRotation();
+	const float YawOffset = FRotator::NormalizeAxis(ControlRot.Yaw - ActorRot.Yaw);
+	const float AbsYaw = FMath::Abs(YawOffset);
+
+	// 1. 极小偏角（< 5度）：视为已经对齐，不做任何处理
+	if (AbsYaw < 5.0f)
+	{
+		return false;
+	}
+
+	// 2. 小角度偏角 [5° ~ TurnThresholdAngle (通常为45°)]：不播蒙太奇，采用平滑快速插值微调
+	if (AbsYaw <= TurnThresholdAngle)
+	{
+		bIsAligningSmallAngle = true;
+		TurnTargetRotation = FRotator(0.f, ControlRot.Yaw, 0.f);
+		return true;
+	}
+
+	// 3. 大角度偏角 [> 45°]：播放对应的 90度 / 180度 蒙太奇
+	UAnimMontage* MontageToPlay = nullptr;
+
+	if (YawOffset > TurnThresholdAngle && YawOffset <= 135.0f)
+	{
+		MontageToPlay = AM_Turn_90_R;
+	}
+	else if (YawOffset < -TurnThresholdAngle && YawOffset >= -135.0f)
+	{
+		MontageToPlay = AM_Turn_90_L;
+	}
+	else if (YawOffset > 135.0f)
+	{
+		MontageToPlay = AM_Turn_180_R;
+	}
+	else if (YawOffset < -135.0f)
+	{
+		MontageToPlay = AM_Turn_180_L;
+	}
+
+	if (MontageToPlay)
+	{
+		const float Duration = PlayAnimMontage(MontageToPlay);
+		if (Duration > 0.0f)
+		{
+			bIsTurningInPlace = true;
+			TurnTargetRotation = FRotator(0.f, ControlRot.Yaw, 0.f);
+			return true;
+		}
+	}
+
+	return false;
+}
+
+void ACPlayerCharacter::StopTurnInPlace(float BlendOutTime)
+{
+	bIsAligningSmallAngle = false;
+
+	if (bIsTurningInPlace)
+	{
+		UAnimInstance* AnimInst = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+		if (AnimInst)
+		{
+			if (AM_Turn_90_L && AnimInst->Montage_IsPlaying(AM_Turn_90_L)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_90_L);
+			if (AM_Turn_90_R && AnimInst->Montage_IsPlaying(AM_Turn_90_R)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_90_R);
+			if (AM_Turn_180_L && AnimInst->Montage_IsPlaying(AM_Turn_180_L)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_180_L);
+			if (AM_Turn_180_R && AnimInst->Montage_IsPlaying(AM_Turn_180_R)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_180_R);
+		}
+		bIsTurningInPlace = false;
+	}
+}
