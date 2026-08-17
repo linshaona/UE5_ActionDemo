@@ -1,7 +1,12 @@
 ﻿// make by linshao
 
 
-#include "CBaseEnemyCharacter.h"
+
+#include "Character/CBaseEnemyCharacter.h"
+
+#include "AbilitySystem/CAbilitySystemComponent.h"
+#include "AbilitySystem/CBaseAttributeSet.h"
+#include "Utils/UCustomDefinition.h"
 
 
 // Sets default values
@@ -12,23 +17,63 @@ ACBaseEnemyCharacter::ACBaseEnemyCharacter()
 	
 	bReplicates = true;
 	
-	Tags.Add("Enemy");
+	Tags.Add(EnemyTag);
+	
+	PrimaryActorTick.bCanEverTick = false;
+	
+	AbilitySystemComponent = CreateDefaultSubobject<UCAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
+	AbilitySystemComponent->SetIsReplicated(true);
+	AbilitySystemComponent->SetReplicationMode(EGameplayEffectReplicationMode::Minimal);
+
+	AttributeSet = CreateDefaultSubobject<UCBaseAttributeSet>("AttributeSet");//这里后面换成敌人的attributeset
 }
 
-// Called when the game starts or when spawned
-void ACBaseEnemyCharacter::BeginPlay()
+UAbilitySystemComponent* ACBaseEnemyCharacter::GetAbilitySystemComponent() const
 {
-	Super::BeginPlay();
+	return AbilitySystemComponent;
+}
+
+UAttributeSet* ACBaseEnemyCharacter::GetAttributeSet() const
+{
+	return AttributeSet;
+}
+
+void ACBaseEnemyCharacter::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	
 	
 }
 
-// Called every frame
+
+void ACBaseEnemyCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (IsValid(AbilitySystemComponent))
+	{
+		// 1. 绑定 ActorInfo（AI 敌人 OwnerActor 和 AvatarActor 均为 this）
+		AbilitySystemComponent->InitAbilityActorInfo(this, this);
+
+		// 2. 广播初始化委托供 UI / 蓝图绑定
+		OnASCInitialized.Broadcast(AbilitySystemComponent, AttributeSet);
+
+		// 3. 仅在服务端初始化属性与初始技能
+		if (HasAuthority())
+		{
+			InitializeAttributes();
+			GiveStartupAbilities();
+		}
+	}
+}
+
+
 void ACBaseEnemyCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 }
 
-// Called to bind functionality to input
+
 void ACBaseEnemyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);

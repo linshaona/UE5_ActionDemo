@@ -1,13 +1,10 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "Components/CLockedTargetComponent.h"
 
 
-#include "Character/CPlayerCharacter.h"
-#include "Engine/OverlapResult.h"
 #include "GameFramework/Character.h"
-#include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Net/UnrealNetwork.h"
 #include "Utils/CGameFunctionLibrary.h"
@@ -15,14 +12,14 @@
 
 UCLockedTargetComponent::UCLockedTargetComponent()
 {
-	
+
 	PrimaryComponentTick.bCanEverTick = true;
 
 	SetIsReplicatedByDefault(true);
-	
+
 	//PlayerController = Cast<APlayerController>(OwnerCharacter->GetController());
-	
-	
+
+
 }
 
 
@@ -32,13 +29,13 @@ void UCLockedTargetComponent::BeginPlay()
 	Super::BeginPlay();
 
 	OwnerCharacter = Cast<ACharacter>(GetOwner());
-	
+
 }
 
 void UCLockedTargetComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	
+
 	DOREPLIFETIME(UCLockedTargetComponent, bIsLocked);
 	DOREPLIFETIME(UCLockedTargetComponent, CurLockedTarget);
 }
@@ -57,81 +54,31 @@ void UCLockedTargetComponent::TickComponent(float DeltaTime, ELevelTick TickType
 
 
 
-AActor* UCLockedTargetComponent::FindBestScreenTarget(AActor* OwningPlayer, float SearchRadius, float ScreenCenterWeight )
+AActor* UCLockedTargetComponent::FindBestScreenTarget(AActor* OwningPlayer, float SearchRadius, float ScreenCenterWeight)
 {
 	if (!OwningPlayer) return nullptr;
-	
-	// OwningPlayer might be the Pawn/Character (GetOwner()), not the PlayerController.
-	// Try to get the PlayerController from OwningPlayer whether it's already a controller or a pawn.
-	APlayerController* PC = nullptr;
-	if (APlayerController* AsPC = Cast<APlayerController>(OwningPlayer))
-	{
-		PC = AsPC;
-	}
-	else if (APawn* Pawn = Cast<APawn>(OwningPlayer))
-	{
-		PC = Cast<APlayerController>(Pawn->GetController());
-	}
-	if (PC == nullptr) return nullptr;
-	
-	TArray<FOverlapResult> Overlaps;
-	FCollisionQueryParams QueryParams;
-	QueryParams.AddIgnoredActor(OwningPlayer);
-	
-	//进行overlap检测
-	FCollisionShape Sphere = FCollisionShape::MakeSphere(SearchRadius);
-	OwningPlayer->GetWorld()->OverlapMultiByChannel(
-		Overlaps,
-		OwningPlayer->GetActorLocation(),
-		FQuat::Identity,
-		ECC_Enemy,
-		Sphere,
-		QueryParams
-	);
-	
-	TArray<FTargetCandidate> Candidates;
-	int32 ViewportWidth, ViewportHeight;
-	PC->GetViewportSize(ViewportWidth, ViewportHeight);//将屏幕转换为二维坐标
-	FVector2D ScreenCenter(ViewportWidth / 2.0f, ViewportHeight / 2.0f);
-	
-	for (const FOverlapResult& Overlap : Overlaps)
-	{
-		AActor* Actor = Overlap.GetActor();
-		if (!Actor || !Actor->ActorHasTag(EnemyTag))continue;
-		
-		FVector2D ScreenPos;
-		FVector ActorPos = UCGameFunctionLibrary::GetActorCenterPoint(Actor);
-		if (PC->ProjectWorldLocationToScreen(ActorPos, ScreenPos))
-		{
-			if (ScreenPos.X >= 0 && ScreenPos.Y >= 0 && ScreenPos.X < ViewportWidth && ScreenPos.Y < ViewportHeight)
-			{
-				//获取相机，进行射线检测，判断是否有阻挡
-				FHitResult Hit;
-				FVector CameraLoc;
-				FRotator CameraRot;
-				PC->GetPlayerViewPoint(CameraLoc, CameraRot);
-				
-				FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(TargetingTrace), true, OwningPlayer) ;
-				
-				//在visiblity上进行line射线检测,前者返回bool类型，检测到的对象存放在Hit中
-				if (!OwningPlayer->GetWorld()->LineTraceSingleByChannel(Hit,CameraLoc,ActorPos,ECC_Visibility,TraceParams)
-					|| Hit.GetActor()== Actor)
-				{
-					float DistFromCenter = FVector2D::Distance(ScreenPos,ScreenCenter)/(ViewportWidth*0.5f);//计算离屏幕中心的距离并做归一化
-					float DistFromPlayer = FVector::Distance(OwningPlayer->GetActorLocation(),ActorPos)/SearchRadius;//计算离玩家的距离并做归一化
-					float FinalScore = (DistFromCenter * ScreenCenterWeight) + (DistFromPlayer * (1.0f - ScreenCenterWeight));
-					Candidates.Add(FTargetCandidate(Actor, FinalScore, ScreenPos));
-				}
-				
-			}
-		}
-	}
-	
+
+	TArray<FTargetCandidate> Candidates = UCGameFunctionLibrary::GetValidTargetCandidates(OwningPlayer, SearchRadius);
 	if (Candidates.Num() == 0)
 	{
 		return nullptr;
 	}
-	
+
+	APlayerController* PC = ResolveOwningPlayerController(OwningPlayer);
+	if (PC == nullptr) return nullptr;
+
+	int32 ViewportWidth, ViewportHeight;
+	PC->GetViewportSize(ViewportWidth, ViewportHeight);
+	FVector2D ScreenCenter(ViewportWidth / 2.0f, ViewportHeight / 2.0f);
+
+	for (FTargetCandidate& Candidate : Candidates)
+	{
+		FVector ActorPos = UCGameFunctionLibrary::GetActorCenterPoint(Candidate.Actor);
+		float DistFromCenter = FVector2D::Distance(Candidate.ScreenPosition, ScreenCenter) / (ViewportWidth * 0.5f); // 计算离屏幕中心的距离并做归一化
+		float DistFromPlayer = FVector::Distance(OwningPlayer->GetActorLocation(), ActorPos) / SearchRadius;        // 计算离玩家的距离并做归一化
+		Candidate.TotalScore = (DistFromCenter * ScreenCenterWeight) + (DistFromPlayer * (1.0f - ScreenCenterWeight));
+	}
+
 	Candidates.Sort();
 	return Candidates[0].Actor;
 }
@@ -139,12 +86,12 @@ AActor* UCLockedTargetComponent::FindBestScreenTarget(AActor* OwningPlayer, floa
 void UCLockedTargetComponent::HandleLocked(const bool Value)
 {
 	if (OwnerCharacter == nullptr) return;
-	
-	
+
+
 	SetLockOn(Value);
 	SetEnableCameraTracking(Value);
 	//LookAtLockedTarget(GetWorld()->GetDeltaSeconds());
-	
+
 }
 
 
@@ -166,19 +113,29 @@ void UCLockedTargetComponent::SetLockOn(const bool Value)
 		{
 			UE_LOG(LogTemp, Display, TEXT("SetLockOn: No target found within radius %f"), LockedSearchRadius);
 			bIsLocked = false;
+			AActor* OldTarget = CurLockedTarget;
 			CurLockedTarget = nullptr;
 			bEnableCameraTracking = false;
+			if (OldTarget != nullptr)
+			{
+				OnLockedTargetChanged.Broadcast(nullptr, OldTarget);
+			}
 			return;
 		}
 
 		UE_LOG(LogTemp, Display, TEXT("Found best target: %s"), *NewTarget->GetName());
 	}
 
+	AActor* OldTarget = CurLockedTarget;
 	// 客户端与服务端均立即更新本地状态（客户端预测/本地即时生效）
 	bIsLocked = Value;
 	CurLockedTarget = NewTarget;
 	bEnableCameraTracking = Value;
 	OnLockStateChanged.Broadcast(bIsLocked);
+	if (OldTarget != CurLockedTarget)
+	{
+		OnLockedTargetChanged.Broadcast(CurLockedTarget, OldTarget);
+	}
 
 	// 客户端发送RPC同步给服务端
 	if (!GetOwner()->HasAuthority())
@@ -189,33 +146,38 @@ void UCLockedTargetComponent::SetLockOn(const bool Value)
 
 void UCLockedTargetComponent::ServerSetLockOn_Implementation(bool bNewLocked, AActor* NewTarget)
 {
+	AActor* OldTarget = CurLockedTarget;
 	bIsLocked = bNewLocked;
 	CurLockedTarget = bNewLocked ? NewTarget : nullptr;
 	bEnableCameraTracking = bNewLocked;
 	OnLockStateChanged.Broadcast(bIsLocked);
+	if (OldTarget != CurLockedTarget)
+	{
+		OnLockedTargetChanged.Broadcast(CurLockedTarget, OldTarget);
+	}
 }
 
 void UCLockedTargetComponent::LookAtLockedTarget(float DeltaTime)
 {
-	if (!bEnableCameraTracking)  // 添加这一行
+	if (!bEnableCameraTracking)
 		return;
-	
+
 	//UE_LOG(LogTemp,Display,TEXT("LookAtLockedTarget: bIsLocked=%d, CurLockedTarget=%s"), bIsLocked, CurLockedTarget ? *CurLockedTarget->GetName() : TEXT("None"));
-	
+
 	if (!bIsLocked || !CurLockedTarget || !OwnerCharacter)
 		return;
-	
+
 	//只在本地控制端执行
 	if (!OwnerCharacter->IsLocallyControlled()) return;
-	
+
 	if (!OwnerCharacter->GetController())
 		return;
-	
+
 	FVector TargetLocation = UCGameFunctionLibrary::GetActorCenterPoint(CurLockedTarget);
-	
+
 	//TargetLocation += LockedTargetOffset;
 
-	
+
 	//锁定胸部骨骼的位置 后续再完善
 	//if (USkeletalMeshComponent* Mesh = CurLockedTarget->FindComponentByClass<USkeletalMeshComponent>())
 	//{
@@ -226,7 +188,7 @@ void UCLockedTargetComponent::LookAtLockedTarget(float DeltaTime)
 
 	//const FRotator CurrentRot = OwnerCharacter->GetActorRotation();
 	const FRotator CurrentRot = OwnerCharacter->GetController()->GetControlRotation();
-	
+
 	const FRotator TargetRot = FRotator(LookAtRot.Pitch+LockedPitchOffset,LookAtRot.Yaw,0.0f);
 
 	const FRotator NewRot = FMath::RInterpTo(CurrentRot,TargetRot,DeltaTime,TurnInterpSpeed);
@@ -235,14 +197,117 @@ void UCLockedTargetComponent::LookAtLockedTarget(float DeltaTime)
 
 }
 
+void UCLockedTargetComponent::SwitchTarget(FVector2D StickInput, float SearchRadius) // Direction: >0 右切, <0 左切
+{
+	if (!CurLockedTarget || StickInput.IsNearlyZero() || !GetWorld()) return;
+
+	const float CurrentTime = GetWorld()->GetTimeSeconds();
+	if (CurrentTime - LastSwitchTargetTime < SwitchTargetCooldown)//防止每帧调用
+	{
+		return;
+	}
+
+	AActor* NewTarget = GetBestSwitchTarget(StickInput, SearchRadius);
+	if (NewTarget && NewTarget != CurLockedTarget)
+	{
+		LastSwitchTargetTime = CurrentTime;
+		AActor* OldTarget = CurLockedTarget;
+		CurLockedTarget = NewTarget;
+		OnLockedTargetChanged.Broadcast(CurLockedTarget, OldTarget);
+
+		if (!GetOwner()->HasAuthority())
+		{
+			ServerSwitchTarget(NewTarget);
+		}
+	}
+}
+
+void UCLockedTargetComponent::DoSwitchTarget(FVector2D StickInput)
+{
+	if (!OwnerCharacter) return;
+
+	SwitchTarget(StickInput, LockedSearchRadius);
+}
+
 void UCLockedTargetComponent::SetEnableCameraTracking(bool bEnable)
 {
 	bEnableCameraTracking = bEnable;
 }
 
+AActor* UCLockedTargetComponent::GetBestSwitchTarget(FVector2D StickInput, float SearchRadius)
+{
+	if (!CurLockedTarget || !OwnerCharacter)
+		return nullptr;
+	TArray<FTargetCandidate> Candidates{};
+
+	Candidates = UCGameFunctionLibrary::GetValidTargetCandidates(GetOwner(), SearchRadius);
+
+	APlayerController* PC = ResolveOwningPlayerController(OwnerCharacter);
+	if (PC == nullptr) return nullptr;
+
+	FVector2D CurrentScreenPos;
+	if (!PC->ProjectWorldLocationToScreen(UCGameFunctionLibrary::GetActorCenterPoint(CurLockedTarget), CurrentScreenPos))
+		return nullptr;
+
+	// 归一化输入方向 (注意：屏幕 Y 轴向下为正，如果输入向上是 Y=1，需要取反或适配)
+	FVector2D TargetDir = StickInput.GetSafeNormal();
+	TargetDir.Y *= -1.0f; // 适配屏幕坐标系：将输入的“上”对应到屏幕坐标的减小
+
+	AActor* BestActor = nullptr;
+	float BestScore = -FLT_MAX; // 寻找一致性最高的目标
+
+	for (const FTargetCandidate& Candidate : Candidates)
+	{
+		if (Candidate.Actor == CurLockedTarget) continue;
+
+		// 计算从当前目标指向候选目标的屏幕向量
+		FVector2D VecToCandidate = (Candidate.ScreenPosition - CurrentScreenPos);
+		float Distance = VecToCandidate.Size();
+		FVector2D DirToCandidate = VecToCandidate.GetSafeNormal();
+
+		// 1. 方向一致性 (Dot Product)
+		// 结果为 1 表示完全符合输入方向，结果为 0 表示垂直，负数表示方向相反
+		float CosSim = FVector2D::DotProduct(TargetDir, DirToCandidate);
+
+		// 2. 筛选：只考虑在输入方向大致 90 度范围内的目标 (Cos > 0.5)
+		if (CosSim > 0.5f)
+		{
+			// 3. 综合评分算法
+			// 权重 A: 方向越正分越高
+			// 权重 B: 距离越近分越高 (使用归一化距离减小干扰)
+			float DistanceWeight = 1.0f - FMath::Clamp(Distance / 1000.f, 0.0f, 1.0f);
+
+			// 最终得分 = 方向契合度 * 距离权重
+			// 这样能排除 (Elimination) 掉虽然在方向上但远得离谱的目标
+			float Score = CosSim + (DistanceWeight * 0.5f);
+
+			if (Score > BestScore)
+			{
+				BestScore = Score;
+				BestActor = Candidate.Actor;
+			}
+		}
+	}
+
+	return BestActor;
+}
 void UCLockedTargetComponent::OnRep_IsLocked()
 {
 	bEnableCameraTracking = bIsLocked;
 	OnLockStateChanged.Broadcast(bIsLocked);
 }
 
+void UCLockedTargetComponent::OnRep_CurLockedTarget(AActor* OldTarget)
+{
+	OnLockedTargetChanged.Broadcast(CurLockedTarget, OldTarget);
+}
+
+void UCLockedTargetComponent::ServerSwitchTarget_Implementation(AActor* NewTarget)
+{
+	AActor* OldTarget = CurLockedTarget;
+	CurLockedTarget = NewTarget;
+	if (OldTarget != CurLockedTarget)
+	{
+		OnLockedTargetChanged.Broadcast(CurLockedTarget, OldTarget);
+	}
+}

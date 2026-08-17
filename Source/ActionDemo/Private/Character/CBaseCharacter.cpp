@@ -3,6 +3,8 @@
 
 #include "ActionDemo/Public/Character/CBaseCharacter.h"
 
+#include "AbilitySystemComponent.h"
+#include "GameplayAbilitySpec.h"
 #include "MaterialStatsCommon.h"
 #include "Net/UnrealNetwork.h"
 
@@ -19,6 +21,11 @@ ACBaseCharacter::ACBaseCharacter()
 ACBaseCharacter::ACBaseCharacter(const FObjectInitializer& ObjectInitializer): Super(ObjectInitializer)
 {
 	
+	PrimaryActorTick.bCanEverTick = false;
+	
+	//更新和刷新骨骼变化
+	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	
 }
 
 
@@ -26,6 +33,40 @@ void ACBaseCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	
+}
+
+void ACBaseCharacter::GiveStartupAbilities()
+{
+	if (!IsValid(GetAbilitySystemComponent())) return;
+	
+	for (const auto& Ability:StartupAbilities)
+	{
+		FGameplayAbilitySpec AbilitySpec = FGameplayAbilitySpec(Ability);
+		GetAbilitySystemComponent()->GiveAbility(AbilitySpec);
+	}
+}
+
+void ACBaseCharacter::InitializeAttributes() const
+{
+	if (!IsValid(GetAbilitySystemComponent())) return;
+	
+	if (!IsValid(InitializeAttributesEffect))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s] InitializeAttributesEffect 未配置，跳过属性初始化！"), *GetName());
+		return;
+	}
+	
+	FGameplayEffectContextHandle ContextHandle = GetAbilitySystemComponent()->MakeEffectContext();
+	FGameplayEffectSpecHandle SpecHandle = GetAbilitySystemComponent()->MakeOutgoingSpec(InitializeAttributesEffect,1.0f,ContextHandle);
+	GetAbilitySystemComponent()->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+}
+
+void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeChangeData)
+{
+	if (AttributeChangeData.NewValue <= 0.0f)
+	{
+		//HandleDeath();
+	}
 }
 
 
@@ -45,6 +86,11 @@ void ACBaseCharacter::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	
 	DOREPLIFETIME(ACBaseCharacter, bAlive);
+}
+
+UAbilitySystemComponent* ACBaseCharacter::GetAbilitySystemComponent() const
+{
+	return nullptr;
 }
 
 void ACBaseCharacter::OnRep_Alive()

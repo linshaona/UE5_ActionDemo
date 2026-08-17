@@ -3,6 +3,7 @@
 #include "Character/CPlayerCharacter.h"
 
 #include "EnhancedInputComponent.h"
+#include "AbilitySystem/CPlayerAttributeSet.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/CLockedTargetComponent.h"
@@ -10,6 +11,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
+#include "Player/CPlayerState.h"
 
 // Sets default values
 ACPlayerCharacter::ACPlayerCharacter(const FObjectInitializer& ObjectInitializer)
@@ -36,8 +38,59 @@ ACPlayerCharacter::ACPlayerCharacter(const FObjectInitializer& ObjectInitializer
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
 
+	LockedComp = CreateDefaultSubobject<UCLockedTargetComponent>(TEXT("LockedComp"));
+
 	bReplicates = true;
-	bUseControllerRotationYaw = false;
+}
+
+UAttributeSet* ACPlayerCharacter::GetAttributeSet() const
+{
+	
+	ACPlayerState* CPlayerState = Cast<ACPlayerState>(GetPlayerState());
+	if (!IsValid(CPlayerState)) return nullptr;
+	
+	return CPlayerState->GetAttributeSet();
+}
+
+UAbilitySystemComponent* ACPlayerCharacter::GetAbilitySystemComponent() const
+{
+	ACPlayerState* CPlayerState = Cast<ACPlayerState>(GetPlayerState());
+	if (!IsValid(CPlayerState)) return nullptr;
+	
+	return CPlayerState->GetAbilitySystemComponent();
+}
+
+void ACPlayerCharacter::PossessedBy(AController* NewController)
+{
+	Super::PossessedBy(NewController);
+	
+	if (!IsValid(GetAbilitySystemComponent())|| !HasAuthority()) return;
+	
+	GetAbilitySystemComponent()->InitAbilityActorInfo(GetPlayerState(),this);
+	OnASCInitialized.Broadcast(GetAbilitySystemComponent(),GetAttributeSet());
+	GiveStartupAbilities();
+	InitializeAttributes();
+	
+	UCPlayerAttributeSet* CAttributeSet = Cast<UCPlayerAttributeSet>(GetAttributeSet());
+	if (!IsValid(CAttributeSet)) return;
+	
+	//GetAbilitySystemComponent()->GetGameplayAttributeValueChangeDelegate(CAttributeSet->GetHealthAttribute()).AddUObject(this,&ThisClass::OnHealthChanged);
+}
+
+void ACPlayerCharacter::OnRep_PlayerState()
+{
+	Super::OnRep_PlayerState();
+	
+	if (!IsValid(GetAbilitySystemComponent())) return;
+	
+	GetAbilitySystemComponent()->InitAbilityActorInfo(GetPlayerState(),this);
+	OnASCInitialized.Broadcast(GetAbilitySystemComponent(),GetAttributeSet());
+	
+	UCPlayerAttributeSet* CAttributeSet = Cast<UCPlayerAttributeSet>(GetAttributeSet());
+	if (!IsValid(CAttributeSet)) return;
+	
+	//GetAbilitySystemComponent()->GetGameplayAttributeValueChangeDelegate(CAttributeSet->GetHealthAttribute()).AddUObject(this,&ThisClass::OnHealthChanged);
+	
 }
 
 // Called when the game starts or when spawned
@@ -45,7 +98,7 @@ void ACPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
-	LockedComp = FindComponentByClass<UCLockedTargetComponent>();
+
 	if (LockedComp)
 	{
 		LockedComp->OnLockStateChanged.AddDynamic(this, &ACPlayerCharacter::SetLockedMovement);
@@ -67,14 +120,14 @@ void ACPlayerCharacter::Tick(float DeltaTime)
 	const float Speed2D = GetVelocity().Size2D();
 	const bool bIsCurrentlyMoving = bHasMoveInput || (Speed2D > 10.0f);
 
-	if (bWasMoving && !bIsCurrentlyMoving && GetIsLocked())
+	if (bWasMoving && !bIsCurrentlyMoving && GetIsLocked() && IsLocallyControlled())
 	{
 		ScheduleTurnInPlace(TurnInPlaceDelay);
 	}
 	bWasMoving = bIsCurrentlyMoving;
 
 	// 处理原地转向（蒙太奇转身或小角度平滑过渡）的旋转插值
-	if (bIsTurningInPlace || bIsAligningSmallAngle)
+	if (bIsTurningInPlace)
 	{
 		UpdateTurnInPlace(DeltaTime);
 	}
@@ -111,6 +164,7 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 		// Lock
 		EnhancedInputComponent->BindAction(LockAction, ETriggerEvent::Started, this, &ThisClass::Locked);
+		EnhancedInputComponent->BindAction(SwitchTargetAction, ETriggerEvent::Triggered, this, &ThisClass::SwitchTarget);
 	}
 	else
 	{
@@ -190,27 +244,12 @@ void ACPlayerCharacter::DoMove(float Right, float Forward)
 	}
 }
 
-void ACPlayerCharacter::DoLockedMove(float Right, float Forward)
-{
-	if (GetController() != nullptr)
-	{
-		
-	}
-}
-
 void ACPlayerCharacter::DoLook(float Yaw, float Pitch)
 {
 	if (GetController() != nullptr && (!LockedComp || !LockedComp->GetLocked()))
 	{
 		AddControllerYawInput(Yaw);
 		AddControllerPitchInput(Pitch);
-	}
-}
-
-void ACPlayerCharacter::DoLockedLook(float Yaw, float Pitch)
-{
-	if (GetController() != nullptr)
-	{
 	}
 }
 
@@ -259,6 +298,16 @@ void ACPlayerCharacter::Locked()
 	{
 		const bool bNewLock = !LockedComp->GetLocked();
 		DoLocked(bNewLock);
+	}
+}
+
+void ACPlayerCharacter::SwitchTarget(const FInputActionValue& Value)
+{
+	FVector2D SwitchAxisVector = Value.Get<FVector2D>();
+	UE_LOG(LogTemp,Display,TEXT("Switch target is call"));
+	if (LockedComp)
+	{
+		LockedComp->DoSwitchTarget(SwitchAxisVector);
 	}
 }
 
@@ -333,7 +382,7 @@ void ACPlayerCharacter::ScheduleTurnInPlace(float Delay)
 {
 	CancelTurnInPlaceTimer();
 
-	if (GetController() == nullptr || !GetIsLocked()) return;
+	if (!IsLocallyControlled() || GetController() == nullptr || !GetIsLocked()) return;
 
 	const float Speed2D = GetVelocity().Size2D();
 	const bool bIsFalling = GetCharacterMovement() ? GetCharacterMovement()->IsFalling() : false;
@@ -363,43 +412,26 @@ void ACPlayerCharacter::OnTurnInPlaceTimerElapsed()
 
 void ACPlayerCharacter::UpdateTurnInPlace(float DeltaTime)
 {
-	if (!bIsTurningInPlace && !bIsAligningSmallAngle) return;
-
-	// 平滑插值胶囊体朝向至目标角度（小角度插值速度更快）
-	const FRotator CurrentRot = GetActorRotation();
-	const float InterpSpeed = bIsAligningSmallAngle ? 12.0f : TurnInterpSpeed;
-	const FRotator NewRot = FMath::RInterpTo(CurrentRot, TurnTargetRotation, DeltaTime, InterpSpeed);
-	//SetActorRotation(FRotator(0.f, NewRot.Yaw, 0.f));
-
-	const float RemainingYawDiff = FMath::Abs(FRotator::NormalizeAxis(TurnTargetRotation.Yaw - NewRot.Yaw));
+	if (!bIsTurningInPlace) return;
 
 	// 1. 蒙太奇转身状态退出判定
-	if (bIsTurningInPlace)
-	{
-		UAnimInstance* AnimInst = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
-		const bool bIsMontagePlaying = AnimInst && (
-			(AM_Turn_90_L && AnimInst->Montage_IsPlaying(AM_Turn_90_L)) ||
-			(AM_Turn_90_R && AnimInst->Montage_IsPlaying(AM_Turn_90_R)) ||
-			(AM_Turn_180_L && AnimInst->Montage_IsPlaying(AM_Turn_180_L)) ||
-			(AM_Turn_180_R && AnimInst->Montage_IsPlaying(AM_Turn_180_R))
-		);
+	UAnimInstance* AnimInst = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+	const bool bIsMontagePlaying = AnimInst && (
+		(AM_Turn_90_L && AnimInst->Montage_IsPlaying(AM_Turn_90_L)) ||
+		(AM_Turn_90_R && AnimInst->Montage_IsPlaying(AM_Turn_90_R)) ||
+		(AM_Turn_180_L && AnimInst->Montage_IsPlaying(AM_Turn_180_L)) ||
+		(AM_Turn_180_R && AnimInst->Montage_IsPlaying(AM_Turn_180_R))
+	);
 
-		if (!bIsMontagePlaying || RemainingYawDiff < 1.0f)
-		{
-			bIsTurningInPlace = false;
-		}
-	}
-
-	// 2. 小角度平滑插值完成判定
-	if (bIsAligningSmallAngle && RemainingYawDiff < 1.0f)
+	if (!bIsMontagePlaying)
 	{
-		bIsAligningSmallAngle = false;
+		bIsTurningInPlace = false;
 	}
 }
 
 bool ACPlayerCharacter::TryTriggerTurnInPlace()
 {
-	if (GetController() == nullptr || !GetIsLocked()) return false;
+	if (!IsLocallyControlled() || GetController() == nullptr || !GetIsLocked()) return false;
 
 	// 正在移动、空中、或正在播放其他蒙太奇时不触发
 	const float Speed2D = GetVelocity().Size2D();
@@ -415,18 +447,10 @@ bool ACPlayerCharacter::TryTriggerTurnInPlace()
 	const float YawOffset = FRotator::NormalizeAxis(ControlRot.Yaw - ActorRot.Yaw);
 	const float AbsYaw = FMath::Abs(YawOffset);
 
-	// 1. 极小偏角（< 5度）：视为已经对齐，不做任何处理
-	if (AbsYaw < 5.0f)
-	{
-		return false;
-	}
-
-	// 2. 小角度偏角 [5° ~ TurnThresholdAngle (通常为45°)]：不播蒙太奇，采用平滑快速插值微调
+	// 1. 偏角过小（<= TurnThresholdAngle，通常为45°）：不触发大角度蒙太奇转身
 	if (AbsYaw <= TurnThresholdAngle)
 	{
-		bIsAligningSmallAngle = true;
-		TurnTargetRotation = FRotator(0.f, ControlRot.Yaw, 0.f);
-		return true;
+		return false;
 	}
 
 	// 3. 大角度偏角 [> 45°]：播放对应的 90度 / 180度 蒙太奇
@@ -456,6 +480,17 @@ bool ACPlayerCharacter::TryTriggerTurnInPlace()
 		{
 			bIsTurningInPlace = true;
 			TurnTargetRotation = FRotator(0.f, ControlRot.Yaw, 0.f);
+
+			// 客户端发送 Server RPC，由服务端 Multicast 广播给所有端同步播放
+			if (HasAuthority())
+			{
+				MulticastPlayTurnMontage(MontageToPlay);
+			}
+			else
+			{
+				ServerPlayTurnMontage(MontageToPlay);
+			}
+
 			return true;
 		}
 	}
@@ -463,10 +498,44 @@ bool ACPlayerCharacter::TryTriggerTurnInPlace()
 	return false;
 }
 
+void ACPlayerCharacter::ServerPlayTurnMontage_Implementation(UAnimMontage* MontageToPlay)
+{
+	MulticastPlayTurnMontage(MontageToPlay);
+}
+
+void ACPlayerCharacter::MulticastPlayTurnMontage_Implementation(UAnimMontage* MontageToPlay)
+{
+	// 本地控制端已经在触发时本地播放过了，避免 Multicast 回包时重复播放打断已播放的帧
+	if (!IsLocallyControlled() && MontageToPlay)
+	{
+		PlayAnimMontage(MontageToPlay);
+		bIsTurningInPlace = true;
+	}
+}
+
+void ACPlayerCharacter::ServerStopTurnInPlace_Implementation(float BlendOutTime)
+{
+	MulticastStopTurnInPlace(BlendOutTime);
+}
+
+void ACPlayerCharacter::MulticastStopTurnInPlace_Implementation(float BlendOutTime)
+{
+	if (!IsLocallyControlled())
+	{
+		UAnimInstance* AnimInst = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
+		if (AnimInst)
+		{
+			if (AM_Turn_90_L && AnimInst->Montage_IsPlaying(AM_Turn_90_L)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_90_L);
+			if (AM_Turn_90_R && AnimInst->Montage_IsPlaying(AM_Turn_90_R)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_90_R);
+			if (AM_Turn_180_L && AnimInst->Montage_IsPlaying(AM_Turn_180_L)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_180_L);
+			if (AM_Turn_180_R && AnimInst->Montage_IsPlaying(AM_Turn_180_R)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_180_R);
+		}
+		bIsTurningInPlace = false;
+	}
+}
+
 void ACPlayerCharacter::StopTurnInPlace(float BlendOutTime)
 {
-	bIsAligningSmallAngle = false;
-
 	if (bIsTurningInPlace)
 	{
 		UAnimInstance* AnimInst = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
@@ -478,5 +547,18 @@ void ACPlayerCharacter::StopTurnInPlace(float BlendOutTime)
 			if (AM_Turn_180_R && AnimInst->Montage_IsPlaying(AM_Turn_180_R)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_180_R);
 		}
 		bIsTurningInPlace = false;
+
+		// 仅本地控制端发送停止 RPC 给其他端
+		if (IsLocallyControlled())
+		{
+			if (HasAuthority())
+			{
+				MulticastStopTurnInPlace(BlendOutTime);
+			}
+			else
+			{
+				ServerStopTurnInPlace(BlendOutTime);
+			}
+		}
 	}
 }

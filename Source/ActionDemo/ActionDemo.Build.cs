@@ -15,14 +15,14 @@ public class ActionDemo : ModuleRules
 			"Engine", 
 			"InputCore", 
 			"EnhancedInput",
-			"GameplayAbilities",
 			"GameplayTags",
 			"GameplayTasks",
 			"UMG",
-			"Niagara"
+			"Niagara", 
+			"GameplayAbilities"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] {"AIModule"  });
+		PrivateDependencyModuleNames.AddRange(new string[] {"AIModule" });
 
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });

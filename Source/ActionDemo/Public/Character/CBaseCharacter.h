@@ -3,11 +3,19 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "AbilitySystemInterface.h"
+#include "AttributeSet.h"
 #include "GameFramework/Character.h"
 #include "CBaseCharacter.generated.h"
 
+struct FOnAttributeChangeData;
+class UGameplayEffect;
+class UGameplayAbility;
+class UAbilitySystemComponent;
+
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FASCInitialized,UAbilitySystemComponent*,ASC,UAttributeSet*,AS);
 UCLASS()
-class ACTIONDEMO_API ACBaseCharacter : public ACharacter
+class ACTIONDEMO_API ACBaseCharacter : public ACharacter,public IAbilitySystemInterface
 {
 	GENERATED_BODY()
 
@@ -16,33 +24,46 @@ public:
 	//ACBaseCharacter();
 
 	ACBaseCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
-protected:
-	// Called when the game starts or when spawned
-	virtual void BeginPlay() override;
 	
-	
-
-
-public:
-	// Called every frame
+	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;	
 	virtual void Tick(float DeltaTime) override;
-
-	// Called to bind functionality to input
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 	
-	
+	UPROPERTY(BlueprintAssignable)
+	FASCInitialized OnASCInitialized;
 protected:
+
+	virtual void BeginPlay() override;
+	
+	void GiveStartupAbilities();
+	void InitializeAttributes() const; 
+	
+	void OnHealthChanged(const FOnAttributeChangeData& AttributeChangeData);
+	
+	
+private:
 	UPROPERTY(ReplicatedUsing = OnRep_Alive)
 	bool bAlive{false};
+	
+	UPROPERTY(EditDefaultsOnly,Category = "Abilities")
+	TArray<TSubclassOf<UGameplayAbility>> StartupAbilities;
+	
+	UPROPERTY(EditDefaultsOnly,Category = "Effects")
+	TSubclassOf<UGameplayEffect> InitializeAttributesEffect;
+	
+	UPROPERTY(EditDefaultsOnly,Category = "Effects")
+	TSubclassOf<UGameplayEffect> ResetAttributesEffect;
 	
 public:
 	bool GetAlive() const {return bAlive;} ;
 	void SetAlive(const bool&Value){bAlive=Value;}
+	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
+	virtual UAttributeSet* GetAttributeSet() const {return nullptr;};
 	
 //NetWork relate
 protected:
 	
-	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;	
+	
 	
 	UFUNCTION()
 	void OnRep_Alive();

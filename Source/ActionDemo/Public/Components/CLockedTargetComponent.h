@@ -1,34 +1,20 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 
-#include "Utils/UCustomCollisionTrace.h"
+#include "Utils/UCustomDefinition.h"
 
 
 #include "CLockedTargetComponent.generated.h"
 
 
-// Struct to store candidate target info
-struct FTargetCandidate
-{
-	AActor* Actor;
-	float TotalScore; // 以屏幕中心为标准，靠近中心的分数越低，筛选最优目标
-	FVector2D ScreenPosition; //在屏幕的位置
- 
-	FTargetCandidate(AActor* InActor, float InScore, FVector2D InScreenPos)
-		: Actor(InActor), TotalScore(InScore), ScreenPosition(InScreenPos) {}
- 
-	// 重载小于运算符，用于排序
-	bool operator<(const FTargetCandidate& Other) const
-	{
-		return TotalScore < Other.TotalScore;
-	}
-};
+
 //委托声明
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnLockStateChanged, bool, bIsLocked);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnLockedTargetChanged, AActor*, NewTarget, AActor*, OldTarget);
 
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class ACTIONDEMO_API UCLockedTargetComponent : public UActorComponent
@@ -39,7 +25,7 @@ public:
 	// Sets default values for this component's properties
 	UCLockedTargetComponent();
 
-	
+
 protected:
 	// Called when the game starts
 	virtual void BeginPlay() override;
@@ -49,37 +35,42 @@ public:
 	// Called every frame
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 							   FActorComponentTickFunction* ThisTickFunction) override;
-	
+
 protected:
 	UPROPERTY()
 	TObjectPtr<ACharacter>OwnerCharacter;
 	//UPROPERTY()
 	//TObjectPtr<APlayerController>PlayerController;
-	UPROPERTY(EditAnywhere)
-	FName EnemyTag = TEXT("Enemy");
+
 	
+
 	//UPROPERTY(VisibleAnywhere,Replicated)
 	//TObjectPtr<AActor> CurTargetActor;
-	
+
 	UPROPERTY(ReplicatedUsing = OnRep_IsLocked, VisibleAnywhere, BlueprintReadOnly, Category = "LockOn")
 	bool bIsLocked{false};
-	
-	UPROPERTY(VisibleAnywhere,Replicated)
+
+	UPROPERTY(ReplicatedUsing = OnRep_CurLockedTarget, VisibleAnywhere, BlueprintReadOnly, Category = "LockOn")
 	TObjectPtr<AActor> CurLockedTarget;
-	
+
 	UPROPERTY(EditAnywhere)
 	float LockedSearchRadius{3000.0f};
-	
+
 	UPROPERTY(EditAnywhere)
 	float TurnInterpSpeed {15.0f};
-	
+
 	UPROPERTY(EditAnywhere)
 	float LockedPitchOffset {-20.0f};
 	//UPROPERTY(EditAnywhere)
 	//FVector LockedTargetOffset{0.0f,0.0f,30.0f};//距离物体的一个锁定点
-	
+
+	UPROPERTY(EditAnywhere, Category = "LockOn")
+	float SwitchTargetCooldown{0.85f};
+
+	float LastSwitchTargetTime{-1.0f};
+
 	UPROPERTY(Replicated, BlueprintReadWrite, Category="Locked")
-	bool bEnableCameraTracking{false}; 
+	bool bEnableCameraTracking{false};
 
 public:
 	UFUNCTION(BlueprintCallable, Category="Locked")
@@ -91,36 +82,58 @@ public:
 	 * @return 候选目标
 	 */
 	AActor* FindBestScreenTarget(AActor* OwningPlayer, float SearchRadius, float ScreenCenterWeight = 0.6f);
-	
+
 	UFUNCTION(BlueprintCallable, Category="Locked")
 	void HandleLocked(const bool Value);
-	
-	
+
+
 	UFUNCTION(BlueprintCallable, Category="Locked")
 	void SetLockOn(const bool Value);
-	
-	
+
+
 	UFUNCTION(BlueprintCallable, Category="Locked")
 	void LookAtLockedTarget(float DeltaTime);
 
-	
+	UFUNCTION(BlueprintCallable)
+	void SwitchTarget(FVector2D StickInput, float SearchRadius);
+
+	UFUNCTION(BlueprintCallable)
+	void DoSwitchTarget(FVector2D StickInput);
+
 	UFUNCTION(BlueprintCallable, Category="Input")
 	bool GetLocked() const { return bIsLocked; }
-	
-	
+
+	UFUNCTION(BlueprintCallable, Category="LockOn")
+	AActor* GetCurLockedTarget() const { return CurLockedTarget; }
+
 	UFUNCTION(BlueprintCallable, Category="Input")
 	void SetLocked(const bool Value)  { bIsLocked = Value; }
-	
+
 	UPROPERTY(BlueprintAssignable)
-	FOnLockStateChanged OnLockStateChanged; 
-	
+	FOnLockStateChanged OnLockStateChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "LockOn")
+	FOnLockedTargetChanged OnLockedTargetChanged;
+
 	UFUNCTION(BlueprintCallable, Category="Locked")
 	void SetEnableCameraTracking(bool bEnable);
-	
+
 protected:
+
+	AActor* GetBestSwitchTarget(FVector2D StickInput, float SearchRadius);
+
+
+
+	//Network
 	UFUNCTION()
 	void OnRep_IsLocked();
-	
+
+	UFUNCTION()
+	void OnRep_CurLockedTarget(AActor* OldTarget);
+
 	UFUNCTION(Server, Reliable)
 	void ServerSetLockOn(bool bNewLocked, AActor* NewTarget);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSwitchTarget(AActor* NewTarget);
 };

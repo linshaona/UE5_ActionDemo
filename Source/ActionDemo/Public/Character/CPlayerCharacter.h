@@ -23,6 +23,10 @@ class ACTIONDEMO_API ACPlayerCharacter : public ACBaseCharacter
 public:
 	ACPlayerCharacter(const FObjectInitializer& ObjectInitializer);
 
+	virtual UAttributeSet* GetAttributeSet() const override;
+	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
+	virtual void PossessedBy(AController* NewController) override;
+	virtual void OnRep_PlayerState() override;
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
@@ -76,7 +80,12 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> LockAction;
-
+	
+	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<UInputAction> SwitchTargetAction;
+	
+	
+	
 	UPROPERTY(EditAnywhere, Category="Component")
 	TObjectPtr<UCLockedTargetComponent> LockedComp;
 
@@ -117,7 +126,6 @@ protected:
 
 	// 原地转向运行时状态
 	bool bIsTurningInPlace = false;
-	bool bIsAligningSmallAngle = false; // 是否正在进行小角度平滑转向
 	FRotator TurnTargetRotation = FRotator::ZeroRotator;
 	bool bWasMoving = false; // 记录上一帧是否处于移动中
 
@@ -147,6 +155,7 @@ protected:
 
 	// 锁定
 	void Locked();
+	void SwitchTarget(const FInputActionValue& Value);
 
 	// 原地转向相关
 	void ScheduleTurnInPlace(float Delay);
@@ -156,20 +165,27 @@ protected:
 	bool TryTriggerTurnInPlace();
 	void StopTurnInPlace(float BlendOutTime = 0.15f);
 
+	// 原地转向网络同步 RPC
+	UFUNCTION(Server, Reliable)
+	void ServerPlayTurnMontage(UAnimMontage* MontageToPlay);
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastPlayTurnMontage(UAnimMontage* MontageToPlay);
+
+	UFUNCTION(Server, Reliable)
+	void ServerStopTurnInPlace(float BlendOutTime);
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastStopTurnInPlace(float BlendOutTime);
+
 public:
 	/** Handles move inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoMove(float Right, float Forward);
 
-	UFUNCTION(BlueprintCallable, Category="Input")
-	virtual void DoLockedMove(float Right, float Forward);
-
 	/** Handles look inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoLook(float Yaw, float Pitch);
-
-	UFUNCTION(BlueprintCallable, Category="Input")
-	virtual void DoLockedLook(float Yaw, float Pitch);
 
 	/** Handles jump pressed inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
