@@ -8,6 +8,8 @@
 #include "Components/CLockedTargetComponent.h"
 #include "CPlayerCharacter.generated.h"
 
+class UMotionWarpingComponent;
+class UCMotionWarpingComponent;
 struct FInputActionInstance;
 class USpringArmComponent;
 class UCameraComponent;
@@ -32,8 +34,13 @@ protected:
 	virtual void BeginPlay() override;
 
 private:
+	//CustomComponents
 	UPROPERTY()
 	TObjectPtr<UCCharacterMovementComponent> MyMovementComponent;
+	UPROPERTY(EditAnywhere, Category="Component")
+	TObjectPtr<UCLockedTargetComponent> LockedComp;
+	UPROPERTY(EditAnywhere, Category="Component")
+	TObjectPtr<UCMotionWarpingComponent> MotionWarpingComp;
 
 public:
 	// Called every frame
@@ -42,6 +49,9 @@ public:
 	// Called to bind functionality to input
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
+	
+	UMotionWarpingComponent* GetMotionWarpingComponent() const;
+	
 	/** Camera boom positioning the camera behind the character */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	USpringArmComponent* CameraBoom;
@@ -86,28 +96,17 @@ protected:
 	
 	
 	
-	UPROPERTY(EditAnywhere, Category="Component")
-	TObjectPtr<UCLockedTargetComponent> LockedComp;
+	
 
-	UPROPERTY(VisibleAnywhere, Category="Input")
-	FVector2D MovementVector{};
+
 
 	// Sprint and Dodge(Keyboard)
 	bool bSprintPressed = false;
 	bool bHasMoveInput = false;
 
-	// Turn In Place 蒙太奇资产配置
+	// Turn In Place 统一蒙太奇资产配置（包含各转向 Section）
 	UPROPERTY(EditDefaultsOnly, Category="Turn In Place")
-	TObjectPtr<UAnimMontage> AM_Turn_90_L;
-
-	UPROPERTY(EditDefaultsOnly, Category="Turn In Place")
-	TObjectPtr<UAnimMontage> AM_Turn_90_R;
-
-	UPROPERTY(EditDefaultsOnly, Category="Turn In Place")
-	TObjectPtr<UAnimMontage> AM_Turn_180_L;
-
-	UPROPERTY(EditDefaultsOnly, Category="Turn In Place")
-	TObjectPtr<UAnimMontage> AM_Turn_180_R;
+	TObjectPtr<UAnimMontage> TurnInPlaceMontage;
 
 	// 原地转向触发阈值角度（度）：大于该角度播放蒙太奇，小于该角度执行平滑插值微调
 	UPROPERTY(EditDefaultsOnly, Category="Turn In Place")
@@ -167,10 +166,10 @@ protected:
 
 	// 原地转向网络同步 RPC
 	UFUNCTION(Server, Reliable)
-	void ServerPlayTurnMontage(UAnimMontage* MontageToPlay);
+	void ServerPlayTurnSection(FName SectionName);
 
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastPlayTurnMontage(UAnimMontage* MontageToPlay);
+	void MulticastPlayTurnSection(FName SectionName);
 
 	UFUNCTION(Server, Reliable)
 	void ServerStopTurnInPlace(float BlendOutTime);
@@ -215,6 +214,9 @@ public:
 
 	/** Returns FollowCamera subobject **/
 	FORCEINLINE class UCameraComponent* GetFollowCamera() const { return FollowCamera; }
+	
+	UPROPERTY(VisibleAnywhere, Category="Input")
+	FVector2D MovementVector{};
 
 	UFUNCTION(BlueprintPure, Category="Movement")
 	bool GetIsSprinting() const { return MyMovementComponent ? MyMovementComponent->IsSprinting() : false; }

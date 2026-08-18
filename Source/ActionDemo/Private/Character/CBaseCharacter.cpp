@@ -44,6 +44,7 @@ void ACBaseCharacter::GiveStartupAbilities()
 		FGameplayAbilitySpec AbilitySpec = FGameplayAbilitySpec(Ability);
 		GetAbilitySystemComponent()->GiveAbility(AbilitySpec);
 	}
+	UE_LOG(LogTemp,Display,TEXT("[%s] GiveStartupAbilities"),*GetName());
 }
 
 void ACBaseCharacter::InitializeAttributes() const

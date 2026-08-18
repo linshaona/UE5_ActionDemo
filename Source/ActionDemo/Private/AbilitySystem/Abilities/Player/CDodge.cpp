@@ -1,0 +1,116 @@
+// make by linshao
+
+
+#include "AbilitySystem/Abilities/Player/CDodge.h"
+
+#include "MotionWarpingComponent.h"
+#include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
+#include "Character/CPlayerCharacter.h"
+#include "Net/UnrealNetwork.h"
+#include "Utils/CGameFunctionLibrary.h"
+#include "Utils/UCustomDefinition.h"
+
+UCDodge::UCDodge()
+{
+	SetAssetTags(FGameplayTagContainer(Tags::Abilities::Player::Dodge));
+}
+
+
+void UCDodge::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData)
+{
+	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
+
+	UE_LOG(LogTemp,Display,TEXT("Dodge ability is call"));
+	ACPlayerCharacter* PlayerCharacter = Cast<ACPlayerCharacter>(ActorInfo->AvatarActor.Get());
+	if (!PlayerCharacter || !CommitAbility(Handle, ActorInfo, ActivationInfo) || !DodgeMontage)
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	//通过获取加速度
+	const float DirectionDeg = UCGameFunctionLibrary::GetForwardDirection(PlayerCharacter); 
+	const EDirection DodgeDirection = UCGameFunctionLibrary::GetDirection(DirectionDeg);
+	const FName DodgeSectionName = UCGameFunctionLibrary::GetDirectionName(DodgeDirection);
+
+	MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
+		this,
+		NAME_None,
+		DodgeMontage,
+		1.0f,
+		DodgeSectionName
+	);
+
+	if (!MontageTask)
+	{
+		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
+		return;
+	}
+
+	MontageTask->OnCompleted.AddDynamic(
+		this,
+		&UCDodge::OnMontageCompleted
+	);
+
+	MontageTask->OnInterrupted.AddDynamic(
+		this,
+		&UCDodge::OnMontageInterrupted
+	);
+
+	MontageTask->OnCancelled.AddDynamic(
+		this,
+		&UCDodge::OnMontageCancelled
+	);
+
+	MontageTask->OnBlendOut.AddDynamic(
+		this,
+		&UCDodge::OnMontageBlendOut
+	);
+
+	MontageTask->ReadyForActivation();
+}
+
+void UCDodge::OnMontageCompleted()
+{
+	EndAbility(
+		CurrentSpecHandle,
+		CurrentActorInfo,
+		CurrentActivationInfo,
+		true,
+		false
+	);
+}
+
+void UCDodge::OnMontageInterrupted()
+{
+	EndAbility(
+		CurrentSpecHandle,
+		CurrentActorInfo,
+		CurrentActivationInfo,
+		true,
+		true
+	);
+}
+
+void UCDodge::OnMontageCancelled()
+{
+	EndAbility(
+		CurrentSpecHandle,
+		CurrentActorInfo,
+		CurrentActivationInfo,
+		true,
+		true
+	);
+}
+
+void UCDodge::OnMontageBlendOut()
+{
+	EndAbility(
+		CurrentSpecHandle,
+		CurrentActorInfo,
+		CurrentActivationInfo,
+		true,
+		false
+	);
+}

@@ -3,7 +3,12 @@
 
 #include "Utils/CGameFunctionLibrary.h"
 
+#include "KismetAnimationLibrary.h"
+#include "KismetAnimationLibrary.h"
 #include "Engine/OverlapResult.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PawnMovementComponent.h"
 #include "Utils/UCustomDefinition.h"
 
 FVector UCGameFunctionLibrary::GetActorCenterPoint(AActor* Actor)
@@ -78,4 +83,129 @@ TArray<FTargetCandidate> UCGameFunctionLibrary::GetValidTargetCandidates(AActor*
 	}
 
 	return Candidates;
+}
+
+EDirection UCGameFunctionLibrary::GetDirection(const float& AngleDeg)
+{
+	if (AngleDeg >= -22.5f && AngleDeg <= 22.5f)
+	{
+		return EDirection::F_0;
+	}
+	if (AngleDeg > 22.5f && AngleDeg <= 67.5f)
+	{
+		return EDirection::F_R_45;
+	}
+	if (AngleDeg > 67.5f && AngleDeg <= 112.5f)
+	{
+		return EDirection::F_R_90;
+	}
+	if (AngleDeg > 112.5f && AngleDeg <= 157.5f)
+	{
+		return EDirection::B_R_45;
+	}
+	if (AngleDeg > 157.5f || AngleDeg < -157.5f)
+	{
+		return EDirection::B_180;
+	}
+	if (AngleDeg >= -157.5f && AngleDeg < -112.5f)
+	{
+		return EDirection::B_L_45;
+	}
+	if (AngleDeg >= -112.5f && AngleDeg < -67.5f)
+	{
+		return EDirection::F_L_90;
+	}
+	if (AngleDeg >= -67.5f && AngleDeg < -22.5f)
+	{
+		return EDirection::F_L_45;
+	}
+
+	return EDirection::B_180;
+}
+
+EDirection UCGameFunctionLibrary::GetHitDirection(const FVector& TargetForward, const FVector& ToInstigator)
+{
+	// 忽略Z轴高度差，投影到水平面并归一化
+	const FVector Forward2D = TargetForward.GetSafeNormal2D();
+	const FVector ToInstigator2D = ToInstigator.GetSafeNormal2D();
+
+	if (Forward2D.IsNearlyZero() || ToInstigator2D.IsNearlyZero())
+	{
+		return EDirection::F_0;
+	}
+
+	// 点乘与叉乘Z轴分量
+	const float Dot = FVector::DotProduct(Forward2D, ToInstigator2D);
+	const float CrossZ = FVector::CrossProduct(Forward2D, ToInstigator2D).Z;
+
+	// 通过Atan2直接求得带符号的水平夹角 [-180, 180] 度 (UE左手坐标系: 右侧为正，左侧为负)
+	const float AngleDeg = FMath::RadiansToDegrees(FMath::Atan2(CrossZ, Dot));
+
+	// 8方向判定，每个扇区占45度（中心点 ±22.5度）
+	return GetDirection(AngleDeg);
+}
+
+EDirection UCGameFunctionLibrary::GetDirectionFromInput2D(const FVector2D& MoveInput)
+{
+ 
+	if (MoveInput.IsNearlyZero())
+	{
+		return EDirection::B_180;
+	}
+	return EDirection::B_180;
+	// MoveInput.X 为左右(右+1/左-1), MoveInput.Y 为前后(前+1/后-1)
+	// 在 UE 坐标系中 X 为前(+X), Y 为右(+Y)
+	// 因此以正前方 FVector::ForwardVector (1,0,0) 为基准前向，输入向量转换为 FVector(MoveInput.Y, MoveInput.X, 0.0f)
+	//return GetDirection(FVector::ForwardVector, FVector(MoveInput.Y, MoveInput.X, 0.0f));
+}
+
+FName UCGameFunctionLibrary::GetDirectionName(const EDirection& HitDirection)
+{
+	switch (HitDirection)
+	{
+		case EDirection::F_0:    return FName(TEXT("F_0"));
+		case EDirection::F_L_45: return FName(TEXT("F_L_45"));
+		case EDirection::F_R_45: return FName(TEXT("F_R_45"));
+		case EDirection::F_L_90: return FName(TEXT("F_L_90"));
+		case EDirection::F_R_90: return FName(TEXT("F_R_90"));
+		case EDirection::B_L_45: return FName(TEXT("B_L_45"));
+		case EDirection::B_R_45: return FName(TEXT("B_R_45"));
+		case EDirection::B_180:  return FName(TEXT("B_180"));
+		default:                 return FName(TEXT("None"));
+	}
+}
+
+float UCGameFunctionLibrary::GetForwardDirection(const ACharacter* Character)
+{
+	if (!Character)
+		return 181.0f;
+	
+	if (!Character->GetCharacterMovement())
+		return 181.0f;
+
+	const FVector CurGroundAcceleration =FVector(1.0f,1.0f,0.0f) * Character->GetCharacterMovement()->GetCurrentAcceleration();
+	const FRotator Rotation = Character->GetCharacterMovement()->GetLastUpdateRotation();
+	
+	if (CurGroundAcceleration.IsNearlyZero())
+		return 181.0f;
+	return UKismetAnimationLibrary::CalculateDirection(CurGroundAcceleration, Rotation);
+}
+
+FVector UCGameFunctionLibrary::GetForwardDirectionVector(const ACharacter* Character)
+{
+	if (!Character || !Character->GetCharacterMovement())
+	{
+		return FVector::ZeroVector;
+	}
+
+	// 1. 获取当前水平移动加速度
+	const FVector CurrentAccel2D = Character->GetCharacterMovement()->GetCurrentAcceleration().GetSafeNormal2D();
+
+	// 2. 如果有加速度/移动输入，直接返回该加速度的世界单位方向
+	if (!CurrentAccel2D.IsNearlyZero())
+	{
+		return CurrentAccel2D;
+	}
+
+	return Character->GetActorForwardVector().GetSafeNormal2D();
 }

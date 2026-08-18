@@ -19,10 +19,11 @@ public class ActionDemo : ModuleRules
 			"GameplayTasks",
 			"UMG",
 			"Niagara", 
-			"GameplayAbilities"
+			"GameplayAbilities", 
+			"MotionWarping"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] {"AIModule" });
+		PrivateDependencyModuleNames.AddRange(new string[] {"AIModule", "AnimGraphRuntime", "AnimGraphRuntime" });
 
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });

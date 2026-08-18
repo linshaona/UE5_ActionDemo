@@ -123,7 +123,7 @@ void UCLockedTargetComponent::SetLockOn(const bool Value)
 			return;
 		}
 
-		UE_LOG(LogTemp, Display, TEXT("Found best target: %s"), *NewTarget->GetName());
+	//	UE_LOG(LogTemp, Display, TEXT("Found best target: %s"), *NewTarget->GetName());
 	}
 
 	AActor* OldTarget = CurLockedTarget;

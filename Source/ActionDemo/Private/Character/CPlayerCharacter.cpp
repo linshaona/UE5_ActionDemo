@@ -11,6 +11,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
+#include "Components/CMotionWarpingComponent.h"
 #include "Player/CPlayerState.h"
 
 // Sets default values
@@ -38,7 +39,9 @@ ACPlayerCharacter::ACPlayerCharacter(const FObjectInitializer& ObjectInitializer
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
 
+	//component init
 	LockedComp = CreateDefaultSubobject<UCLockedTargetComponent>(TEXT("LockedComp"));
+	MotionWarpingComp = CreateDefaultSubobject<UCMotionWarpingComponent>(TEXT("MotionWarpingComp"));
 
 	bReplicates = true;
 }
@@ -64,6 +67,7 @@ void ACPlayerCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
 	
+	UE_LOG(LogTemp,Display,TEXT("PossessedBy %s"),*GetName());
 	if (!IsValid(GetAbilitySystemComponent())|| !HasAuthority()) return;
 	
 	GetAbilitySystemComponent()->InitAbilityActorInfo(GetPlayerState(),this);
@@ -103,6 +107,8 @@ void ACPlayerCharacter::BeginPlay()
 	{
 		LockedComp->OnLockStateChanged.AddDynamic(this, &ACPlayerCharacter::SetLockedMovement);
 	}
+	
+
 }
 
 // Called every frame
@@ -172,6 +178,11 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	}
 }
 
+UMotionWarpingComponent* ACPlayerCharacter::GetMotionWarpingComponent() const
+{
+	return MotionWarpingComp;
+}
+
 void ACPlayerCharacter::Move(const FInputActionValue& Value)
 {
 	MovementVector = Value.Get<FVector2D>();
@@ -186,11 +197,6 @@ void ACPlayerCharacter::Move(const FInputActionValue& Value)
 		{
 			StopTurnInPlace(0.15f);
 		}
-	}
-
-	if (bSprintPressed && bHasMoveInput)
-	{
-		DoSprintStart();
 	}
 
 	MovementVector = MovementVector.GetClampedToMaxSize(1.0f);
@@ -304,7 +310,7 @@ void ACPlayerCharacter::Locked()
 void ACPlayerCharacter::SwitchTarget(const FInputActionValue& Value)
 {
 	FVector2D SwitchAxisVector = Value.Get<FVector2D>();
-	UE_LOG(LogTemp,Display,TEXT("Switch target is call"));
+	//UE_LOG(LogTemp,Display,TEXT("Switch target is call"));
 	if (LockedComp)
 	{
 		LockedComp->DoSwitchTarget(SwitchAxisVector);
@@ -336,6 +342,15 @@ void ACPlayerCharacter::DoDodge()
 	CancelTurnInPlaceTimer();
 	StopTurnInPlace(0.1f);
 	UE_LOG(LogTemp, Display, TEXT("Dodge"));
+	if (!GetAbilitySystemComponent())
+	{
+		UE_LOG(LogTemp, Display, TEXT("Fail to find ASC"));
+		return;
+	}
+	FGameplayTagContainer DodgeTags(Tags::Abilities::Player::Dodge); 
+	//FGameplayTagContainer DodgeTags(DodgeTag); 
+	GetAbilitySystemComponent()->TryActivateAbilitiesByTag(DodgeTags);
+
 }
 
 void ACPlayerCharacter::DoSprint()
@@ -416,12 +431,7 @@ void ACPlayerCharacter::UpdateTurnInPlace(float DeltaTime)
 
 	// 1. 蒙太奇转身状态退出判定
 	UAnimInstance* AnimInst = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
-	const bool bIsMontagePlaying = AnimInst && (
-		(AM_Turn_90_L && AnimInst->Montage_IsPlaying(AM_Turn_90_L)) ||
-		(AM_Turn_90_R && AnimInst->Montage_IsPlaying(AM_Turn_90_R)) ||
-		(AM_Turn_180_L && AnimInst->Montage_IsPlaying(AM_Turn_180_L)) ||
-		(AM_Turn_180_R && AnimInst->Montage_IsPlaying(AM_Turn_180_R))
-	);
+	const bool bIsMontagePlaying = AnimInst && TurnInPlaceMontage && AnimInst->Montage_IsPlaying(TurnInPlaceMontage);
 
 	if (!bIsMontagePlaying)
 	{
@@ -431,7 +441,7 @@ void ACPlayerCharacter::UpdateTurnInPlace(float DeltaTime)
 
 bool ACPlayerCharacter::TryTriggerTurnInPlace()
 {
-	if (!IsLocallyControlled() || GetController() == nullptr || !GetIsLocked()) return false;
+	if (!IsLocallyControlled() || GetController() == nullptr || !GetIsLocked() || !TurnInPlaceMontage) return false;
 
 	// 正在移动、空中、或正在播放其他蒙太奇时不触发
 	const float Speed2D = GetVelocity().Size2D();
@@ -447,48 +457,47 @@ bool ACPlayerCharacter::TryTriggerTurnInPlace()
 	const float YawOffset = FRotator::NormalizeAxis(ControlRot.Yaw - ActorRot.Yaw);
 	const float AbsYaw = FMath::Abs(YawOffset);
 
-	// 1. 偏角过小（<= TurnThresholdAngle，通常为45°）：不触发大角度蒙太奇转身
+	// 偏角过小（<= TurnThresholdAngle，通常为45°）：不触发大角度蒙太奇转身
 	if (AbsYaw <= TurnThresholdAngle)
 	{
 		return false;
 	}
 
-	// 3. 大角度偏角 [> 45°]：播放对应的 90度 / 180度 蒙太奇
-	UAnimMontage* MontageToPlay = nullptr;
-
+	// 根据偏角判断跳转的目标 Section
+	FName TargetSectionName = NAME_None;
 	if (YawOffset > TurnThresholdAngle && YawOffset <= 135.0f)
 	{
-		MontageToPlay = AM_Turn_90_R;
+		TargetSectionName = FName(TEXT("Turn_90_R"));
 	}
 	else if (YawOffset < -TurnThresholdAngle && YawOffset >= -135.0f)
 	{
-		MontageToPlay = AM_Turn_90_L;
+		TargetSectionName = FName(TEXT("Turn_90_L"));
 	}
 	else if (YawOffset > 135.0f)
 	{
-		MontageToPlay = AM_Turn_180_R;
+		TargetSectionName = FName(TEXT("Turn_180_R"));
 	}
 	else if (YawOffset < -135.0f)
 	{
-		MontageToPlay = AM_Turn_180_L;
+		TargetSectionName = FName(TEXT("Turn_180_L"));
 	}
 
-	if (MontageToPlay)
+	if (TargetSectionName != NAME_None)
 	{
-		const float Duration = PlayAnimMontage(MontageToPlay);
+		const float Duration = PlayAnimMontage(TurnInPlaceMontage, 1.0f, TargetSectionName);
 		if (Duration > 0.0f)
 		{
 			bIsTurningInPlace = true;
 			TurnTargetRotation = FRotator(0.f, ControlRot.Yaw, 0.f);
 
-			// 客户端发送 Server RPC，由服务端 Multicast 广播给所有端同步播放
+			// 客户端发送 Server RPC，由服务端 Multicast 广播给所有端同步播放对应 Section
 			if (HasAuthority())
 			{
-				MulticastPlayTurnMontage(MontageToPlay);
+				MulticastPlayTurnSection(TargetSectionName);
 			}
 			else
 			{
-				ServerPlayTurnMontage(MontageToPlay);
+				ServerPlayTurnSection(TargetSectionName);
 			}
 
 			return true;
@@ -498,17 +507,17 @@ bool ACPlayerCharacter::TryTriggerTurnInPlace()
 	return false;
 }
 
-void ACPlayerCharacter::ServerPlayTurnMontage_Implementation(UAnimMontage* MontageToPlay)
+void ACPlayerCharacter::ServerPlayTurnSection_Implementation(FName SectionName)
 {
-	MulticastPlayTurnMontage(MontageToPlay);
+	MulticastPlayTurnSection(SectionName);
 }
 
-void ACPlayerCharacter::MulticastPlayTurnMontage_Implementation(UAnimMontage* MontageToPlay)
+void ACPlayerCharacter::MulticastPlayTurnSection_Implementation(FName SectionName)
 {
 	// 本地控制端已经在触发时本地播放过了，避免 Multicast 回包时重复播放打断已播放的帧
-	if (!IsLocallyControlled() && MontageToPlay)
+	if (!IsLocallyControlled() && TurnInPlaceMontage && SectionName != NAME_None)
 	{
-		PlayAnimMontage(MontageToPlay);
+		PlayAnimMontage(TurnInPlaceMontage, 1.0f, SectionName);
 		bIsTurningInPlace = true;
 	}
 }
@@ -522,13 +531,9 @@ void ACPlayerCharacter::MulticastStopTurnInPlace_Implementation(float BlendOutTi
 {
 	if (!IsLocallyControlled())
 	{
-		UAnimInstance* AnimInst = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
-		if (AnimInst)
+		if (TurnInPlaceMontage)
 		{
-			if (AM_Turn_90_L && AnimInst->Montage_IsPlaying(AM_Turn_90_L)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_90_L);
-			if (AM_Turn_90_R && AnimInst->Montage_IsPlaying(AM_Turn_90_R)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_90_R);
-			if (AM_Turn_180_L && AnimInst->Montage_IsPlaying(AM_Turn_180_L)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_180_L);
-			if (AM_Turn_180_R && AnimInst->Montage_IsPlaying(AM_Turn_180_R)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_180_R);
+			StopAnimMontage(TurnInPlaceMontage);
 		}
 		bIsTurningInPlace = false;
 	}
@@ -538,13 +543,9 @@ void ACPlayerCharacter::StopTurnInPlace(float BlendOutTime)
 {
 	if (bIsTurningInPlace)
 	{
-		UAnimInstance* AnimInst = GetMesh() ? GetMesh()->GetAnimInstance() : nullptr;
-		if (AnimInst)
+		if (TurnInPlaceMontage)
 		{
-			if (AM_Turn_90_L && AnimInst->Montage_IsPlaying(AM_Turn_90_L)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_90_L);
-			if (AM_Turn_90_R && AnimInst->Montage_IsPlaying(AM_Turn_90_R)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_90_R);
-			if (AM_Turn_180_L && AnimInst->Montage_IsPlaying(AM_Turn_180_L)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_180_L);
-			if (AM_Turn_180_R && AnimInst->Montage_IsPlaying(AM_Turn_180_R)) AnimInst->Montage_Stop(BlendOutTime, AM_Turn_180_R);
+			StopAnimMontage(TurnInPlaceMontage);
 		}
 		bIsTurningInPlace = false;
 

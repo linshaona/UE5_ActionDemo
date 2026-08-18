@@ -4,6 +4,7 @@
 #include "AbilitySystem/CAbilitySystemComponent.h"
 
 #include "GameplayTags/Tags.h"
+#include "Utils/UCustomDefinition.h"
 
 // Sets default values for this component's properties
 UCAbilitySystemComponent::UCAbilitySystemComponent()

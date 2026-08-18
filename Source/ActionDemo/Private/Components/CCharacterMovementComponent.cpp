@@ -152,7 +152,7 @@ void UCCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float Delt
 
 void UCCharacterMovementComponent::UpdateRotationMode()
 {
-	RotationRate = FRotator(0.f, RotationRate, 0.f);
+	RotationRate = FRotator(0.f, TurnRotationRate, 0.f);
 
 	ACPlayerCharacter* PlayerChar = Cast<ACPlayerCharacter>(GetCharacterOwner());
 	const bool bTurningInPlace = PlayerChar && PlayerChar->GetIsTurningInPlace();
