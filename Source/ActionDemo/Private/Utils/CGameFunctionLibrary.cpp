@@ -3,8 +3,13 @@
 
 #include "Utils/CGameFunctionLibrary.h"
 
+#include "AbilitySystemComponent.h"
+#include "AbilitySystem/GameplayEffect/CSetAttackMode.h"
+#include "AudioMixerBlueprintLibrary.h"
 #include "KismetAnimationLibrary.h"
 #include "KismetAnimationLibrary.h"
+#include "Chaos/Convex.h"
+#include "DSP/LoudnessAnalyzer.h"
 #include "Engine/OverlapResult.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -85,45 +90,45 @@ TArray<FTargetCandidate> UCGameFunctionLibrary::GetValidTargetCandidates(AActor*
 	return Candidates;
 }
 
-EDirection UCGameFunctionLibrary::GetDirection(const float& AngleDeg)
+ECustomDirection UCGameFunctionLibrary::GetDirection(const float& AngleDeg)
 {
 	if (AngleDeg >= -22.5f && AngleDeg <= 22.5f)
 	{
-		return EDirection::F_0;
+		return ECustomDirection::F_0;
 	}
 	if (AngleDeg > 22.5f && AngleDeg <= 67.5f)
 	{
-		return EDirection::F_R_45;
+		return ECustomDirection::F_R_45;
 	}
 	if (AngleDeg > 67.5f && AngleDeg <= 112.5f)
 	{
-		return EDirection::F_R_90;
+		return ECustomDirection::F_R_90;
 	}
 	if (AngleDeg > 112.5f && AngleDeg <= 157.5f)
 	{
-		return EDirection::B_R_45;
+		return ECustomDirection::B_R_45;
 	}
 	if (AngleDeg > 157.5f || AngleDeg < -157.5f)
 	{
-		return EDirection::B_180;
+		return ECustomDirection::B_180;
 	}
 	if (AngleDeg >= -157.5f && AngleDeg < -112.5f)
 	{
-		return EDirection::B_L_45;
+		return ECustomDirection::B_L_45;
 	}
 	if (AngleDeg >= -112.5f && AngleDeg < -67.5f)
 	{
-		return EDirection::F_L_90;
+		return ECustomDirection::F_L_90;
 	}
 	if (AngleDeg >= -67.5f && AngleDeg < -22.5f)
 	{
-		return EDirection::F_L_45;
+		return ECustomDirection::F_L_45;
 	}
 
-	return EDirection::B_180;
+	return ECustomDirection::B_180;
 }
 
-EDirection UCGameFunctionLibrary::GetHitDirection(const FVector& TargetForward, const FVector& ToInstigator)
+ECustomDirection UCGameFunctionLibrary::GetHitDirection(const FVector& TargetForward, const FVector& ToInstigator)
 {
 	// 忽略Z轴高度差，投影到水平面并归一化
 	const FVector Forward2D = TargetForward.GetSafeNormal2D();
@@ -131,7 +136,7 @@ EDirection UCGameFunctionLibrary::GetHitDirection(const FVector& TargetForward, 
 
 	if (Forward2D.IsNearlyZero() || ToInstigator2D.IsNearlyZero())
 	{
-		return EDirection::F_0;
+		return ECustomDirection::F_0;
 	}
 
 	// 点乘与叉乘Z轴分量
@@ -145,32 +150,32 @@ EDirection UCGameFunctionLibrary::GetHitDirection(const FVector& TargetForward, 
 	return GetDirection(AngleDeg);
 }
 
-EDirection UCGameFunctionLibrary::GetDirectionFromInput2D(const FVector2D& MoveInput)
+ECustomDirection UCGameFunctionLibrary::GetDirectionFromInput2D(const FVector2D& MoveInput)
 {
  
 	if (MoveInput.IsNearlyZero())
 	{
-		return EDirection::B_180;
+		return ECustomDirection::B_180;
 	}
-	return EDirection::B_180;
+	return ECustomDirection::B_180;
 	// MoveInput.X 为左右(右+1/左-1), MoveInput.Y 为前后(前+1/后-1)
 	// 在 UE 坐标系中 X 为前(+X), Y 为右(+Y)
 	// 因此以正前方 FVector::ForwardVector (1,0,0) 为基准前向，输入向量转换为 FVector(MoveInput.Y, MoveInput.X, 0.0f)
 	//return GetDirection(FVector::ForwardVector, FVector(MoveInput.Y, MoveInput.X, 0.0f));
 }
 
-FName UCGameFunctionLibrary::GetDirectionName(const EDirection& HitDirection)
+FName UCGameFunctionLibrary::GetDirectionName(const ECustomDirection& HitDirection)
 {
 	switch (HitDirection)
 	{
-		case EDirection::F_0:    return FName(TEXT("F_0"));
-		case EDirection::F_L_45: return FName(TEXT("F_L_45"));
-		case EDirection::F_R_45: return FName(TEXT("F_R_45"));
-		case EDirection::F_L_90: return FName(TEXT("F_L_90"));
-		case EDirection::F_R_90: return FName(TEXT("F_R_90"));
-		case EDirection::B_L_45: return FName(TEXT("B_L_45"));
-		case EDirection::B_R_45: return FName(TEXT("B_R_45"));
-		case EDirection::B_180:  return FName(TEXT("B_180"));
+		case ECustomDirection::F_0:    return FName(TEXT("F_0"));
+		case ECustomDirection::F_L_45: return FName(TEXT("F_L_45"));
+		case ECustomDirection::F_R_45: return FName(TEXT("F_R_45"));
+		case ECustomDirection::F_L_90: return FName(TEXT("F_L_90"));
+		case ECustomDirection::F_R_90: return FName(TEXT("F_R_90"));
+		case ECustomDirection::B_L_45: return FName(TEXT("B_L_45"));
+		case ECustomDirection::B_R_45: return FName(TEXT("B_R_45"));
+		case ECustomDirection::B_180:  return FName(TEXT("B_180"));
 		default:                 return FName(TEXT("None"));
 	}
 }
@@ -208,4 +213,45 @@ FVector UCGameFunctionLibrary::GetForwardDirectionVector(const ACharacter* Chara
 	}
 
 	return Character->GetActorForwardVector().GetSafeNormal2D();
+}
+
+void UCGameFunctionLibrary::SetAttackMode(UAbilitySystemComponent* ASC,int32 NewMode)
+{
+	if (!ASC || !ASC->IsOwnerActorAuthoritative())
+	{
+		return;
+	}
+
+	static const FGameplayTag ModeTags[] =
+	{
+		CTags::Abilities::Player::NormalAttack::Mode::A,
+		CTags::Abilities::Player::NormalAttack::Mode::B,
+		CTags::Abilities::Player::NormalAttack::Mode::C,
+		CTags::Abilities::Player::NormalAttack::Mode::D
+	};
+
+	if (NewMode < 0 || NewMode >= 4 || !ModeTags[NewMode].IsValid())
+	{
+		return;
+	}
+
+	// 1. 移除已有的模式 GE
+	FGameplayTagContainer AllModeTags;
+	for (int32 i = 0; i < 4; ++i)
+	{
+		if (ModeTags[i].IsValid())
+		{
+			AllModeTags.AddTag(ModeTags[i]);
+		}
+	}
+	ASC->RemoveActiveEffectsWithGrantedTags(AllModeTags);
+
+	// 2. 使用 UCSetAttackMode 动态注入目标模式的 Tag 并应用
+	FGameplayEffectContextHandle ContextHandle = ASC->MakeEffectContext();
+	FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(UCSetAttackMode::StaticClass(), 1.0f, ContextHandle);
+	if (SpecHandle.IsValid())
+	{
+		SpecHandle.Data->DynamicGrantedTags.AddTag(ModeTags[NewMode]);
+		ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+	}
 }

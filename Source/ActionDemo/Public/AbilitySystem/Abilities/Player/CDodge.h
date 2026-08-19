@@ -23,7 +23,13 @@ public:
 
 	UPROPERTY(EditAnywhere, Category = "Montage")
 	TObjectPtr<UAnimMontage> DodgeMontage;
-
+	
+	
+	UPROPERTY(EditAnywhere, Category = "Montage")
+	TObjectPtr<UAnimMontage> PerfectDodgeMontage;
+	
+	UPROPERTY(EditAnywhere, Category = "Montage")
+	float PlayRate{1.3f};
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_PlayMontageAndWait> MontageTask;
 

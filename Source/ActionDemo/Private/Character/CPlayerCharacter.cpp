@@ -13,6 +13,8 @@
 #include "Animation/AnimInstance.h"
 #include "Components/CMotionWarpingComponent.h"
 #include "Player/CPlayerState.h"
+#include "Utils/CGameFunctionLibrary.h"
+#include "Net/UnrealNetwork.h"
 
 // Sets default values
 ACPlayerCharacter::ACPlayerCharacter(const FObjectInitializer& ObjectInitializer)
@@ -66,19 +68,29 @@ UAbilitySystemComponent* ACPlayerCharacter::GetAbilitySystemComponent() const
 void ACPlayerCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
-	
+
 	UE_LOG(LogTemp,Display,TEXT("PossessedBy %s"),*GetName());
 	if (!IsValid(GetAbilitySystemComponent())|| !HasAuthority()) return;
-	
+
 	GetAbilitySystemComponent()->InitAbilityActorInfo(GetPlayerState(),this);
 	OnASCInitialized.Broadcast(GetAbilitySystemComponent(),GetAttributeSet());
 	GiveStartupAbilities();
 	InitializeAttributes();
-	
+
+	CurAtkMode = 0;
+	UCGameFunctionLibrary::SetAttackMode(GetAbilitySystemComponent(), CurAtkMode);
+
 	UCPlayerAttributeSet* CAttributeSet = Cast<UCPlayerAttributeSet>(GetAttributeSet());
 	if (!IsValid(CAttributeSet)) return;
-	
+
 	//GetAbilitySystemComponent()->GetGameplayAttributeValueChangeDelegate(CAttributeSet->GetHealthAttribute()).AddUObject(this,&ThisClass::OnHealthChanged);
+}
+
+void ACPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(ACPlayerCharacter, CurAtkMode);
 }
 
 void ACPlayerCharacter::OnRep_PlayerState()
@@ -107,8 +119,6 @@ void ACPlayerCharacter::BeginPlay()
 	{
 		LockedComp->OnLockStateChanged.AddDynamic(this, &ACPlayerCharacter::SetLockedMovement);
 	}
-	
-
 }
 
 // Called every frame
@@ -163,14 +173,20 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 		EnhancedInputComponent->BindAction(DodgeOrSprintAction, ETriggerEvent::Completed, this, &ThisClass::DashKeyReleased);
 
 		// Dodge
-		EnhancedInputComponent->BindAction(DodgeAction, ETriggerEvent::Started, this, &ThisClass::Dodge);
+		//EnhancedInputComponent->BindAction(DodgeAction, ETriggerEvent::Started, this, &ThisClass::Dodge);
 
 		// Sprint
-		EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Started, this, &ThisClass::DoSprint);
+		//EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Started, this, &ThisClass::DoSprint);
 
 		// Lock
 		EnhancedInputComponent->BindAction(LockAction, ETriggerEvent::Started, this, &ThisClass::Locked);
 		EnhancedInputComponent->BindAction(SwitchTargetAction, ETriggerEvent::Triggered, this, &ThisClass::SwitchTarget);
+		
+		//Ability
+		EnhancedInputComponent->BindAction(NormalAttackAction, ETriggerEvent::Started, this, &ThisClass::NormalAttack);
+		
+		EnhancedInputComponent->BindAction(AddAttackModeAction, ETriggerEvent::Started, this, &ThisClass::AddAttackMode);
+		EnhancedInputComponent->BindAction(SubAttackModeAction, ETriggerEvent::Started, this, &ThisClass::NormalAttack);
 	}
 	else
 	{
@@ -187,6 +203,16 @@ void ACPlayerCharacter::Move(const FInputActionValue& Value)
 {
 	MovementVector = Value.Get<FVector2D>();
 	bHasMoveInput = !MovementVector.IsNearlyZero();
+
+	// 如果玩家已经按住超过冲刺判定时间，再从静止恢复移动时，把冲刺状态接回来
+	if (bHasMoveInput
+		&& bSprintPressed
+		&& bSprintHoldQualified
+		&& MyMovementComponent
+		&& !MyMovementComponent->IsSprinting())
+	{
+		DoSprintStart();
+	}
 
 	// 玩家输入移动时立即取消等待的转身，并打断正在播放的原地转向蒙太奇
 	if (bHasMoveInput)
@@ -235,6 +261,8 @@ void ACPlayerCharacter::Dodge(const FInputActionValue& Value)
 	DoDodge();
 }
 
+
+
 void ACPlayerCharacter::DoMove(float Right, float Forward)
 {
 	if (GetController() != nullptr)
@@ -274,7 +302,8 @@ void ACPlayerCharacter::DoJumpEnd()
 void ACPlayerCharacter::DashKeyPressed(const FInputActionValue& Value)
 {
 	bSprintPressed = true;
-
+	bSprintHoldQualified = false;
+	bCanDodge = true;
 	GetWorldTimerManager().SetTimer(
 		SprintTimerHandle,
 		this,
@@ -285,10 +314,11 @@ void ACPlayerCharacter::DashKeyPressed(const FInputActionValue& Value)
 
 void ACPlayerCharacter::DashKeyReleased(const FInputActionValue& Value)
 {
-	bSprintPressed = false;
+	
 	GetWorldTimerManager().ClearTimer(SprintTimerHandle);
-
-	if (MyMovementComponent && !MyMovementComponent->IsSprinting())
+	bSprintPressed = false;
+	bSprintHoldQualified = false;
+	if (MyMovementComponent && !MyMovementComponent->IsSprinting()&&bCanDodge)
 	{
 		DoDodge();
 	}
@@ -296,6 +326,7 @@ void ACPlayerCharacter::DashKeyReleased(const FInputActionValue& Value)
 	{
 		DoSprintEnd();
 	}
+	
 }
 
 void ACPlayerCharacter::Locked()
@@ -317,6 +348,32 @@ void ACPlayerCharacter::SwitchTarget(const FInputActionValue& Value)
 	}
 }
 
+void ACPlayerCharacter::NormalAttack()
+{
+	FGameplayTagContainer AtkTags{};
+	if (MyMovementComponent->IsSprinting())
+	{
+		AtkTags.AddTag(CTags::Abilities::Player::RunAttack);
+	}
+	else
+	{
+		AtkTags.AddTag(CTags::Input::NormalAttack);
+	}
+	
+	GetAbilitySystemComponent()->TryActivateAbilitiesByTag(AtkTags);
+}
+
+void ACPlayerCharacter::AddAttackMode()
+{
+	CurAtkMode = (CurAtkMode++)%(ModeCnt);
+}
+
+void ACPlayerCharacter::SubAttackMode()
+{
+	CurAtkMode = (CurAtkMode--)%(ModeCnt);
+}
+
+
 void ACPlayerCharacter::SetLockedMovement(const bool Value)
 {
 	if (MyMovementComponent)
@@ -337,6 +394,7 @@ void ACPlayerCharacter::SetLockedMovement(const bool Value)
 	}
 }
 
+
 void ACPlayerCharacter::DoDodge()
 {
 	CancelTurnInPlaceTimer();
@@ -347,7 +405,7 @@ void ACPlayerCharacter::DoDodge()
 		UE_LOG(LogTemp, Display, TEXT("Fail to find ASC"));
 		return;
 	}
-	FGameplayTagContainer DodgeTags(Tags::Abilities::Player::Dodge); 
+	FGameplayTagContainer DodgeTags(CTags::Input::Dodge); 
 	//FGameplayTagContainer DodgeTags(DodgeTag); 
 	GetAbilitySystemComponent()->TryActivateAbilitiesByTag(DodgeTags);
 
@@ -372,7 +430,8 @@ void ACPlayerCharacter::DoSprintStart()
 {
 	CancelTurnInPlaceTimer();
 	StopTurnInPlace(0.15f);
-
+	bSprintHoldQualified = true;
+	bCanDodge = false ;
 	if (MyMovementComponent)
 	{
 		MyMovementComponent->SetWantsToSprint(true);
@@ -562,4 +621,33 @@ void ACPlayerCharacter::StopTurnInPlace(float BlendOutTime)
 			}
 		}
 	}
+}
+
+void ACPlayerCharacter::SwitchAttackMode(int32 NewMode)
+{
+	if (CurAtkMode == NewMode) return;
+
+	if (HasAuthority())
+	{
+		CurAtkMode = NewMode;
+		UCGameFunctionLibrary::SetAttackMode(GetAbilitySystemComponent(), CurAtkMode);
+	}
+	else
+	{
+		ServerSwitchAttackMode(NewMode);
+	}
+}
+
+void ACPlayerCharacter::ServerSwitchAttackMode_Implementation(int32 NewMode)
+{
+	if (CurAtkMode != NewMode)
+	{
+		CurAtkMode = NewMode;
+		UCGameFunctionLibrary::SetAttackMode(GetAbilitySystemComponent(), CurAtkMode);
+	}
+}
+
+void ACPlayerCharacter::OnRep_CurAtkMode(int32 OldMode)
+{
+	UE_LOG(LogTemp, Display, TEXT("[%s] Attack Mode Changed: %d -> %d"), *GetName(), OldMode, CurAtkMode);
 }

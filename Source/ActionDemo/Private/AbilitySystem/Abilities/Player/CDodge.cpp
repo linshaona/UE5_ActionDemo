@@ -12,7 +12,8 @@
 
 UCDodge::UCDodge()
 {
-	SetAssetTags(FGameplayTagContainer(Tags::Abilities::Player::Dodge));
+	SetAssetTags(FGameplayTagContainer(CTags::Input::Dodge));
+	
 }
 
 
@@ -31,14 +32,14 @@ void UCDodge::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGa
 
 	//通过获取加速度
 	const float DirectionDeg = UCGameFunctionLibrary::GetForwardDirection(PlayerCharacter); 
-	const EDirection DodgeDirection = UCGameFunctionLibrary::GetDirection(DirectionDeg);
+	const ECustomDirection DodgeDirection = UCGameFunctionLibrary::GetDirection(DirectionDeg);
 	const FName DodgeSectionName = UCGameFunctionLibrary::GetDirectionName(DodgeDirection);
 
 	MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
 		this,
 		NAME_None,
 		DodgeMontage,
-		1.0f,
+		PlayRate,
 		DodgeSectionName
 	);
 

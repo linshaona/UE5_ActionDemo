@@ -64,9 +64,7 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Movement")
 	void SetWantsToSprint(const bool Value) { bWantsToSprint = Value; }
-
-	UFUNCTION(BlueprintPure, Category = "Movement")
-	bool GetSprint() const { return bWantsToSprint; }
+	
 
 	UFUNCTION(BlueprintPure, Category = "Movement")
 	bool IsSprinting() const { return bWantsToSprint; }

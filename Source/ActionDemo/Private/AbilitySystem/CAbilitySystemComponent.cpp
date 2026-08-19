@@ -34,7 +34,7 @@ void UCAbilitySystemComponent::HandleAutoActivatedAbility(const FGameplayAbility
 	
 	for (const FGameplayTag Tag:AbilitySpec.Ability->GetAssetTags())
 	{
-		if (Tag.MatchesTagExact(Tags::Abilities::ActivateOnGiven))
+		if (Tag.MatchesTagExact(CTags::Abilities::ActivateOnGiven))
 		{
 			TryActivateAbility(AbilitySpec.Handle);
 			return;  

@@ -9,5 +9,7 @@
 
 UCBaseAbility::UCBaseAbility()
 {	
-	SetAssetTags(FGameplayTagContainer(Tags::Abilities::ActivateOnGiven));
+	SetAssetTags(FGameplayTagContainer(CTags::Abilities::ActivateOnGiven));
+	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
+	ReplicationPolicy = EGameplayAbilityReplicationPolicy::ReplicateYes;
 }

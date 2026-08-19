@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "NativeGameplayTags.h"
 
-namespace Tags
+namespace CTags
 {
 	namespace Abilities
 	{
@@ -16,7 +16,59 @@ namespace Tags
 		
 		namespace Player
 		{
-			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dodge);
+			
+			namespace NormalAttack
+			{
+				namespace Mode
+				{
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(A);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(B);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(C);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(D);
+				}
+				namespace Atk_01
+				{
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(A);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(B);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(C);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(D);
+				}
+				namespace Atk_02
+				{
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(A);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(B);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(C);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(D);
+				}
+				namespace Atk_03
+				{
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(A);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(B);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(C);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(D);
+				}
+				namespace Atk_04
+				{
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(A);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(B);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(C);
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(D);
+				}
+			
+			}
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(RunAttack);
 		}
+		
+	}
+	namespace Input
+	{
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dodge);
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(NormalAttack);
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(HeavyAttack);
+	}
+
+	namespace Window
+	{
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN (Combat);
 	}
 }

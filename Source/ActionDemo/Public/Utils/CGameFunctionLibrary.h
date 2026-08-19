@@ -3,9 +3,11 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "CGameFunctionLibrary.generated.h"
 
+class UAbilitySystemComponent;
 class APlayerController;
 
 FORCEINLINE APlayerController* ResolveOwningPlayerController(AActor* OwningPlayer)
@@ -49,7 +51,7 @@ struct FTargetCandidate
 };
 
 UENUM(BlueprintType)
-enum class EDirection : uint8
+enum class ECustomDirection : uint8
 {
 	F_0     UMETA(DisplayName = "Forward (0°)"),
 	F_L_45  UMETA(DisplayName = "Forward Left (45°)"),
@@ -80,23 +82,23 @@ public:
 	static TArray<FTargetCandidate> GetValidTargetCandidates(AActor* OwningPlayer, float SearchRadius);
 
 	UFUNCTION(BlueprintPure, Category = "Utils|Direction")
-	static EDirection GetDirection(const float& AngleDeg);
+	static ECustomDirection GetDirection(const float& AngleDeg);
 	/**
 	 * 根据目标前向和来源向量计算 8 方向枚举 (以 45° 为一个扇区)
 	 * @param TargetForward 目标当前朝向向量 (如 ActorForwardVector)
-	 * @param ToInstigator 指向来源/施法者/世界移动方向的向量 (如 MoveDirection, Velocity)
-	 * @return 计算出的 8 方向枚举 (EDirection)
+	 * @param ToInstigator 指向来源/施法者/世界移动方向的向量 (如 MovECustomDirection, Velocity)
+	 * @return 计算出的 8 方向枚举 (ECustomDirection)
 	 */
 	UFUNCTION(BlueprintPure, Category = "Utils|Direction")
-	static EDirection GetHitDirection(const FVector& TargetForward, const FVector& ToInstigator);
+	static ECustomDirection GetHitDirection(const FVector& TargetForward, const FVector& ToInstigator);
 
 	/**
 	 * 直接根据 Enhanced Input 的 2D 移动输入向量计算 8 方向枚举
 	 * @param MoveInput 2D输入向量 (X: 右+1/左-1, Y: 前+1/后-1)
-	 * @return 计算出的 8 方向枚举 (EDirection)
+	 * @return 计算出的 8 方向枚举 (ECustomDirection)
 	 */
 	UFUNCTION(BlueprintPure, Category = "Utils|Direction")
-	static EDirection GetDirectionFromInput2D(const FVector2D& MoveInput);
+	static ECustomDirection GetDirectionFromInput2D(const FVector2D& MoveInput);
 
 	/**
 	 * 获取方向枚举对应的 FName 名称 (如 "F_0", "F_L_45", "B_180" 等)
@@ -104,7 +106,7 @@ public:
 	 * @return 对应的 FName 名称
 	 */
 	UFUNCTION(BlueprintPure, Category = "Utils|Direction")
-	static FName GetDirectionName(const EDirection& HitDirection);
+	static FName GetDirectionName(const ECustomDirection& HitDirection);
 
 	/**
 	 * 根据角色当前的“加速度方向”，计算这个加速度相对于角色当前朝向的水平角度
@@ -116,4 +118,8 @@ public:
 	
 	UFUNCTION(BlueprintPure, Category = "Utils|Variables")
 	static FVector GetForwardDirectionVector(const ACharacter* Character);
+	
+	
+	UFUNCTION(BlueprintCallable,Category="Utils|GAS")
+	static void SetAttackMode(UAbilitySystemComponent* ASC,int32 NewMode);
 };

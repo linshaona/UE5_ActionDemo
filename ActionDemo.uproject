@@ -36,10 +36,6 @@
 			]
 		},
 		{
-			"Name": "Bridge",
-			"Enabled": false
-		},
-		{
 			"Name": "Fab",
 			"Enabled": false
 		},
@@ -91,6 +87,10 @@
 		},
 		{
 			"Name": "MotionWarping",
+			"Enabled": true
+		},
+		{
+			"Name": "GASToolsets",
 			"Enabled": true
 		}
 	]

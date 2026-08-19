@@ -6,6 +6,7 @@
 #include "CBaseCharacter.h"
 #include "Components/CCharacterMovementComponent.h"
 #include "Components/CLockedTargetComponent.h"
+#include "Net/UnrealNetwork.h"
 #include "CPlayerCharacter.generated.h"
 
 class UMotionWarpingComponent;
@@ -29,6 +30,7 @@ public:
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	virtual void PossessedBy(AController* NewController) override;
 	virtual void OnRep_PlayerState() override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
@@ -92,8 +94,16 @@ protected:
 	TObjectPtr<UInputAction> LockAction;
 	
 	UPROPERTY(EditAnywhere, Category="Input")
-	TObjectPtr<UInputAction> SwitchTargetAction;
+	TObjectPtr<UInputAction> SwitchTargetAction;	
 	
+	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<UInputAction> NormalAttackAction;
+	
+	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<UInputAction> AddAttackModeAction;
+	
+	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<UInputAction> SubAttackModeAction;
 	
 	
 	
@@ -103,6 +113,8 @@ protected:
 	// Sprint and Dodge(Keyboard)
 	bool bSprintPressed = false;
 	bool bHasMoveInput = false;
+	bool bCanDodge = true;
+	bool bSprintHoldQualified = false;
 
 	// Turn In Place 统一蒙太奇资产配置（包含各转向 Section）
 	UPROPERTY(EditDefaultsOnly, Category="Turn In Place")
@@ -134,6 +146,9 @@ protected:
 
 	FTimerHandle SprintTimerHandle;
 	const float DodgeTime = 0.3f;
+	
+	UPROPERTY(EditAnywhere)
+	int32 ModeCnt = 2;
 
 protected:
 	/** Called for movement input */
@@ -156,6 +171,14 @@ protected:
 	void Locked();
 	void SwitchTarget(const FInputActionValue& Value);
 
+	void NormalAttack();
+	
+	UFUNCTION(BlueprintCallable)
+	void AddAttackMode();
+	UFUNCTION(BlueprintCallable)
+	void SubAttackMode();
+	
+	
 	// 原地转向相关
 	void ScheduleTurnInPlace(float Delay);
 	void CancelTurnInPlaceTimer();
@@ -176,6 +199,12 @@ protected:
 
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastStopTurnInPlace(float BlendOutTime);
+
+	UFUNCTION(Server, Reliable)
+	void ServerSwitchAttackMode(int32 NewMode);
+
+	UFUNCTION()
+	void OnRep_CurAtkMode(int32 OldMode);
 
 public:
 	/** Handles move inputs from either controls or UI interfaces */
@@ -232,4 +261,13 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Turn In Place")
 	bool GetIsTurningInPlace() const { return bIsTurningInPlace; }
+	
+	UFUNCTION(BlueprintCallable, Category = "Combat|Mode")
+	void SwitchAttackMode(int32 NewMode);
+
+	UPROPERTY(ReplicatedUsing = OnRep_CurAtkMode, BlueprintReadOnly, Category = "Combat|Mode")
+	int32 CurAtkMode = 0;
+
+	UFUNCTION(BlueprintPure, Category = "Combat|Mode")
+	int32 GetCurAtkMode() const { return CurAtkMode; }
 };
