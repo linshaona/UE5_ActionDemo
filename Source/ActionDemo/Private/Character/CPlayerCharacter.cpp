@@ -7,6 +7,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/CLockedTargetComponent.h"
+#include "Components/CCombatComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "Animation/AnimMontage.h"
@@ -44,6 +45,7 @@ ACPlayerCharacter::ACPlayerCharacter(const FObjectInitializer& ObjectInitializer
 	//component init
 	LockedComp = CreateDefaultSubobject<UCLockedTargetComponent>(TEXT("LockedComp"));
 	MotionWarpingComp = CreateDefaultSubobject<UCMotionWarpingComponent>(TEXT("MotionWarpingComp"));
+	CombatComp = CreateDefaultSubobject<UCCombatComponent>(TEXT("CombatComp"));
 
 	bReplicates = true;
 }
@@ -77,8 +79,10 @@ void ACPlayerCharacter::PossessedBy(AController* NewController)
 	GiveStartupAbilities();
 	InitializeAttributes();
 
-	CurAtkMode = 0;
-	UCGameFunctionLibrary::SetAttackMode(GetAbilitySystemComponent(), CurAtkMode);
+	if (CombatComp)
+	{
+		CombatComp->InitAttackMode();
+	}
 
 	UCPlayerAttributeSet* CAttributeSet = Cast<UCPlayerAttributeSet>(GetAttributeSet());
 	if (!IsValid(CAttributeSet)) return;
@@ -89,8 +93,6 @@ void ACPlayerCharacter::PossessedBy(AController* NewController)
 void ACPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-
-	DOREPLIFETIME(ACPlayerCharacter, CurAtkMode);
 }
 
 void ACPlayerCharacter::OnRep_PlayerState()
@@ -185,8 +187,12 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 		//Ability
 		EnhancedInputComponent->BindAction(NormalAttackAction, ETriggerEvent::Started, this, &ThisClass::NormalAttack);
 		
+		//Switch mode
 		EnhancedInputComponent->BindAction(AddAttackModeAction, ETriggerEvent::Started, this, &ThisClass::AddAttackMode);
-		EnhancedInputComponent->BindAction(SubAttackModeAction, ETriggerEvent::Started, this, &ThisClass::NormalAttack);
+		EnhancedInputComponent->BindAction(SubAttackModeAction, ETriggerEvent::Started, this, &ThisClass::SubAttackMode);
+
+		EnhancedInputComponent->BindAction(HeavyAttackAction, ETriggerEvent::Started, this, &ThisClass::HeavyAttack);
+		EnhancedInputComponent->BindAction(HeavyAttackAction, ETriggerEvent::Completed, this, &ThisClass::HeavyAttackEnd);
 	}
 	else
 	{
@@ -350,27 +356,42 @@ void ACPlayerCharacter::SwitchTarget(const FInputActionValue& Value)
 
 void ACPlayerCharacter::NormalAttack()
 {
-	FGameplayTagContainer AtkTags{};
-	if (MyMovementComponent->IsSprinting())
+	if (CombatComp)
 	{
-		AtkTags.AddTag(CTags::Abilities::Player::RunAttack);
+		CombatComp->NormalAttack();
 	}
-	else
-	{
-		AtkTags.AddTag(CTags::Input::NormalAttack);
-	}
-	
-	GetAbilitySystemComponent()->TryActivateAbilitiesByTag(AtkTags);
 }
 
 void ACPlayerCharacter::AddAttackMode()
 {
-	CurAtkMode = (CurAtkMode++)%(ModeCnt);
+	if (CombatComp)
+	{
+		CombatComp->AddAttackMode();
+	}
 }
 
 void ACPlayerCharacter::SubAttackMode()
 {
-	CurAtkMode = (CurAtkMode--)%(ModeCnt);
+	if (CombatComp)
+	{
+		CombatComp->SubAttackMode();
+	}
+}
+
+void ACPlayerCharacter::HeavyAttack()
+{
+	if (CombatComp)
+	{
+		CombatComp->HeavyAttack();
+	}
+}
+
+void ACPlayerCharacter::HeavyAttackEnd()
+{
+	if (CombatComp)
+	{
+		CombatComp->HeavyAttackEnd();
+	}
 }
 
 
@@ -400,15 +421,10 @@ void ACPlayerCharacter::DoDodge()
 	CancelTurnInPlaceTimer();
 	StopTurnInPlace(0.1f);
 	UE_LOG(LogTemp, Display, TEXT("Dodge"));
-	if (!GetAbilitySystemComponent())
+	if (CombatComp)
 	{
-		UE_LOG(LogTemp, Display, TEXT("Fail to find ASC"));
-		return;
+		CombatComp->DoDodge();
 	}
-	FGameplayTagContainer DodgeTags(CTags::Input::Dodge); 
-	//FGameplayTagContainer DodgeTags(DodgeTag); 
-	GetAbilitySystemComponent()->TryActivateAbilitiesByTag(DodgeTags);
-
 }
 
 void ACPlayerCharacter::DoSprint()
@@ -625,29 +641,13 @@ void ACPlayerCharacter::StopTurnInPlace(float BlendOutTime)
 
 void ACPlayerCharacter::SwitchAttackMode(int32 NewMode)
 {
-	if (CurAtkMode == NewMode) return;
-
-	if (HasAuthority())
+	if (CombatComp)
 	{
-		CurAtkMode = NewMode;
-		UCGameFunctionLibrary::SetAttackMode(GetAbilitySystemComponent(), CurAtkMode);
-	}
-	else
-	{
-		ServerSwitchAttackMode(NewMode);
+		CombatComp->SwitchAttackMode(NewMode);
 	}
 }
 
-void ACPlayerCharacter::ServerSwitchAttackMode_Implementation(int32 NewMode)
+int32 ACPlayerCharacter::GetCurAtkMode() const
 {
-	if (CurAtkMode != NewMode)
-	{
-		CurAtkMode = NewMode;
-		UCGameFunctionLibrary::SetAttackMode(GetAbilitySystemComponent(), CurAtkMode);
-	}
-}
-
-void ACPlayerCharacter::OnRep_CurAtkMode(int32 OldMode)
-{
-	UE_LOG(LogTemp, Display, TEXT("[%s] Attack Mode Changed: %d -> %d"), *GetName(), OldMode, CurAtkMode);
+	return CombatComp ? CombatComp->GetCurAtkMode() : 0;
 }

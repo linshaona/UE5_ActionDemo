@@ -52,7 +52,9 @@ namespace CTags
 				}
 				
 			}
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HeavyAttack,"CTags.Abilities.Player.HeavyAttack","Heavy Attack Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(RunAttack,"CTags.Abilities.Player.RunAttack","Run Attack Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(AirAttack,"CTags.Abilities.Player.AirAttack","Air Attack Tag");
 		}
 
 	
@@ -62,11 +64,35 @@ namespace CTags
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dodge,"CTags.Input.Dodge","Dodge Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(NormalAttack,"CTags.Input.NormalAttack","Normal Attack Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(HeavyAttack,"CTags.Input.HeavyAttack","Heavy Attack Tag");
+		
+		namespace State
+		{
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Trigger,"CTags.Input.State.Trigger","Trigger Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Complete,"CTags.Input.State.Complete","Complete Tag");
+		
+		}
 	}
 
+	namespace Action
+	{
+		namespace State
+		{
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Start,"CTags.Action.State.Start","Start Tag");
+		}
+	}
+	
 	namespace Window
 	{
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Combat,"CTags.Window.Combat","CombatWindow Tag");
+		UE_DEFINE_GAMEPLAY_TAG_COMMENT(PreInput,"CTags.Window.PreInput","PreInputWindow Tag");
 		
+	}
+	
+	namespace Event
+	{
+		namespace Combat
+		{
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Hit,"CTags.Event.Combat.Hit","Hit Event Tag");
+		}
 	}
 }

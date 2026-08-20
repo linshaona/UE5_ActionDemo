@@ -56,7 +56,9 @@ namespace CTags
 				}
 			
 			}
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HeavyAttack);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(RunAttack);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(AirAttack);
 		}
 		
 	}
@@ -65,10 +67,34 @@ namespace CTags
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dodge);
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(NormalAttack);
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(HeavyAttack);
-	}
 
+		namespace State
+		{
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Trigger);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Complete);
+		}
+	}
+	
+	namespace Action
+	{
+		namespace State
+		{
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Start);
+		}
+	}
+	
+	
 	namespace Window
 	{
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN (Combat);
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN (PreInput);
+	}
+	
+	namespace Event
+	{
+		namespace Combat
+		{
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN (Hit);
+		}
 	}
 }

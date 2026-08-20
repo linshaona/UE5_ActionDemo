@@ -4,13 +4,42 @@
 
 #include "CoreMinimal.h"
 #include "CBaseAttributeSet.h"
+#include "Net/UnrealNetwork.h"
 #include "CPlayerAttributeSet.generated.h"
 
 /**
- * 
+ *
  */
 UCLASS()
 class ACTIONDEMO_API UCPlayerAttributeSet : public UCBaseAttributeSet
 {
 	GENERATED_BODY()
+
+public:
+	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue) override;
+
+	// 蓄力能量自然增长速率（点/秒）
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Charge", ReplicatedUsing = OnRep_ChargeEnergyGainRate)
+	FGameplayAttributeData ChargeEnergyGainRate;
+	ATTRIBUTE_ACCESSORS(UCPlayerAttributeSet, ChargeEnergyGainRate);
+
+	// 当前拥有的蓄力能量
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Charge", ReplicatedUsing = OnRep_ChargeEnergy)
+	FGameplayAttributeData ChargeEnergy;
+	ATTRIBUTE_ACCESSORS(UCPlayerAttributeSet, ChargeEnergy);
+
+	// 最大蓄力能量上限
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Charge", ReplicatedUsing = OnRep_MaxChargeEnergy)
+	FGameplayAttributeData MaxChargeEnergy;
+	ATTRIBUTE_ACCESSORS(UCPlayerAttributeSet, MaxChargeEnergy);
+
+	UFUNCTION()
+	void OnRep_ChargeEnergyGainRate(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_ChargeEnergy(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_MaxChargeEnergy(const FGameplayAttributeData& OldValue);
 };

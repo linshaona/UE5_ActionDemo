@@ -11,6 +11,7 @@
 
 class UMotionWarpingComponent;
 class UCMotionWarpingComponent;
+class UCCombatComponent;
 struct FInputActionInstance;
 class USpringArmComponent;
 class UCameraComponent;
@@ -43,6 +44,8 @@ private:
 	TObjectPtr<UCLockedTargetComponent> LockedComp;
 	UPROPERTY(EditAnywhere, Category="Component")
 	TObjectPtr<UCMotionWarpingComponent> MotionWarpingComp;
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Component", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UCCombatComponent> CombatComp;
 
 public:
 	// Called every frame
@@ -100,6 +103,9 @@ protected:
 	TObjectPtr<UInputAction> NormalAttackAction;
 	
 	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<UInputAction> HeavyAttackAction;
+	
+	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> AddAttackModeAction;
 	
 	UPROPERTY(EditAnywhere, Category="Input")
@@ -146,9 +152,6 @@ protected:
 
 	FTimerHandle SprintTimerHandle;
 	const float DodgeTime = 0.3f;
-	
-	UPROPERTY(EditAnywhere)
-	int32 ModeCnt = 2;
 
 protected:
 	/** Called for movement input */
@@ -172,12 +175,14 @@ protected:
 	void SwitchTarget(const FInputActionValue& Value);
 
 	void NormalAttack();
-	
+
 	UFUNCTION(BlueprintCallable)
 	void AddAttackMode();
 	UFUNCTION(BlueprintCallable)
 	void SubAttackMode();
-	
+
+	void HeavyAttack();
+	void HeavyAttackEnd();
 	
 	// 原地转向相关
 	void ScheduleTurnInPlace(float Delay);
@@ -199,12 +204,6 @@ protected:
 
 	UFUNCTION(NetMulticast, Reliable)
 	void MulticastStopTurnInPlace(float BlendOutTime);
-
-	UFUNCTION(Server, Reliable)
-	void ServerSwitchAttackMode(int32 NewMode);
-
-	UFUNCTION()
-	void OnRep_CurAtkMode(int32 OldMode);
 
 public:
 	/** Handles move inputs from either controls or UI interfaces */
@@ -261,13 +260,13 @@ public:
 
 	UFUNCTION(BlueprintPure, Category="Turn In Place")
 	bool GetIsTurningInPlace() const { return bIsTurningInPlace; }
-	
+
+	UFUNCTION(BlueprintPure, Category="Component")
+	UCCombatComponent* GetCombatComponent() const { return CombatComp; }
+
 	UFUNCTION(BlueprintCallable, Category = "Combat|Mode")
 	void SwitchAttackMode(int32 NewMode);
 
-	UPROPERTY(ReplicatedUsing = OnRep_CurAtkMode, BlueprintReadOnly, Category = "Combat|Mode")
-	int32 CurAtkMode = 0;
-
 	UFUNCTION(BlueprintPure, Category = "Combat|Mode")
-	int32 GetCurAtkMode() const { return CurAtkMode; }
+	int32 GetCurAtkMode() const;
 };

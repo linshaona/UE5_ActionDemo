@@ -1,0 +1,209 @@
+// make by linshao
+
+#include "Components/CCombatComponent.h"
+#include "AbilitySystemComponent.h"
+#include "AbilitySystemInterface.h"
+#include "AbilitySystemGlobals.h"
+#include "GameFramework/Character.h"
+#include "Components/CCharacterMovementComponent.h"
+#include "GameplayTags/Tags.h"
+#include "Utils/CGameFunctionLibrary.h"
+#include "Net/UnrealNetwork.h"
+
+// Sets default values for this component's properties
+UCCombatComponent::UCCombatComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	SetIsReplicatedByDefault(true);
+}
+
+// Called when the game starts
+void UCCombatComponent::BeginPlay()
+{
+	Super::BeginPlay();
+}
+
+// Called every frame
+void UCCombatComponent::TickComponent(float DeltaTime, ELevelTick TickType,
+                                      FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+}
+
+void UCCombatComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(UCCombatComponent, CurAtkMode);
+}
+
+UAbilitySystemComponent* UCCombatComponent::GetAbilitySystemComponent() const
+{
+	if (const IAbilitySystemInterface* ASI = Cast<IAbilitySystemInterface>(GetOwner()))
+	{
+		return ASI->GetAbilitySystemComponent();
+	}
+	return UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner());
+}
+
+void UCCombatComponent::InitAttackMode()
+{
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		CurAtkMode = 0;
+		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+		{
+			UCGameFunctionLibrary::SetAttackMode(ASC, CurAtkMode);
+		}
+	}
+}
+
+void UCCombatComponent::SwitchAttackMode(int32 NewMode)
+{
+	if (CurAtkMode == NewMode)
+	{
+		return;
+	}
+
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		const int32 OldMode = CurAtkMode;
+		CurAtkMode = NewMode;
+		UCGameFunctionLibrary::SetAttackMode(GetAbilitySystemComponent(), CurAtkMode);
+		OnAttackModeChanged.Broadcast(CurAtkMode, OldMode);
+	}
+	else
+	{
+		ServerSwitchAttackMode(NewMode);
+	}
+}
+
+void UCCombatComponent::ServerSwitchAttackMode_Implementation(int32 NewMode)
+{
+	if (CurAtkMode != NewMode)
+	{
+		const int32 OldMode = CurAtkMode;
+		CurAtkMode = NewMode;
+		UCGameFunctionLibrary::SetAttackMode(GetAbilitySystemComponent(), CurAtkMode);
+		OnAttackModeChanged.Broadcast(CurAtkMode, OldMode);
+	}
+}
+
+void UCCombatComponent::OnRep_CurAtkMode(int32 OldMode)
+{
+	UE_LOG(LogTemp, Display, TEXT("[%s] Attack Mode Changed: %d -> %d"), *GetNameSafe(GetOwner()), OldMode, CurAtkMode);
+	OnAttackModeChanged.Broadcast(CurAtkMode, OldMode);
+}
+
+void UCCombatComponent::AddAttackMode()
+{
+	if (ModeCnt <= 0) return;
+	const int32 NewMode = (CurAtkMode + 1) % ModeCnt;
+	SwitchAttackMode(NewMode);
+}
+
+void UCCombatComponent::SubAttackMode()
+{
+	if (ModeCnt <= 0) return;
+	const int32 NewMode = (CurAtkMode - 1 + ModeCnt) % ModeCnt;
+	SwitchAttackMode(NewMode);
+}
+
+void UCCombatComponent::NormalAttack()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (!ASC)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s] UCCombatComponent::NormalAttack: ASC is null!"), *GetNameSafe(GetOwner()));
+		return;
+	}
+
+	// 1. 动态决议当前形态的攻击 Tag（下落/冲刺/地面普攻）
+	FGameplayTag AtkTag = CTags::Input::NormalAttack;
+	const ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
+	const UCharacterMovementComponent* MovementComp = OwnerChar ? OwnerChar->GetCharacterMovement() : nullptr;
+	const UCCharacterMovementComponent* MyMovementComp = Cast<UCCharacterMovementComponent>(MovementComp);
+
+	if (MovementComp && MovementComp->IsFalling())
+	{
+		AtkTag = CTags::Abilities::Player::AirAttack;
+	}
+	else if (MyMovementComp && MyMovementComp->IsSprinting())
+	{
+		AtkTag = CTags::Abilities::Player::RunAttack;
+	}
+
+	// 2. 如果当前处于 NormalAttack 的 ANS 预输入窗口中：只记录 Tag，等待 NotifyEnd 时触发下一段
+	if (bCanPreInput)
+	{
+		SetPreInputTag(AtkTag);
+		return;
+	}
+
+	// 3. 非预输入窗口期（首段起手普攻）：直接请求激活 Ability
+	FGameplayTagContainer AtkTags(AtkTag);
+	ASC->TryActivateAbilitiesByTag(AtkTags);
+}
+
+void UCCombatComponent::HeavyAttack()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (!ASC) return;
+	FGameplayTagContainer AtkTags(CTags::Input::HeavyAttack);
+	ASC->TryActivateAbilitiesByTag(AtkTags);
+}
+
+void UCCombatComponent::HeavyAttackEnd()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (!ASC) return;
+	FGameplayEventData Payload;
+	Payload.Instigator = GetOwner();
+	ASC->HandleGameplayEvent(CTags::Input::State::Complete, &Payload);
+}
+
+void UCCombatComponent::DoDodge()
+{
+	// 闪避时清空预输入，避免闪避后继续触发之前的攻击预输入
+	ClearPreInput();
+
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (!ASC)
+	{
+		UE_LOG(LogTemp, Display, TEXT("[%s] UCCombatComponent::DoDodge: Fail to find ASC"), *GetNameSafe(GetOwner()));
+		return;
+	}
+
+	FGameplayTagContainer DodgeTags(CTags::Input::Dodge);
+	ASC->TryActivateAbilitiesByTag(DodgeTags);
+}
+
+void UCCombatComponent::ClearPreInput()
+{
+	bCanPreInput = false;
+	PreInputTag = FGameplayTag::EmptyTag;
+}
+
+bool UCCombatComponent::TryConsumePreInput()
+{
+	if (!PreInputTag.IsValid())
+	{
+		return false;
+	}
+
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (!ASC)
+	{
+		ClearPreInput();
+		return false;
+	}
+
+	const FGameplayTag TagToTrigger = PreInputTag;
+	ClearPreInput();
+
+	FGameplayEventData Payload;
+	Payload.Instigator = GetOwner();
+	ASC->HandleGameplayEvent(TagToTrigger, &Payload);
+
+	return true;
+}
