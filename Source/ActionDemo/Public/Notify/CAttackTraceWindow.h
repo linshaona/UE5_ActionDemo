@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimNotifies/AnimNotifyState.h"
 #include "GameplayTagContainer.h"
+#include "Utils/UCustomDefinition.h"
 #include "CAttackTraceWindow.generated.h"
 
 /**
@@ -95,7 +96,7 @@ protected:
 
 	/** 检测碰撞通道（如 ECC_Pawn 或自定义通道） */
 	UPROPERTY(EditAnywhere, Category = "AttackTrace|Trace")
-	TEnumAsByte<ECollisionChannel> TraceChannel = ECC_Pawn;
+	TEnumAsByte<ECollisionChannel> TraceChannel = ECC_Enemy;
 
 	/** 命中时发送给 GAS 的 Event Tag（默认 CTags::Event::Combat::Hit） */
 	UPROPERTY(EditAnywhere, Category = "AttackTrace|GAS")

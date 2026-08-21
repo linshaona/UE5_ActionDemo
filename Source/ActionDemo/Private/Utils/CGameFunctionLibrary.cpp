@@ -9,11 +9,13 @@
 #include "KismetAnimationLibrary.h"
 #include "KismetAnimationLibrary.h"
 #include "Chaos/Convex.h"
+#include "Character/CPlayerCharacter.h"
 #include "DSP/LoudnessAnalyzer.h"
 #include "Engine/OverlapResult.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PawnMovementComponent.h"
+#include "Kismet/KismetMathLibrary.h"
 #include "Utils/UCustomDefinition.h"
 
 FVector UCGameFunctionLibrary::GetActorCenterPoint(AActor* Actor)
@@ -254,4 +256,25 @@ void UCGameFunctionLibrary::SetAttackMode(UAbilitySystemComponent* ASC,int32 New
 		SpecHandle.Data->DynamicGrantedTags.AddTag(ModeTags[NewMode]);
 		ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
 	}
+}
+
+FRotator UCGameFunctionLibrary::GetTargetRotate(AActor* Owner)
+{
+	ACPlayerCharacter* Character = Cast<ACPlayerCharacter>(Owner);
+
+	if (!Character) return FRotator();
+	
+	FRotator CharacterRotation = Character->GetActorRotation();
+	UCharacterMovementComponent* CMC =  Character->GetCharacterMovement();
+	
+	if (!CMC) return{0.0f,0.0f,0.0f};
+	
+	FVector LastInput = CMC->GetLastInputVector();
+	
+	
+	if (LastInput.IsNearlyZero()) return CharacterRotation;
+	
+	const FRotator TargetRotator = UKismetMathLibrary::MakeRotFromX(LastInput);
+	
+	return TargetRotator;
 }

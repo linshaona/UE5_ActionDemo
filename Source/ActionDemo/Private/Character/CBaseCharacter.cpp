@@ -6,6 +6,7 @@
 #include "AbilitySystemComponent.h"
 #include "GameplayAbilitySpec.h"
 #include "MaterialStatsCommon.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Net/UnrealNetwork.h"
 
 
@@ -33,6 +34,7 @@ void ACBaseCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	
+
 }
 
 void ACBaseCharacter::GiveStartupAbilities()
@@ -93,6 +95,8 @@ UAbilitySystemComponent* ACBaseCharacter::GetAbilitySystemComponent() const
 {
 	return nullptr;
 }
+
+
 
 void ACBaseCharacter::OnRep_Alive()
 {

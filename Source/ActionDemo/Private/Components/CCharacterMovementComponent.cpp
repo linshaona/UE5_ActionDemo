@@ -88,6 +88,7 @@ UCCharacterMovementComponent::UCCharacterMovementComponent()
 void UCCharacterMovementComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	
 }
 
 void UCCharacterMovementComponent::TickComponent(float DeltaTime, ELevelTick TickType,
@@ -142,6 +143,7 @@ float UCCharacterMovementComponent::GetMaxSpeed() const
 {
 	return Super::GetMaxSpeed();
 }
+
 
 void UCCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float DeltaSeconds)
 {

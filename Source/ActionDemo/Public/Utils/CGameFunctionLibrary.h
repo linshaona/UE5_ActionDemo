@@ -122,4 +122,7 @@ public:
 	
 	UFUNCTION(BlueprintCallable,Category="Utils|GAS")
 	static void SetAttackMode(UAbilitySystemComponent* ASC,int32 NewMode);
+	
+	UFUNCTION()
+	static FRotator GetTargetRotate(AActor* Owner);
 };

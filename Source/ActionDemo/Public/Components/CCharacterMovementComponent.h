@@ -9,6 +9,7 @@
 // ----------------------------------------------------------------------------------
 // 1. 自定义 SavedMove：负责每帧移动记录与压缩标志 (网络预测)
 // ----------------------------------------------------------------------------------
+
 class FSavedMove_ActionDemo : public FSavedMove_Character
 {
 public:
@@ -39,10 +40,13 @@ public:
 	virtual FSavedMovePtr AllocateNewMove() override;
 };
 
+
+
 // ----------------------------------------------------------------------------------
 // 3. 自定义 Movement Component
 // ----------------------------------------------------------------------------------
-UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
+UCLASS(Blueprintable, BlueprintType, ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
+//UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class ACTIONDEMO_API UCCharacterMovementComponent : public UCharacterMovementComponent
 {
 	GENERATED_BODY()
@@ -62,6 +66,8 @@ public:
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
 	                           FActorComponentTickFunction* ThisTickFunction) override;
 
+	
+	
 	UFUNCTION(BlueprintCallable, Category = "Movement")
 	void SetWantsToSprint(const bool Value) { bWantsToSprint = Value; }
 	

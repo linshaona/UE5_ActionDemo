@@ -121,6 +121,7 @@ void ACPlayerCharacter::BeginPlay()
 	{
 		LockedComp->OnLockStateChanged.AddDynamic(this, &ACPlayerCharacter::SetLockedMovement);
 	}
+
 }
 
 // Called every frame
@@ -159,7 +160,7 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent))
 	{
 		// Jumping
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
+		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ThisClass::DoJumpStart);
 		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 
 		// Moving
@@ -293,11 +294,14 @@ void ACPlayerCharacter::DoLook(float Yaw, float Pitch)
 	}
 }
 
+
 void ACPlayerCharacter::DoJumpStart()
 {
-	CancelTurnInPlaceTimer();
-	StopTurnInPlace(0.1f);
-	Jump();
+	if (GetAbilitySystemComponent())
+	{
+		GetAbilitySystemComponent()->TryActivateAbilitiesByTag(FGameplayTagContainer{CTags::Input::Jump});
+	}
+	//Jump();
 }
 
 void ACPlayerCharacter::DoJumpEnd()

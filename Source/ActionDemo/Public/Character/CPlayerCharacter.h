@@ -38,7 +38,7 @@ protected:
 
 private:
 	//CustomComponents
-	UPROPERTY()
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly,meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UCCharacterMovementComponent> MyMovementComponent;
 	UPROPERTY(EditAnywhere, Category="Component")
 	TObjectPtr<UCLockedTargetComponent> LockedComp;
@@ -152,6 +152,9 @@ protected:
 
 	FTimerHandle SprintTimerHandle;
 	const float DodgeTime = 0.3f;
+	
+
+
 
 protected:
 	/** Called for movement input */
@@ -214,6 +217,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoLook(float Yaw, float Pitch);
 
+	
+	
 	/** Handles jump pressed inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoJumpStart();
