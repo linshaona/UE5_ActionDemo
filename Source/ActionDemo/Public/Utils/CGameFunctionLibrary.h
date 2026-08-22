@@ -9,6 +9,7 @@
 
 class UAbilitySystemComponent;
 class APlayerController;
+class ACPlayerCharacter;
 
 FORCEINLINE APlayerController* ResolveOwningPlayerController(AActor* OwningPlayer)
 {
@@ -84,10 +85,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Utils|Direction")
 	static ECustomDirection GetDirection(const float& AngleDeg);
 	/**
-	 * 根据目标前向和来源向量计算 8 方向枚举 (以 45° 为一个扇区)
+	 * 根据目标前向和来源向量计算 4 方向枚举
 	 * @param TargetForward 目标当前朝向向量 (如 ActorForwardVector)
 	 * @param ToInstigator 指向来源/施法者/世界移动方向的向量 (如 MovECustomDirection, Velocity)
-	 * @return 计算出的 8 方向枚举 (ECustomDirection)
+	 * @return 计算出的 4 方向枚举 (ECustomDirection)
 	 */
 	UFUNCTION(BlueprintPure, Category = "Utils|Direction")
 	static ECustomDirection GetHitDirection(const FVector& TargetForward, const FVector& ToInstigator);
@@ -110,19 +111,30 @@ public:
 
 	/**
 	 * 根据角色当前的“加速度方向”，计算这个加速度相对于角色当前朝向的水平角度
-	 * @param Character 
+	 * @param Character
 	 * @return 角度
 	 */
 	UFUNCTION(BlueprintPure, Category = "Utils|Variables")
 	static float GetForwardDirection(const ACharacter* Character);
-	
+
 	UFUNCTION(BlueprintPure, Category = "Utils|Variables")
 	static FVector GetForwardDirectionVector(const ACharacter* Character);
-	
-	
+
 	UFUNCTION(BlueprintCallable,Category="Utils|GAS")
 	static void SetAttackMode(UAbilitySystemComponent* ASC,int32 NewMode);
-	
+
 	UFUNCTION()
 	static FRotator GetTargetRotate(AActor* Owner);
+
+	/**
+	 * 动态计算并更新战斗 Motion Warping 目标（朝向转向与可选位移吸附）
+	 * @param Character 玩家角色
+	 * @param WarpTargetName 蒙太奇中配置的 Warp Target 名称 (默认为 "CombatTarget")
+	 * @param MaxWarpDistance 锁定目标有效检测距离 (默认 500 单位)
+	 * @param TargetOffsetDistance 停在敌人身前的偏移距离 (默认 120 单位，防止贴脸穿模)
+	 * @param AttackMontage 当前攻击蒙太奇
+	 * @param bEnableTranslationWarp 是否允许位移吸附 (false: 仅原地对齐朝向转向; true: 锁定状态下平滑位移突进到目标身前)
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Combat|MotionWarping")
+	static void UpdateCombatMotionWarpTarget(ACPlayerCharacter* Character, FName WarpTargetName = FName("CombatTarget"), float MaxWarpDistance = 500.0f, float TargetOffsetDistance = 120.0f, const UAnimMontage* AttackMontage = nullptr, bool bEnableTranslationWarp = false);
 };

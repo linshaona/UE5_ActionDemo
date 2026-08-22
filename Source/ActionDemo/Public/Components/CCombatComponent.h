@@ -12,6 +12,28 @@ class ACharacter;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnAttackModeChanged, int32, NewMode, int32, OldMode);
 
+/** 单个角色独享的攻击扫掠运行时状态 */
+USTRUCT(BlueprintType)
+struct FWeaponTraceState
+{
+	GENERATED_BODY()
+
+	/** 记录上一帧每个采样点的世界坐标（每个角色独立维护） */
+	UPROPERTY()
+	TArray<FVector> LastFrameSamplePoints;
+
+	/** 本次攻击已命中的 Actor 去重列表 */
+	UPROPERTY()
+	TArray<TWeakObjectPtr<AActor>> HitActors;
+
+	/** 重置状态 */
+	void Reset()
+	{
+		LastFrameSamplePoints.Reset();
+		HitActors.Reset();
+	}
+};
+
 UCLASS(ClassGroup=(Custom), meta=(BlueprintSpawnableComponent))
 class ACTIONDEMO_API UCCombatComponent : public UActorComponent
 {
@@ -70,6 +92,51 @@ public:
 	void DoDodge();
 
 	// -------------------------------------------------------------
+	// 4段连段攻击系统 (Wave Attack 4-Step Combo System)
+	// -------------------------------------------------------------
+	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
+	void OnWaveAttackInput();
+
+	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
+	void WaveAttack();
+
+	UFUNCTION(BlueprintPure, Category = "Combat|WaveAttack")
+	int32 GetWaveComboIndex() const { return WaveComboIndex; }
+
+	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
+	void SetWaveComboIndex(int32 InIndex) { WaveComboIndex = InIndex; }
+
+	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
+	void AdvanceWaveComboIndex();
+
+	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
+	void ResetWaveCombo();
+
+	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
+	void StartWaveComboKeepTimer();
+
+	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
+	void ClearWaveComboKeepTimer();
+
+	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
+	void OnWaveComboWindowBegin();
+
+	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
+	void OnWaveComboWindowEnd();
+
+	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
+	void TriggerWaveAttack();
+
+	UFUNCTION(BlueprintPure, Category = "Combat|WaveAttack")
+	bool IsInWaveComboWindow() const { return bInWaveComboWindow; }
+
+	UFUNCTION(BlueprintPure, Category = "Combat|WaveAttack")
+	bool HasBufferedWaveAttack() const { return bHasBufferedWaveAttack; }
+
+	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
+	void SetHasBufferedWaveAttack(bool bBuffered) { bHasBufferedWaveAttack = bBuffered; }
+
+	// -------------------------------------------------------------
 	// 预输入管理 (PreInput)
 	// -------------------------------------------------------------
 	UFUNCTION(BlueprintCallable, Category = "Combat|PreInput")
@@ -90,6 +157,16 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Combat|PreInput")
 	bool TryConsumePreInput();
 
+	// -------------------------------------------------------------
+	// 武器攻击扫掠检测状态管理 (Attack Trace State)
+	// -------------------------------------------------------------
+	/** 获取当前角色独享的扫掠状态（供 ANS 调用） */
+	FWeaponTraceState& GetWeaponTraceState() { return WeaponTraceState; }
+
+	/** 重置扫掠状态（攻击窗口开始/结束时调用） */
+	UFUNCTION(BlueprintCallable, Category = "Combat|Trace")
+	void ResetWeaponTraceState() { WeaponTraceState.Reset(); }
+
 protected:
 	// 网络同步与 RPC
 	UFUNCTION(Server, Reliable)
@@ -98,6 +175,9 @@ protected:
 	UFUNCTION()
 	void OnRep_CurAtkMode(int32 OldMode);
 
+	UFUNCTION()
+	void OnRep_WaveComboIndex(int32 OldIndex);
+
 protected:
 	UPROPERTY(ReplicatedUsing = OnRep_CurAtkMode, BlueprintReadOnly, Category = "Combat|Mode")
 	int32 CurAtkMode = 0;
@@ -105,9 +185,31 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|Mode")
 	int32 ModeCnt = 2;
 
+	// Wave Attack 连段管理
+	UPROPERTY(ReplicatedUsing = OnRep_WaveComboIndex, VisibleAnywhere, BlueprintReadOnly, Category = "Combat|WaveAttack")
+	int32 WaveComboIndex = 0;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|WaveAttack")
+	int32 MaxWaveComboSteps = 4;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|WaveAttack")
+	float WaveComboKeepTime = 1.5f;
+
+	FTimerHandle WaveComboTimerHandle;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat|WaveAttack")
+	bool bInWaveComboWindow = false;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Combat|WaveAttack")
+	bool bHasBufferedWaveAttack = false;
+
 	UPROPERTY(VisibleAnywhere, Category = "Combat|PreInput")
 	bool bCanPreInput = false;
 
 	UPROPERTY(VisibleAnywhere, Category = "Combat|PreInput")
 	FGameplayTag PreInputTag{};
+
+	/** 该角色独享的扫掠上下文状态 */
+	UPROPERTY()
+	FWeaponTraceState WeaponTraceState;
 };

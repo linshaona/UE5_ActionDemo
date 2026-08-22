@@ -47,15 +47,17 @@ ACPlayerCharacter::ACPlayerCharacter(const FObjectInitializer& ObjectInitializer
 	MotionWarpingComp = CreateDefaultSubobject<UCMotionWarpingComponent>(TEXT("MotionWarpingComp"));
 	CombatComp = CreateDefaultSubobject<UCCombatComponent>(TEXT("CombatComp"));
 
+	CameraBoom->bEnableCameraLag = true;
+	CameraBoom->CameraLagSpeed = 10.0f;
+	
 	bReplicates = true;
 }
 
 UAttributeSet* ACPlayerCharacter::GetAttributeSet() const
 {
-	
 	ACPlayerState* CPlayerState = Cast<ACPlayerState>(GetPlayerState());
 	if (!IsValid(CPlayerState)) return nullptr;
-	
+
 	return CPlayerState->GetAttributeSet();
 }
 
@@ -63,7 +65,7 @@ UAbilitySystemComponent* ACPlayerCharacter::GetAbilitySystemComponent() const
 {
 	ACPlayerState* CPlayerState = Cast<ACPlayerState>(GetPlayerState());
 	if (!IsValid(CPlayerState)) return nullptr;
-	
+
 	return CPlayerState->GetAbilitySystemComponent();
 }
 
@@ -86,8 +88,6 @@ void ACPlayerCharacter::PossessedBy(AController* NewController)
 
 	UCPlayerAttributeSet* CAttributeSet = Cast<UCPlayerAttributeSet>(GetAttributeSet());
 	if (!IsValid(CAttributeSet)) return;
-
-	//GetAbilitySystemComponent()->GetGameplayAttributeValueChangeDelegate(CAttributeSet->GetHealthAttribute()).AddUObject(this,&ThisClass::OnHealthChanged);
 }
 
 void ACPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -98,17 +98,14 @@ void ACPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 void ACPlayerCharacter::OnRep_PlayerState()
 {
 	Super::OnRep_PlayerState();
-	
+
 	if (!IsValid(GetAbilitySystemComponent())) return;
-	
+
 	GetAbilitySystemComponent()->InitAbilityActorInfo(GetPlayerState(),this);
 	OnASCInitialized.Broadcast(GetAbilitySystemComponent(),GetAttributeSet());
-	
+
 	UCPlayerAttributeSet* CAttributeSet = Cast<UCPlayerAttributeSet>(GetAttributeSet());
 	if (!IsValid(CAttributeSet)) return;
-	
-	//GetAbilitySystemComponent()->GetGameplayAttributeValueChangeDelegate(CAttributeSet->GetHealthAttribute()).AddUObject(this,&ThisClass::OnHealthChanged);
-	
 }
 
 // Called when the game starts or when spawned
@@ -116,12 +113,10 @@ void ACPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
-
 	if (LockedComp)
 	{
 		LockedComp->OnLockStateChanged.AddDynamic(this, &ACPlayerCharacter::SetLockedMovement);
 	}
-
 }
 
 // Called every frame
@@ -175,20 +170,19 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 		EnhancedInputComponent->BindAction(DodgeOrSprintAction, ETriggerEvent::Started, this, &ThisClass::DashKeyPressed);
 		EnhancedInputComponent->BindAction(DodgeOrSprintAction, ETriggerEvent::Completed, this, &ThisClass::DashKeyReleased);
 
-		// Dodge
-		//EnhancedInputComponent->BindAction(DodgeAction, ETriggerEvent::Started, this, &ThisClass::Dodge);
-
-		// Sprint
-		//EnhancedInputComponent->BindAction(SprintAction, ETriggerEvent::Started, this, &ThisClass::DoSprint);
-
 		// Lock
 		EnhancedInputComponent->BindAction(LockAction, ETriggerEvent::Started, this, &ThisClass::Locked);
 		EnhancedInputComponent->BindAction(SwitchTargetAction, ETriggerEvent::Triggered, this, &ThisClass::SwitchTarget);
-		
-		//Ability
+
+		// Ability Inputs
 		EnhancedInputComponent->BindAction(NormalAttackAction, ETriggerEvent::Started, this, &ThisClass::NormalAttack);
-		
-		//Switch mode
+
+		if (WaveAttackAction)
+		{
+			EnhancedInputComponent->BindAction(WaveAttackAction, ETriggerEvent::Started, this, &ThisClass::WaveAttack);
+		}
+
+		// Switch mode
 		EnhancedInputComponent->BindAction(AddAttackModeAction, ETriggerEvent::Started, this, &ThisClass::AddAttackMode);
 		EnhancedInputComponent->BindAction(SubAttackModeAction, ETriggerEvent::Started, this, &ThisClass::SubAttackMode);
 
@@ -268,8 +262,6 @@ void ACPlayerCharacter::Dodge(const FInputActionValue& Value)
 	DoDodge();
 }
 
-
-
 void ACPlayerCharacter::DoMove(float Right, float Forward)
 {
 	if (GetController() != nullptr)
@@ -294,14 +286,12 @@ void ACPlayerCharacter::DoLook(float Yaw, float Pitch)
 	}
 }
 
-
 void ACPlayerCharacter::DoJumpStart()
 {
 	if (GetAbilitySystemComponent())
 	{
 		GetAbilitySystemComponent()->TryActivateAbilitiesByTag(FGameplayTagContainer{CTags::Input::Jump});
 	}
-	//Jump();
 }
 
 void ACPlayerCharacter::DoJumpEnd()
@@ -324,7 +314,6 @@ void ACPlayerCharacter::DashKeyPressed(const FInputActionValue& Value)
 
 void ACPlayerCharacter::DashKeyReleased(const FInputActionValue& Value)
 {
-	
 	GetWorldTimerManager().ClearTimer(SprintTimerHandle);
 	bSprintPressed = false;
 	bSprintHoldQualified = false;
@@ -336,7 +325,6 @@ void ACPlayerCharacter::DashKeyReleased(const FInputActionValue& Value)
 	{
 		DoSprintEnd();
 	}
-	
 }
 
 void ACPlayerCharacter::Locked()
@@ -351,7 +339,6 @@ void ACPlayerCharacter::Locked()
 void ACPlayerCharacter::SwitchTarget(const FInputActionValue& Value)
 {
 	FVector2D SwitchAxisVector = Value.Get<FVector2D>();
-	//UE_LOG(LogTemp,Display,TEXT("Switch target is call"));
 	if (LockedComp)
 	{
 		LockedComp->DoSwitchTarget(SwitchAxisVector);
@@ -363,6 +350,19 @@ void ACPlayerCharacter::NormalAttack()
 	if (CombatComp)
 	{
 		CombatComp->NormalAttack();
+	}
+}
+
+void ACPlayerCharacter::WaveAttack()
+{
+	DoWaveAttack();
+}
+
+void ACPlayerCharacter::DoWaveAttack()
+{
+	if (CombatComp)
+	{
+		CombatComp->WaveAttack();
 	}
 }
 
@@ -398,7 +398,6 @@ void ACPlayerCharacter::HeavyAttackEnd()
 	}
 }
 
-
 void ACPlayerCharacter::SetLockedMovement(const bool Value)
 {
 	if (MyMovementComponent)
@@ -418,7 +417,6 @@ void ACPlayerCharacter::SetLockedMovement(const bool Value)
 		StopTurnInPlace(0.15f);
 	}
 }
-
 
 void ACPlayerCharacter::DoDodge()
 {

@@ -35,6 +35,7 @@ void UCCombatComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(UCCombatComponent, CurAtkMode);
+	DOREPLIFETIME(UCCombatComponent, WaveComboIndex);
 }
 
 UAbilitySystemComponent* UCCombatComponent::GetAbilitySystemComponent() const
@@ -93,6 +94,11 @@ void UCCombatComponent::OnRep_CurAtkMode(int32 OldMode)
 {
 	UE_LOG(LogTemp, Display, TEXT("[%s] Attack Mode Changed: %d -> %d"), *GetNameSafe(GetOwner()), OldMode, CurAtkMode);
 	OnAttackModeChanged.Broadcast(CurAtkMode, OldMode);
+}
+
+void UCCombatComponent::OnRep_WaveComboIndex(int32 OldIndex)
+{
+	UE_LOG(LogTemp, Verbose, TEXT("[%s] WaveComboIndex Replicated: %d -> %d"), *GetNameSafe(GetOwner()), OldIndex, WaveComboIndex);
 }
 
 void UCCombatComponent::AddAttackMode()
@@ -166,6 +172,8 @@ void UCCombatComponent::DoDodge()
 {
 	// 闪避时清空预输入，避免闪避后继续触发之前的攻击预输入
 	ClearPreInput();
+	bHasBufferedWaveAttack = false;
+	bInWaveComboWindow = false;
 
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
 	if (!ASC)
@@ -176,6 +184,124 @@ void UCCombatComponent::DoDodge()
 
 	FGameplayTagContainer DodgeTags(CTags::Input::Dodge);
 	ASC->TryActivateAbilitiesByTag(DodgeTags);
+}
+
+void UCCombatComponent::OnWaveAttackInput()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (!ASC)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s] UCCombatComponent::OnWaveAttackInput: ASC is null!"), *GetNameSafe(GetOwner()));
+		return;
+	}
+
+	// 1. 如果当前正处于连段窗口中，立即直接触发下一段攻击
+	if (bInWaveComboWindow)
+	{
+		bHasBufferedWaveAttack = false;
+		TriggerWaveAttack();
+		return;
+	}
+
+	// 2. 如果当前正在执行攻击 (拥有 Attacking 或 WaveAttacking 状态 Tag)，且尚未开启窗口：记录预输入
+	const bool bIsAttacking = ASC->HasMatchingGameplayTag(CTags::Action::State::Attacking)
+		|| ASC->HasMatchingGameplayTag(CTags::Action::State::WaveAttacking);
+
+	if (bIsAttacking)
+	{
+		bHasBufferedWaveAttack = true;
+		return;
+	}
+
+	// 3. 非攻击期（例如自由移动、翻滚结束、或连段保留期）：直接触发攻击
+	TriggerWaveAttack();
+}
+
+void UCCombatComponent::WaveAttack()
+{
+	OnWaveAttackInput();
+}
+
+void UCCombatComponent::TriggerWaveAttack()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (!ASC) return;
+
+	// 触发新一段攻击时，清理连段保留倒计时，避免攻击中途重置 ComboIndex
+	ClearWaveComboKeepTimer();
+
+	// 清理预输入标志
+	bHasBufferedWaveAttack = false;
+
+	// 关键：如果 WaveAttack GA 已经处于激活状态（正在播放某段攻击），向其发送 GameplayEvent 触发原 GA 内的 Section 跳转！
+	if (ASC->HasMatchingGameplayTag(CTags::Action::State::WaveAttacking))
+	{
+		FGameplayEventData Payload;
+		Payload.Instigator = GetOwner();
+		Payload.EventTag = CTags::Input::WaveAttack;
+		ASC->HandleGameplayEvent(CTags::Input::WaveAttack, &Payload);
+		return;
+	}
+
+	// 否则，说明 GA 当前未运行（首段攻击 / 翻滚后接招 / 动画播完后在1.5s内接招），通过 Tag 激活 GA
+	FGameplayTagContainer TagContainer;
+	TagContainer.AddTag(CTags::Input::WaveAttack);
+	ASC->TryActivateAbilitiesByTag(TagContainer);
+}
+
+void UCCombatComponent::AdvanceWaveComboIndex()
+{
+	if (MaxWaveComboSteps <= 0) return;
+	WaveComboIndex = (WaveComboIndex + 1) % MaxWaveComboSteps;
+}
+
+void UCCombatComponent::ResetWaveCombo()
+{
+	ClearWaveComboKeepTimer();
+	WaveComboIndex = 0;
+	bInWaveComboWindow = false;
+	bHasBufferedWaveAttack = false;
+}
+
+void UCCombatComponent::StartWaveComboKeepTimer()
+{
+	ClearWaveComboKeepTimer();
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(
+			WaveComboTimerHandle,
+			this,
+			&UCCombatComponent::ResetWaveCombo,
+			WaveComboKeepTime,
+			false
+		);
+	}
+}
+
+void UCCombatComponent::ClearWaveComboKeepTimer()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(WaveComboTimerHandle);
+	}
+}
+
+void UCCombatComponent::OnWaveComboWindowBegin()
+{
+	bInWaveComboWindow = true;
+
+	// 连段窗口开启：若之前存在预输入，自动消耗并立即衔接下一段攻击
+	if (bHasBufferedWaveAttack)
+	{
+		bHasBufferedWaveAttack = false;
+		TriggerWaveAttack();
+	}
+}
+
+void UCCombatComponent::OnWaveComboWindowEnd()
+{
+	bInWaveComboWindow = false;
 }
 
 void UCCombatComponent::ClearPreInput()

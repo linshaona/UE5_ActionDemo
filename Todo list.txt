@@ -1,0 +1,7 @@
+伤害判定
+完美闪避
+waveatk
+motion warp 攻击转向和吸附
+敌人ai
+attributeset
+体力消耗 能量积攒等机制

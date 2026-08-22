@@ -4,7 +4,9 @@
 
 #include "CoreMinimal.h"
 #include "AbilitySystem/Abilities/CBaseAbility.h"
+#include "Damage/CDamageTypes.h"
 #include "GameplayTagContainer.h"
+#include "ActiveGameplayEffectHandle.h"
 #include "CHeavyAttack.generated.h"
 
 class UAnimMontage;
@@ -14,19 +16,19 @@ class UAbilityTask_WaitDelay;
 class UGameplayEffect;
 
 /**
- * 蓄力重攻击技能 (单蒙太奇 Section 跳转架构)
+ * 蓄力重攻击技能 (高频 Periodic GE 充能 + 单蒙太奇 Section 跳转 + 独立伤害模块对接)
  *
  * 蒙太奇结构预期：
  *   [ Start ] ──► [ Loop ↺ ]
  *                    │ (松手 / 满蓄)
  *                    ├─► [ End_Normal  (未蓄满出招) ]
- *                    └─► [ End_Charged (满蓄力出招) ]
+ *                    └─► [ End         (满蓄力出招) ]
  *
  * 机制说明：
- *  - 蓄力期间随时间累加 ChargeEnergy 能量，并被钳制在 [0, MaxChargeEnergy] 内。
- *  - 监听 GameplayEvent 松手事件 (ReleaseEventTag)，与 Enhanced Input 完美契合。
- *  - 未蓄满松手：跳转至 End_Normal，按蓄力比例调用 ApplyDamageModifier，清空能量。
- *  - 满蓄力释放：跳转至 End_Charged，满蓄力调用 ApplyDamageModifier，清空能量。
+ *  - 激活 Ability -> 施加 Infinite + Period=0.05s 的充能 GE (ChargingStateGEClass)，平滑累加 ChargeEnergy 能量。
+ *  - 监听松手 (ReleaseEventTag) 或 满蓄超时 -> 立即移除充能 GE，跳转至出招 Section (End_Normal / End)。
+ *  - 挥刀扫掠 (UCAttackTraceWindow) -> 触发 OnAttackHit，通过 UCCombatDamageLibrary 对接统一伤害中枢。
+ *  - 出招蒙太奇完全播放完毕 (OnMontageCompleted) -> 正式 EndAbility。
  */
 UCLASS()
 class ACTIONDEMO_API UCHeavyAttack : public UCBaseAbility
@@ -43,7 +45,7 @@ protected:
 	// -------------------------------------------------------------
 	// 蒙太奇与 Section 配置
 	// -------------------------------------------------------------
-	/** 统一的蓄力攻击蒙太奇 (包含 Start, Loop, End_Normal, End_Charged 各 Section) */
+	/** 统一的蓄力攻击蒙太奇 (包含 Start, Loop, End_Normal, End 各 Section) */
 	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Montage")
 	TObjectPtr<UAnimMontage> AttackMontage;
 
@@ -59,8 +61,35 @@ protected:
 	FGameplayTagContainer RemoveTag{};
 
 	// -------------------------------------------------------------
+	// Motion Warping 自动吸附与转向配置
+	// -------------------------------------------------------------
+	/** 是否在激活技能与出招时自动更新 Motion Warping 目标 (朝向/吸附) */
+	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|MotionWarping")
+	bool bEnableCombatMotionWarping = true;
+
+	/** 是否允许在锁定状态下开启突进位移吸附 */
+	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
+	bool bEnableTranslationWarp = false;
+
+	/** 蒙太奇中配置的 Warp Target 标识名称 */
+	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
+	FName WarpTargetName = FName("CombatTarget");
+
+	/** 最大吸附拉伸距离 (超出该距离不进行位移吸附，只根据输入旋转) */
+	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
+	float MaxWarpDistance = 600.0f;
+
+	/** 距离敌人身前的停止偏移 (防止模型贴脸穿模) */
+	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
+	float TargetOffsetDistance = 120.0f;
+
+	// -------------------------------------------------------------
 	// 蓄力与能量参数配置
 	// -------------------------------------------------------------
+	/** 蓄力期间施加的持续充能 GE (Infinite, Period=0.05s, 持续增加 ChargeEnergy) */
+	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Config")
+	TSubclassOf<UGameplayEffect> ChargingStateGEClass;
+
 	/** 默认最大蓄力能量上限 (当 AttributeSet 未配置时作为保底) */
 	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Config")
 	float DefaultMaxChargeEnergy = 100.0f;
@@ -84,9 +113,37 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Hit")
 	FGameplayTag HitEventTag;
 
-	/** 命中目标时施加的基础伤害 GE 类 */
+	/** 命中目标时施加的基础伤害 GE 类 (统一配置使用 UCDamageExecutionCalculation 的 GE_Damage) */
 	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Hit")
 	TSubclassOf<UGameplayEffect> DamageEffectClass;
+
+	/** 基础动作值伤害 */
+	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Damage")
+	float BaseDamage = 35.0f;
+
+	/** 满蓄力释放时的伤害倍率 (例如 2.0 代表 200% 伤害) */
+	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Damage")
+	float FullyChargedDamageMultiplier = 2.0f;
+
+	/** 未蓄满松手时的伤害倍率 */
+	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Damage")
+	float UnchargedDamageMultiplier = 1.2f;
+
+	/** 破韧削韧值 */
+	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Damage")
+	float PoiseDamage = 30.0f;
+
+	/** 卡肉顿帧时长 (秒) */
+	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Damage")
+	float HitStopDuration = 0.08f;
+
+	/** 未蓄满松手释放时的受击等级（默认重硬直） */
+	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Damage")
+	EHitReactionLevel UnchargedHitReaction = EHitReactionLevel::Heavy;
+
+	/** 满蓄力释放时的受击等级（默认击倒/扫倒） */
+	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Damage")
+	EHitReactionLevel FullyChargedHitReaction = EHitReactionLevel::KnockDown;
 
 	/**
 	 * 伤害计算与修正预留虚函数 (C++ / 蓝图均可覆写)
@@ -129,14 +186,21 @@ protected:
 	void OnMontageBlendOut();
 
 private:
-	/** 统一触发释放动作并结算能量与伤害 */
+	/** 统一触发释放动作并结算能量与伤害（松手或满蓄时调用） */
 	void ReleaseAttack(bool bIsFullyCharged);
+
+	/** 移除蓄力充能 GE */
+	void RemoveChargingGE();
 
 	float InitialEnergy = 0.0f;
 	float EffectiveMaxEnergy = 100.0f;
 	float EffectiveGainRate = 50.0f;
 	float AbilityStartTime = 0.0f;
 	bool bHasReleased = false;
+	bool bLastAttackFullyCharged = false;
+
+	/** 记录激活期间施加的充能 GE Handle */
+	FActiveGameplayEffectHandle ChargingGEHandle;
 
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_PlayMontageAndWait> MontageTask;

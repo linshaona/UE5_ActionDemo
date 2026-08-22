@@ -18,14 +18,18 @@ UCAbilitySystemComponent::UCAbilitySystemComponent()
 void UCAbilitySystemComponent::OnGiveAbility(FGameplayAbilitySpec& AbilitySpec)
 {
 	Super::OnGiveAbility(AbilitySpec);
-	
-	
+
+	HandleAutoActivatedAbility(AbilitySpec);
 }
 
 void UCAbilitySystemComponent::OnRep_ActivateAbilities()
 {
 	Super::OnRep_ActivateAbilities();
-	
+
+	for (const FGameplayAbilitySpec& AbilitySpec : ActivatableAbilities.Items)
+	{
+		HandleAutoActivatedAbility(AbilitySpec);
+	}
 }
 
 void UCAbilitySystemComponent::HandleAutoActivatedAbility(const FGameplayAbilitySpec& AbilitySpec)

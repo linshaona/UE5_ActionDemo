@@ -10,6 +10,8 @@
 #include "Character/CPlayerCharacter.h"
 #include "Components/CCombatComponent.h"
 #include "GameplayTags/Tags.h"
+#include "Damage/CCombatDamageLibrary.h"
+#include "Utils/CGameFunctionLibrary.h"
 
 UCNormalAttack::UCNormalAttack()
 {
@@ -58,8 +60,20 @@ void UCNormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		return;
 	}
 
-	// 3. 监听攻击扫掠命中的 GameplayEvent (由 UCAttackTraceWindow 发送)
-	WaitHitEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(this, HitEventTag);
+	// 3. 计算并注入 Motion Warping 目标（朝向转向与吸附位置）
+	if (bEnableCombatMotionWarping)
+	{
+		UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(PlayerCharacter, WarpTargetName, MaxWarpDistance, TargetOffsetDistance, AttackMontage, bEnableTranslationWarp);
+	}
+
+	// 4. 监听攻击扫掠命中的 GameplayEvent (由 UCAttackTraceWindow 发送，支持多段多段伤害)
+	WaitHitEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
+		this,
+		HitEventTag,
+		nullptr,
+		false, // OnlyTriggerOnce: false 允许同一次技能中多段连续攻击结算伤害
+		false  // OnlyMatchExact: false
+	);
 	if (WaitHitEventTask)
 	{
 		WaitHitEventTask->EventReceived.AddDynamic(this, &ThisClass::OnHitEventReceived);
@@ -109,32 +123,27 @@ void UCNormalAttack::OnHitEventReceived(FGameplayEventData Payload)
 
 void UCNormalAttack::OnAttackHit_Implementation(const FGameplayEventData& Payload)
 {
-	// 默认处理：如果有配置 DamageEffectClass，则向命中目标施加伤害 GE
-	if (DamageEffectClass)
-	{
-		if (UAbilitySystemComponent* SourceASC = GetAbilitySystemComponentFromActorInfo())
-		{
-			if (const AActor* TargetActor = Payload.Target.Get())
-			{
-				if (UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(TargetActor))
-				{
-					FGameplayEffectContextHandle ContextHandle = Payload.ContextHandle;
-					if (!ContextHandle.IsValid())
-					{
-						ContextHandle = SourceASC->MakeEffectContext();
-					}
-					ContextHandle.AddInstigator(GetAvatarActorFromActorInfo(), GetAvatarActorFromActorInfo());
+	AActor* TargetActor = const_cast<AActor*>(Payload.Target.Get());
+	if (!TargetActor) return;
 
-					SourceASC->ApplyGameplayEffectToTarget(
-						DamageEffectClass->GetDefaultObject<UGameplayEffect>(),
-						TargetASC,
-						1.0f,
-						ContextHandle
-					);
-				}
-			}
-		}
+	// 组装通用伤害参数包，移交 UCCombatDamageLibrary 进行统一计算与打击反馈分发
+	FCDamageEffectParams DamageParams;
+	DamageParams.SourceActor = GetAvatarActorFromActorInfo();
+	DamageParams.TargetActor = TargetActor;
+
+	if (const FHitResult* Hit = Payload.ContextHandle.GetHitResult())
+	{
+		DamageParams.HitResult = *Hit;
 	}
+
+	DamageParams.BaseDamage = BaseDamage;
+	DamageParams.ChargeMultiplier = 1.0f;
+	DamageParams.PoiseDamage = PoiseDamage;
+	DamageParams.HitStopDuration = HitStopDuration;
+	DamageParams.HitReaction = HitReactionLevel;
+	DamageParams.DamageEffectClass = DamageEffectClass;
+
+	UCCombatDamageLibrary::ApplyDamageEffect(DamageParams);
 }
 
 void UCNormalAttack::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,

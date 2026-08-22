@@ -106,6 +106,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category="LockOn")
 	AActor* GetCurLockedTarget() const { return CurLockedTarget; }
 
+	UFUNCTION(BlueprintCallable, Category="LockOn")
+	float GetLockedSearchRadius() const { return LockedSearchRadius; }
+
 	UFUNCTION(BlueprintCallable, Category="Input")
 	void SetLocked(const bool Value)  { bIsLocked = Value; }
 

@@ -7,9 +7,10 @@
 #include "AbilitySystem/GameplayEffect/CSetAttackMode.h"
 #include "AudioMixerBlueprintLibrary.h"
 #include "KismetAnimationLibrary.h"
-#include "KismetAnimationLibrary.h"
 #include "Chaos/Convex.h"
 #include "Character/CPlayerCharacter.h"
+#include "Components/CLockedTargetComponent.h"
+#include "MotionWarpingComponent.h"
 #include "DSP/LoudnessAnalyzer.h"
 #include "Engine/OverlapResult.h"
 #include "GameFramework/Character.h"
@@ -132,24 +133,27 @@ ECustomDirection UCGameFunctionLibrary::GetDirection(const float& AngleDeg)
 
 ECustomDirection UCGameFunctionLibrary::GetHitDirection(const FVector& TargetForward, const FVector& ToInstigator)
 {
-	// 忽略Z轴高度差，投影到水平面并归一化
-	const FVector Forward2D = TargetForward.GetSafeNormal2D();
-	const FVector ToInstigator2D = ToInstigator.GetSafeNormal2D();
-
-	if (Forward2D.IsNearlyZero() || ToInstigator2D.IsNearlyZero())
+		
+	//向量点乘 a·b=|a||b|cos<a,b> 其中若a,b为单位向量，则有a·b=cos<a,b>,可以计算相对方向
+	const float Dot = FVector::DotProduct(TargetForward,ToInstigator);
+	if (Dot < -0.5f)
 	{
-		return ECustomDirection::F_0;
+		return ECustomDirection::B_180;
 	}
-
-	// 点乘与叉乘Z轴分量
-	const float Dot = FVector::DotProduct(Forward2D, ToInstigator2D);
-	const float CrossZ = FVector::CrossProduct(Forward2D, ToInstigator2D).Z;
-
-	// 通过Atan2直接求得带符号的水平夹角 [-180, 180] 度 (UE左手坐标系: 右侧为正，左侧为负)
-	const float AngleDeg = FMath::RadiansToDegrees(FMath::Atan2(CrossZ, Dot));
-
-	// 8方向判定，每个扇区占45度（中心点 ±22.5度）
-	return GetDirection(AngleDeg);
+	
+	if (Dot < 0.5f)
+	{
+		//叉乘 axb=|a||b|sin<a,b>
+		const FVector Cross = FVector::CrossProduct(TargetForward,ToInstigator);
+		if (Cross.Z < 0.0f)
+		{
+			return ECustomDirection::F_L_90;
+		}
+		
+		return ECustomDirection::F_R_90;
+	}
+	
+	return ECustomDirection::F_0;
 }
 
 ECustomDirection UCGameFunctionLibrary::GetDirectionFromInput2D(const FVector2D& MoveInput)
@@ -200,18 +204,48 @@ float UCGameFunctionLibrary::GetForwardDirection(const ACharacter* Character)
 
 FVector UCGameFunctionLibrary::GetForwardDirectionVector(const ACharacter* Character)
 {
-	if (!Character || !Character->GetCharacterMovement())
+	if (!Character)
 	{
 		return FVector::ZeroVector;
 	}
 
-	// 1. 获取当前水平移动加速度
-	const FVector CurrentAccel2D = Character->GetCharacterMovement()->GetCurrentAcceleration().GetSafeNormal2D();
+	// 1. 优先从 PlayerCharacter 获取输入的 2D 向量与摄像机视角，精确还原玩家推摇杆的世界方向
+	if (const ACPlayerCharacter* PC = Cast<ACPlayerCharacter>(Character))
+	{
+		if (PC->GetHasMoveInput() && !PC->MovementVector.IsNearlyZero())
+		{
+			if (AController* Controller = PC->GetController())
+			{
+				const FRotator ControlRot = Controller->GetControlRotation();
+				const FRotator YawRot(0.0f, ControlRot.Yaw, 0.0f);
+				const FVector Forward = FRotationMatrix(YawRot).GetUnitAxis(EAxis::X);
+				const FVector Right = FRotationMatrix(YawRot).GetUnitAxis(EAxis::Y);
 
-	// 2. 如果有加速度/移动输入，直接返回该加速度的世界单位方向
+				const FVector WorldInputDir = (Forward * PC->MovementVector.Y + Right * PC->MovementVector.X).GetSafeNormal2D();
+				if (!WorldInputDir.IsNearlyZero())
+				{
+					return WorldInputDir;
+				}
+			}
+		}
+	}
+
+	if (!Character->GetCharacterMovement())
+	{
+		return Character->GetActorForwardVector().GetSafeNormal2D();
+	}
+
+	// 2. 检查当前移动加速度或上一帧输入向量
+	const FVector CurrentAccel2D = Character->GetCharacterMovement()->GetCurrentAcceleration().GetSafeNormal2D();
 	if (!CurrentAccel2D.IsNearlyZero())
 	{
 		return CurrentAccel2D;
+	}
+
+	const FVector LastInput2D = Character->GetCharacterMovement()->GetLastInputVector().GetSafeNormal2D();
+	if (!LastInput2D.IsNearlyZero())
+	{
+		return LastInput2D;
 	}
 
 	return Character->GetActorForwardVector().GetSafeNormal2D();
@@ -263,18 +297,76 @@ FRotator UCGameFunctionLibrary::GetTargetRotate(AActor* Owner)
 	ACPlayerCharacter* Character = Cast<ACPlayerCharacter>(Owner);
 
 	if (!Character) return FRotator();
-	
+
 	FRotator CharacterRotation = Character->GetActorRotation();
 	UCharacterMovementComponent* CMC =  Character->GetCharacterMovement();
-	
+
 	if (!CMC) return{0.0f,0.0f,0.0f};
-	
+
 	FVector LastInput = CMC->GetLastInputVector();
-	
-	
+
+
 	if (LastInput.IsNearlyZero()) return CharacterRotation;
-	
+
 	const FRotator TargetRotator = UKismetMathLibrary::MakeRotFromX(LastInput);
-	
+
 	return TargetRotator;
+}
+
+void UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(ACPlayerCharacter* Character, FName WarpTargetName, float MaxWarpDistance, float TargetOffsetDistance, const UAnimMontage* AttackMontage, bool bEnableTranslationWarp)
+{
+	if (!Character) return;
+
+	UMotionWarpingComponent* MWComp = Character->FindComponentByClass<UMotionWarpingComponent>();
+	if (!MWComp) return;
+
+	const FVector CharLoc = Character->GetActorLocation();
+	const FVector InputDir = GetForwardDirectionVector(Character);
+
+	// 1. 优先检测：是否存在锁定的敌方目标
+	if (UCLockedTargetComponent* LockComp = Character->FindComponentByClass<UCLockedTargetComponent>())
+	{
+		if (LockComp->GetLocked() && LockComp->GetCurLockedTarget())
+		{
+			AActor* LockedActor = LockComp->GetCurLockedTarget();
+			const FVector EnemyLoc = LockedActor->GetActorLocation();
+			const float Dist2D = FVector::Dist2D(CharLoc, EnemyLoc);
+
+			if (Dist2D <= MaxWarpDistance)
+			{
+				const FRotator TargetRotation = (EnemyLoc - CharLoc).GetSafeNormal2D().Rotation();
+
+				// 如果允许位移吸附 (例如第一招配置了 bEnableTranslationWarp = true)
+				if (bEnableTranslationWarp)
+				{
+					FVector TargetLocation;
+					if (Dist2D <= TargetOffsetDistance)
+					{
+						TargetLocation = CharLoc;
+					}
+					else
+					{
+						const FVector DirToChar = (CharLoc - EnemyLoc).GetSafeNormal2D();
+						TargetLocation = EnemyLoc + DirToChar * TargetOffsetDistance;
+					}
+					TargetLocation.Z = CharLoc.Z;
+
+					MWComp->AddOrUpdateWarpTargetFromLocationAndRotation(WarpTargetName, TargetLocation, TargetRotation);
+				}
+				else
+				{
+					// 未开启位移吸附：仅对齐朝向转向，目标位置保持角色自身位置，不产生强制突进
+					MWComp->AddOrUpdateWarpTargetFromLocationAndRotation(WarpTargetName, CharLoc, TargetRotation);
+				}
+				return;
+			}
+		}
+	}
+
+	// 2. 无锁定目标（自由推摇杆攻击 / 自由出招）：
+	// 仅根据输入方向（或当前朝向）更新旋转目标，目标点保持在原地，不产生额外向前强制位移
+	const FVector FinalDir = !InputDir.IsNearlyZero() ? InputDir : Character->GetActorForwardVector().GetSafeNormal2D();
+	const FRotator TargetRotation = FinalDir.Rotation();
+
+	MWComp->AddOrUpdateWarpTargetFromLocationAndRotation(WarpTargetName, CharLoc, TargetRotation);
 }

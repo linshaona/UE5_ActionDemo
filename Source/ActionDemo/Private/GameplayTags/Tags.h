@@ -5,18 +5,23 @@
 
 namespace CTags
 {
+	namespace Status
+	{
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Alive);
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dead);
+	}
+
 	namespace Abilities
 	{
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(ActivateOnGiven);
 
-		namespace  State
+		namespace State
 		{
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Invincible);
 		}
-		
+
 		namespace Player
 		{
-			
 			namespace NormalAttack
 			{
 				namespace Mode
@@ -54,15 +59,19 @@ namespace CTags
 					UE_DECLARE_GAMEPLAY_TAG_EXTERN(C);
 					UE_DECLARE_GAMEPLAY_TAG_EXTERN(D);
 				}
-			
 			}
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HeavyAttack);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(RunAttack);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(AirAttack);
-		
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(WaveAttack);
 		}
-		
 	}
+
+	namespace Cooldown
+	{
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(WaveAttack);
+	}
+
 	namespace Input
 	{
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Jump);
@@ -76,7 +85,7 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Complete);
 		}
 	}
-	
+
 	namespace Action
 	{
 		namespace State
@@ -85,21 +94,38 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dodging);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Falling);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Attacking);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HeavyAttacking);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(WaveAttacking);
 		}
 	}
-	
-	
+
 	namespace Window
 	{
-		UE_DECLARE_GAMEPLAY_TAG_EXTERN (Combat);
-		UE_DECLARE_GAMEPLAY_TAG_EXTERN (PreInput);
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combat);
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(PreInput);
 	}
-	
+
 	namespace Event
 	{
 		namespace Combat
 		{
-			UE_DECLARE_GAMEPLAY_TAG_EXTERN (Hit);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hit);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Miss);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SpawnSwordWave);
+		}
+	}
+
+	namespace Data
+	{
+		namespace Damage
+		{
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Base);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(ChargeMultiplier);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Poise);
+		}
+		namespace Cooldown
+		{
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Duration);
 		}
 	}
 }

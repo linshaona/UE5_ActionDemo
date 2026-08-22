@@ -17,9 +17,11 @@ void UCPlayerAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribut
 	Super::PreAttributeChange(Attribute, NewValue);
 
 	// 限制 ChargeEnergy 在 [0, MaxChargeEnergy] 之间
+	// 增加对 MaxChargeEnergy <= 0 的保底，防止由于初始未赋值而被 0.0 锁死
 	if (Attribute == GetChargeEnergyAttribute())
 	{
-		NewValue = FMath::Clamp(NewValue, 0.0f, GetMaxChargeEnergy());
+		const float EffectiveMax = (GetMaxChargeEnergy() > 0.0f) ? GetMaxChargeEnergy() : 100.0f;
+		NewValue = FMath::Clamp(NewValue, 0.0f, EffectiveMax);
 	}
 }
 
@@ -36,4 +38,14 @@ void UCPlayerAttributeSet::OnRep_ChargeEnergy(const FGameplayAttributeData& OldV
 void UCPlayerAttributeSet::OnRep_MaxChargeEnergy(const FGameplayAttributeData& OldValue)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, MaxChargeEnergy, OldValue);
+}
+
+void UCPlayerAttributeSet::OnRep_Stamina(const FGameplayAttributeData& OldValue)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, Stamina, OldValue);
+}
+
+void UCPlayerAttributeSet::OnRep_MaxStamina(const FGameplayAttributeData& OldValue)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, MaxStamina, OldValue);
 }

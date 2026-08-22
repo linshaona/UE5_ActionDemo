@@ -40,13 +40,17 @@ void ACBaseCharacter::BeginPlay()
 void ACBaseCharacter::GiveStartupAbilities()
 {
 	if (!IsValid(GetAbilitySystemComponent())) return;
-	
-	for (const auto& Ability:StartupAbilities)
+
+	for (const auto& Ability : StartupAbilities)
 	{
-		FGameplayAbilitySpec AbilitySpec = FGameplayAbilitySpec(Ability);
-		GetAbilitySystemComponent()->GiveAbility(AbilitySpec);
+		if (Ability)
+		{
+			FGameplayAbilitySpec AbilitySpec = FGameplayAbilitySpec(Ability);
+			GetAbilitySystemComponent()->GiveAbility(AbilitySpec);
+			UE_LOG(LogTemp, Display, TEXT("[%s] Granted Startup Ability: %s"), *GetName(), *Ability->GetName());
+		}
 	}
-	UE_LOG(LogTemp,Display,TEXT("[%s] GiveStartupAbilities"),*GetName());
+	UE_LOG(LogTemp, Display, TEXT("[%s] GiveStartupAbilities completed (Total: %d)"), *GetName(), StartupAbilities.Num());
 }
 
 void ACBaseCharacter::InitializeAttributes() const

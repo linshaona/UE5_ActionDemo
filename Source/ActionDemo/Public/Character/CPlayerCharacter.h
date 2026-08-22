@@ -54,9 +54,9 @@ public:
 	// Called to bind functionality to input
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
-	
+
 	UMotionWarpingComponent* GetMotionWarpingComponent() const;
-	
+
 	/** Camera boom positioning the camera behind the character */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
 	USpringArmComponent* CameraBoom;
@@ -95,24 +95,26 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> LockAction;
-	
+
 	UPROPERTY(EditAnywhere, Category="Input")
-	TObjectPtr<UInputAction> SwitchTargetAction;	
-	
+	TObjectPtr<UInputAction> SwitchTargetAction;
+
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> NormalAttackAction;
-	
+
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> HeavyAttackAction;
-	
+
+	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<UInputAction> WaveAttackAction;
+
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> AddAttackModeAction;
-	
+
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> SubAttackModeAction;
-	
-	
-	
+
+
 
 
 
@@ -152,7 +154,7 @@ protected:
 
 	FTimerHandle SprintTimerHandle;
 	const float DodgeTime = 0.3f;
-	
+
 
 
 
@@ -186,7 +188,9 @@ protected:
 
 	void HeavyAttack();
 	void HeavyAttackEnd();
-	
+
+	void WaveAttack();
+
 	// 原地转向相关
 	void ScheduleTurnInPlace(float Delay);
 	void CancelTurnInPlaceTimer();
@@ -217,8 +221,8 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoLook(float Yaw, float Pitch);
 
-	
-	
+
+
 	/** Handles jump pressed inputs from either controls or UI interfaces */
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoJumpStart();
@@ -229,6 +233,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoDodge();
+
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoWaveAttack();
 
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoSprint();
@@ -247,7 +254,7 @@ public:
 
 	/** Returns FollowCamera subobject **/
 	FORCEINLINE class UCameraComponent* GetFollowCamera() const { return FollowCamera; }
-	
+
 	UPROPERTY(VisibleAnywhere, Category="Input")
 	FVector2D MovementVector{};
 

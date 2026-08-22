@@ -3,6 +3,12 @@
 
 namespace CTags
 {
+	namespace Status
+	{
+		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Alive,"CTags.Status.Alive","Alive Tag");
+		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dead,"CTags.Status.Dead","Dead Tag");
+	}
+
 	namespace Abilities
 	{
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(ActivateOnGiven,"CTags.Abilities.ActivateOnGiven","Activate on Given Ability");
@@ -10,7 +16,7 @@ namespace CTags
 		{
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Invincible,"CTags.Abilities.State.Invincible","Invincible Tag");
 		}
-		
+
 		namespace Player
 		{
 			namespace NormalAttack
@@ -50,15 +56,19 @@ namespace CTags
 					UE_DEFINE_GAMEPLAY_TAG_COMMENT(C,"CTags.Abilities.Player.NormalAttack.Atk_04.C","Normal Attack C 01");
 					UE_DEFINE_GAMEPLAY_TAG_COMMENT(D,"CTags.Abilities.Player.NormalAttack.Atk_04.D","Normal Attack D 01");
 				}
-				
 			}
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HeavyAttack,"CTags.Abilities.Player.HeavyAttack","Heavy Attack Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(RunAttack,"CTags.Abilities.Player.RunAttack","Run Attack Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(AirAttack,"CTags.Abilities.Player.AirAttack","Air Attack Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(WaveAttack,"CTags.Abilities.Player.WaveAttack","Wave Attack Tag");
 		}
-
-	
 	}
+
+	namespace Cooldown
+	{
+		UE_DEFINE_GAMEPLAY_TAG_COMMENT(WaveAttack,"CTags.Cooldown.WaveAttack","Wave Attack Cooldown Tag");
+	}
+
 	namespace Input
 	{
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Jump,"CTags.Input.Jump","Jump Tag");
@@ -66,12 +76,11 @@ namespace CTags
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(NormalAttack,"CTags.Input.NormalAttack","Normal Attack Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(HeavyAttack,"CTags.Input.HeavyAttack","Heavy Attack Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(WaveAttack,"CTags.Input.WaveAttack","Wave Attack Tag");
-		
+
 		namespace State
 		{
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Trigger,"CTags.Input.State.Trigger","Trigger Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Complete,"CTags.Input.State.Complete","Complete Tag");
-		
 		}
 	}
 
@@ -83,21 +92,38 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dodging,"CTags.Action.State.Dodging","Dodging Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Falling,"CTags.Action.State.Falling","Falling Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Attacking,"CTags.Action.State.Attacking","Attacking Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HeavyAttacking,"CTags.Action.State.HeavyAttacking","HeavyAttacking Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(WaveAttacking,"CTags.Action.State.WaveAttacking","WaveAttacking Tag");
 		}
 	}
-	
+
 	namespace Window
 	{
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Combat,"CTags.Window.Combat","CombatWindow Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(PreInput,"CTags.Window.PreInput","PreInputWindow Tag");
-		
 	}
-	
+
 	namespace Event
 	{
 		namespace Combat
 		{
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Hit,"CTags.Event.Combat.Hit","Hit Event Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Miss,"CTags.Event.Combat.Miss","Miss Event Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SpawnSwordWave,"CTags.Event.Combat.SpawnSwordWave","Spawn Sword Wave Event Tag");
+		}
+	}
+
+	namespace Data
+	{
+		namespace Damage
+		{
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Base, "CTags.Data.Damage.Base", "Base Damage Motion Value");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(ChargeMultiplier, "CTags.Data.Damage.ChargeMultiplier", "Charge Damage Multiplier");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Poise, "CTags.Data.Damage.Poise", "Poise / Stagger Damage");
+		}
+		namespace Cooldown
+		{
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Duration, "CTags.Data.Cooldown.Duration", "Cooldown Duration Data Tag");
 		}
 	}
 }

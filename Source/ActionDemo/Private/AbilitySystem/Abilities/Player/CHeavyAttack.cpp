@@ -13,6 +13,8 @@
 #include "Components/CCombatComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameplayTags/Tags.h"
+#include "Damage/CCombatDamageLibrary.h"
+#include "Utils/CGameFunctionLibrary.h"
 
 UCHeavyAttack::UCHeavyAttack()
 {
@@ -72,7 +74,14 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		CMC->StopMovementImmediately();
 	}
 
+	// 注入 Motion Warping 起手目标（朝向转向与吸附位置）
+	if (bEnableCombatMotionWarping)
+	{
+		UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(PlayerCharacter, WarpTargetName, MaxWarpDistance, TargetOffsetDistance, AttackMontage, bEnableTranslationWarp);
+	}
+
 	bHasReleased = false;
+	bLastAttackFullyCharged = false;
 	AbilityStartTime = GetWorld()->GetTimeSeconds();
 
 	// 3. 读取属性集配置与已有初始能量
@@ -94,6 +103,16 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 			}
 			InitialEnergy = FMath::Clamp(AttrSet->GetChargeEnergy(), 0.0f, EffectiveMaxEnergy);
 		}
+
+		// 4. 给自己施加持续充能 GE (Infinite, Period=0.05s)
+		if (ChargingStateGEClass)
+		{
+			FGameplayEffectSpecHandle SpecHandle = MakeOutgoingGameplayEffectSpec(ChargingStateGEClass);
+			if (SpecHandle.IsValid())
+			{
+				ChargingGEHandle = ApplyGameplayEffectSpecToOwner(Handle, ActorInfo, ActivationInfo, SpecHandle);
+			}
+		}
 	}
 
 	// 理论上距离满蓄还需要蓄力多久
@@ -103,7 +122,7 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	UE_LOG(LogTemp, Log, TEXT("[%s] HeavyAttack Started. InitialEnergy: %.1f, MaxEnergy: %.1f, TimeToFull: %.2f s"),
 		*GetNameSafe(PlayerCharacter), InitialEnergy, EffectiveMaxEnergy, TimeToFullCharge);
 
-	// 4. 播放单蒙太奇 (Start -> 自动进入 Loop 循环)
+	// 5. 播放单蒙太奇 (Start -> 自动进入 Loop 循环)
 	MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
 		this,
 		NAME_None,
@@ -123,7 +142,7 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	MontageTask->OnBlendOut.AddDynamic(this, &ThisClass::OnMontageBlendOut);
 	MontageTask->ReadyForActivation();
 
-	// 5. 监听松键 GameplayEvent 事件 (替代原有的 WaitInputRelease)
+	// 6. 监听松键 GameplayEvent 事件 (替代原有的 WaitInputRelease)
 	WaitReleaseEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(this, ReleaseEventTag);
 	if (WaitReleaseEventTask)
 	{
@@ -131,15 +150,21 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		WaitReleaseEventTask->ReadyForActivation();
 	}
 
-	// 6. 监听攻击命中事件 (由 UCAttackTraceWindow 发送)
-	WaitHitEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(this, HitEventTag);
+	// 7. 监听攻击命中事件 (由 UCAttackTraceWindow 发送，支持多段伤害)
+	WaitHitEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
+		this,
+		HitEventTag,
+		nullptr,
+		false, // OnlyTriggerOnce: false 允许同一次技能中多段连续攻击结算伤害
+		false  // OnlyMatchExact: false
+	);
 	if (WaitHitEventTask)
 	{
 		WaitHitEventTask->EventReceived.AddDynamic(this, &ThisClass::OnHitEventReceived);
 		WaitHitEventTask->ReadyForActivation();
 	}
 
-	// 7. 监听满蓄力超时自动触发出招
+	// 8. 监听满蓄力超时自动触发出招
 	if (TimeToFullCharge > 0.0f)
 	{
 		MaxChargeDelayTask = UAbilityTask_WaitDelay::WaitDelay(this, TimeToFullCharge);
@@ -156,6 +181,18 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	}
 }
 
+void UCHeavyAttack::RemoveChargingGE()
+{
+	if (ChargingGEHandle.IsValid())
+	{
+		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+		{
+			ASC->RemoveActiveGameplayEffect(ChargingGEHandle);
+		}
+		ChargingGEHandle.Invalidate();
+	}
+}
+
 void UCHeavyAttack::OnHitEventReceived(FGameplayEventData Payload)
 {
 	OnAttackHit(Payload);
@@ -163,31 +200,27 @@ void UCHeavyAttack::OnHitEventReceived(FGameplayEventData Payload)
 
 void UCHeavyAttack::OnAttackHit_Implementation(const FGameplayEventData& Payload)
 {
-	if (DamageEffectClass)
-	{
-		if (UAbilitySystemComponent* SourceASC = GetAbilitySystemComponentFromActorInfo())
-		{
-			if (const AActor* TargetActor = Payload.Target.Get())
-			{
-				if (UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(TargetActor))
-				{
-					FGameplayEffectContextHandle ContextHandle = Payload.ContextHandle;
-					if (!ContextHandle.IsValid())
-					{
-						ContextHandle = SourceASC->MakeEffectContext();
-					}
-					ContextHandle.AddInstigator(GetAvatarActorFromActorInfo(), GetAvatarActorFromActorInfo());
+	AActor* TargetActor = const_cast<AActor*>(Payload.Target.Get());
+	if (!TargetActor) return;
 
-					SourceASC->ApplyGameplayEffectToTarget(
-						DamageEffectClass->GetDefaultObject<UGameplayEffect>(),
-						TargetASC,
-						1.0f,
-						ContextHandle
-					);
-				}
-			}
-		}
+	// 组装通用伤害参数包，移交 UCCombatDamageLibrary 进行统一计算与打击反馈分发
+	FCDamageEffectParams DamageParams;
+	DamageParams.SourceActor = GetAvatarActorFromActorInfo();
+	DamageParams.TargetActor = TargetActor;
+
+	if (const FHitResult* Hit = Payload.ContextHandle.GetHitResult())
+	{
+		DamageParams.HitResult = *Hit;
 	}
+
+	DamageParams.BaseDamage = BaseDamage;
+	DamageParams.ChargeMultiplier = bLastAttackFullyCharged ? FullyChargedDamageMultiplier : UnchargedDamageMultiplier;
+	DamageParams.PoiseDamage = PoiseDamage;
+	DamageParams.HitStopDuration = HitStopDuration;
+	DamageParams.HitReaction = bLastAttackFullyCharged ? FullyChargedHitReaction : UnchargedHitReaction;
+	DamageParams.DamageEffectClass = DamageEffectClass;
+
+	UCCombatDamageLibrary::ApplyDamageEffect(DamageParams);
 }
 
 void UCHeavyAttack::OnReleaseEventReceived(FGameplayEventData Payload)
@@ -209,23 +242,38 @@ void UCHeavyAttack::ReleaseAttack(bool bIsFullyCharged)
 {
 	if (bHasReleased) return;
 	bHasReleased = true;
+	bLastAttackFullyCharged = bIsFullyCharged;
+
+	// 1. 立即移除持续充能 GE（停止充能）
+	RemoveChargingGE();
 
 	if (WaitReleaseEventTask) WaitReleaseEventTask->EndTask();
 	if (MaxChargeDelayTask) MaxChargeDelayTask->EndTask();
 
-	// 1. 计算最终能量及蓄力百分比
-	const float HeldDuration = GetWorld()->GetTimeSeconds() - AbilityStartTime;
-	const float GainedEnergy = HeldDuration * EffectiveGainRate;
-	const float FinalEnergy = bIsFullyCharged ? EffectiveMaxEnergy : FMath::Min(InitialEnergy + GainedEnergy, EffectiveMaxEnergy);
-	const float ChargeRatio = (EffectiveMaxEnergy > 0.0f) ? (FinalEnergy / EffectiveMaxEnergy) : 0.0f;
+	// 2. 读取当前实际累加的能量及计算百分比
+	float CurrentEnergy = 0.0f;
+	if (const UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+	{
+		if (const UCPlayerAttributeSet* AttrSet = ASC->GetSet<UCPlayerAttributeSet>())
+		{
+			CurrentEnergy = AttrSet->GetChargeEnergy();
+		}
+	}
+
+	if (bIsFullyCharged)
+	{
+		CurrentEnergy = EffectiveMaxEnergy;
+	}
+
+	const float ChargeRatio = (EffectiveMaxEnergy > 0.0f) ? FMath::Clamp(CurrentEnergy / EffectiveMaxEnergy, 0.0f, 1.0f) : 0.0f;
 
 	UE_LOG(LogTemp, Log, TEXT("[HeavyAttack] ReleaseAttack. FullyCharged: %s, Energy: %.1f / %.1f (Ratio: %.2f)"),
-		bIsFullyCharged ? TEXT("True") : TEXT("False"), FinalEnergy, EffectiveMaxEnergy, ChargeRatio);
+		bIsFullyCharged ? TEXT("True") : TEXT("False"), CurrentEnergy, EffectiveMaxEnergy, ChargeRatio);
 
-	// 2. 调用伤害修正预留接口
-	ApplyDamageModifier(FinalEnergy, EffectiveMaxEnergy, ChargeRatio, bIsFullyCharged);
+	// 3. 调用伤害修正预留接口
+	ApplyDamageModifier(CurrentEnergy, EffectiveMaxEnergy, ChargeRatio, bIsFullyCharged);
 
-	// 3. 能量扣除与清空结算 (无论满蓄与否，出招后均消耗/清空蓄力能量)：
+	// 4. 能量扣除与清空结算 (无论满蓄与否，出招后均消耗/清空蓄力能量)：
 	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
 	{
 		if (ConsumeEnergyGEClass)
@@ -241,14 +289,23 @@ void UCHeavyAttack::ReleaseAttack(bool bIsFullyCharged)
 		}
 	}
 
-	// 4. 单蒙太奇 Section 跳转：未蓄满跳 End_Normal，满蓄跳 End_Charged
+	// 5. 单蒙太奇 Section 跳转：未蓄满跳 End_Normal，满蓄跳 End
+	// 出招瞬间重新根据当前的摇杆输入或锁定目标刷新一次 Warp 目标，支持蓄力中途调整最终出招方向
+	if (bEnableCombatMotionWarping)
+	{
+		if (ACPlayerCharacter* PlayerCharacter = Cast<ACPlayerCharacter>(GetAvatarActorFromActorInfo()))
+		{
+			UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(PlayerCharacter, WarpTargetName, MaxWarpDistance, TargetOffsetDistance, AttackMontage, bEnableTranslationWarp);
+		}
+	}
+
 	const FName TargetSection = bIsFullyCharged ? FullyChargedEndSectionName : NormalEndSectionName;
 	MontageJumpToSection(TargetSection);
 }
 
 void UCHeavyAttack::ApplyDamageModifier_Implementation(float CurrentEnergy, float MaxEnergy, float ChargeRatio, bool bIsFullyCharged)
 {
-	// 预留接口：后续可通过 SetByCaller 或施加临时 DamageBuff GE 修正伤害
+	// 预留接口：蓝图或派生类可覆写做额外效果
 }
 
 void UCHeavyAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
@@ -257,6 +314,9 @@ void UCHeavyAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
                                bool bReplicateEndAbility,
                                bool bWasCancelled)
 {
+	// 确保充能 GE 一定被清理
+	RemoveChargingGE();
+
 	if (WaitHitEventTask)
 	{
 		WaitHitEventTask->EndTask();

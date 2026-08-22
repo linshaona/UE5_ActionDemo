@@ -6,14 +6,20 @@
 #include "MotionWarpingComponent.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Character/CPlayerCharacter.h"
+#include "GameplayTags/Tags.h"
 #include "Net/UnrealNetwork.h"
 #include "Utils/CGameFunctionLibrary.h"
 #include "Utils/UCustomDefinition.h"
 
 UCDodge::UCDodge()
 {
+	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
 	SetAssetTags(FGameplayTagContainer(CTags::Input::Dodge));
-	
+
+	// 闪避激活时打断当前进行中的各类攻击
+	CancelAbilitiesWithTag.AddTag(CTags::Action::State::Attacking);
+	CancelAbilitiesWithTag.AddTag(CTags::Action::State::WaveAttacking);
+	CancelAbilitiesWithTag.AddTag(CTags::Action::State::HeavyAttacking);
 }
 
 
@@ -31,7 +37,7 @@ void UCDodge::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGa
 	}
 
 	//通过获取加速度
-	const float DirectionDeg = UCGameFunctionLibrary::GetForwardDirection(PlayerCharacter); 
+	const float DirectionDeg = UCGameFunctionLibrary::GetForwardDirection(PlayerCharacter);
 	const ECustomDirection DodgeDirection = UCGameFunctionLibrary::GetDirection(DirectionDeg);
 	const FName DodgeSectionName = UCGameFunctionLibrary::GetDirectionName(DodgeDirection);
 

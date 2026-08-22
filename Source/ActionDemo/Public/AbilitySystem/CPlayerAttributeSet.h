@@ -33,6 +33,16 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Charge", ReplicatedUsing = OnRep_MaxChargeEnergy)
 	FGameplayAttributeData MaxChargeEnergy;
 	ATTRIBUTE_ACCESSORS(UCPlayerAttributeSet, MaxChargeEnergy);
+	
+	// 体力
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Charge", ReplicatedUsing = OnRep_Stamina)
+	FGameplayAttributeData Stamina;
+	ATTRIBUTE_ACCESSORS(UCPlayerAttributeSet, Stamina);
+	
+	// 最大体力
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Charge", ReplicatedUsing = OnRep_MaxStamina)
+	FGameplayAttributeData MaxStamina;
+	ATTRIBUTE_ACCESSORS(UCPlayerAttributeSet, MaxStamina);
 
 	UFUNCTION()
 	void OnRep_ChargeEnergyGainRate(const FGameplayAttributeData& OldValue);
@@ -42,4 +52,10 @@ public:
 
 	UFUNCTION()
 	void OnRep_MaxChargeEnergy(const FGameplayAttributeData& OldValue);
+	
+	UFUNCTION()
+	void OnRep_Stamina(const FGameplayAttributeData& OldValue);
+	
+	UFUNCTION()
+	void OnRep_MaxStamina(const FGameplayAttributeData& OldValue);
 };
