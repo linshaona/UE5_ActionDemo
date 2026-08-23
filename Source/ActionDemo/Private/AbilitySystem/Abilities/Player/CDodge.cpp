@@ -16,10 +16,11 @@ UCDodge::UCDodge()
 	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
 	SetAssetTags(FGameplayTagContainer(CTags::Input::Dodge));
 
-	// 闪避激活时打断当前进行中的各类攻击
+	// 闪避激活时打断当前进行中的各类攻击与冲刺
 	CancelAbilitiesWithTag.AddTag(CTags::Action::State::Attacking);
 	CancelAbilitiesWithTag.AddTag(CTags::Action::State::WaveAttacking);
 	CancelAbilitiesWithTag.AddTag(CTags::Action::State::HeavyAttacking);
+	CancelAbilitiesWithTag.AddTag(CTags::Action::State::Sprinting);
 }
 
 

@@ -10,6 +10,7 @@
 class UAbilitySystemComponent;
 class APlayerController;
 class ACPlayerCharacter;
+class UMotionWarpingComponent;
 
 FORCEINLINE APlayerController* ResolveOwningPlayerController(AActor* OwningPlayer)
 {
@@ -34,12 +35,12 @@ FORCEINLINE APlayerController* ResolveOwningPlayerController(AActor* OwningPlaye
 /**
  * 游戏功能函数库
  */
-// Struct to store candidate target info
+// 存储锁定候选目标信息的结构体
 struct FTargetCandidate
 {
 	AActor* Actor;
 	float TotalScore; // 以屏幕中心为标准，靠近中心的分数越低，筛选最优目标
-	FVector2D ScreenPosition; //在屏幕的位置
+	FVector2D ScreenPosition; // 在屏幕的位置
 
 	FTargetCandidate(AActor* InActor, float InScore, FVector2D InScreenPos)
 		: Actor(InActor), TotalScore(InScore), ScreenPosition(InScreenPos) {}
@@ -84,10 +85,11 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Utils|Direction")
 	static ECustomDirection GetDirection(const float& AngleDeg);
+
 	/**
 	 * 根据目标前向和来源向量计算 4 方向枚举
 	 * @param TargetForward 目标当前朝向向量 (如 ActorForwardVector)
-	 * @param ToInstigator 指向来源/施法者/世界移动方向的向量 (如 MovECustomDirection, Velocity)
+	 * @param ToInstigator 指向来源/施法者/世界移动方向的向量 (如 MoveDirection, Velocity)
 	 * @return 计算出的 4 方向枚举 (ECustomDirection)
 	 */
 	UFUNCTION(BlueprintPure, Category = "Utils|Direction")
@@ -120,21 +122,41 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Utils|Variables")
 	static FVector GetForwardDirectionVector(const ACharacter* Character);
 
-	UFUNCTION(BlueprintCallable,Category="Utils|GAS")
-	static void SetAttackMode(UAbilitySystemComponent* ASC,int32 NewMode);
+	UFUNCTION(BlueprintCallable, Category = "Utils|GAS")
+	static void SetAttackMode(UAbilitySystemComponent* ASC, int32 NewMode);
 
 	UFUNCTION()
 	static FRotator GetTargetRotate(AActor* Owner);
 
 	/**
-	 * 动态计算并更新战斗 Motion Warping 目标（朝向转向与可选位移吸附）
+	 * 动态计算并更新战斗 Motion Warping 目标（锁定吸附与朝向对齐）
 	 * @param Character 玩家角色
-	 * @param WarpTargetName 蒙太奇中配置的 Warp Target 名称 (默认为 "CombatTarget")
-	 * @param MaxWarpDistance 锁定目标有效检测距离 (默认 500 单位)
-	 * @param TargetOffsetDistance 停在敌人身前的偏移距离 (默认 120 单位，防止贴脸穿模)
-	 * @param AttackMontage 当前攻击蒙太奇
-	 * @param bEnableTranslationWarp 是否允许位移吸附 (false: 仅原地对齐朝向转向; true: 锁定状态下平滑位移突进到目标身前)
+	 * @param WarpTargetName 蒙太奇中配置的平移+旋转 Warp Target 名称 (默认为 "CombatTarget")
+	 * @param MaxWarpDistance 最大允许突进位移圈（超出则最大突进至此距离）
+	 * @param TargetOffsetDistance 停在敌人身前的偏移距离 (防止贴脸穿模)
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Combat|MotionWarping")
-	static void UpdateCombatMotionWarpTarget(ACPlayerCharacter* Character, FName WarpTargetName = FName("CombatTarget"), float MaxWarpDistance = 500.0f, float TargetOffsetDistance = 120.0f, const UAnimMontage* AttackMontage = nullptr, bool bEnableTranslationWarp = false);
+	static void UpdateCombatMotionWarpTarget(
+		ACPlayerCharacter* Character,
+		FName WarpTargetName = FName("CombatTarget"),
+		float MaxWarpDistance = 600.0f,
+		float TargetOffsetDistance = 100.0f
+	);
+
+	/** 处理锁定状态下的 Motion Warping 目标计算 */
+	static void HandleLockedWarpTarget(
+		ACPlayerCharacter* Character,
+		UMotionWarpingComponent* MWComp,
+		AActor* LockedActor,
+		FName WarpTargetName,
+		float MaxWarpDistance,
+		float TargetOffsetDistance
+	);
+
+	/** 处理未锁定状态下的 Motion Warping 目标计算 */
+	static void HandleUnlockedWarpTarget(
+		ACPlayerCharacter* Character,
+		UMotionWarpingComponent* MWComp,
+		FName WarpTargetName
+	);
 };

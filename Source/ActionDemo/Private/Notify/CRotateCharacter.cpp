@@ -12,18 +12,18 @@ void UCRotateCharacter::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequen
                                    const FAnimNotifyEventReference& EventReference)
 {
 	Super::NotifyTick(MeshComp, Animation, FrameDeltaTime, EventReference);
-	
+
+	if (!MeshComp) return;
 	AActor* Character = MeshComp->GetOwner();
-	
-	if (!Character)
-		return;
+	if (!Character) return;
 
-	const FRotator CharacterRotation = Character->GetActorRotation();
-	
-	const FRotator InterpRotator = FMath::RInterpConstantTo(CharacterRotation,UCGameFunctionLibrary::GetTargetRotate(Character) , FrameDeltaTime, InterpSpeed);
+	const FRotator CurrentRot = Character->GetActorRotation();
+	const FRotator TargetRot = UCGameFunctionLibrary::GetTargetRotate(Character);
 
-	const FRotator TargetRotation{CharacterRotation.Pitch, InterpRotator.Yaw, CharacterRotation.Roll};
-	
-	Character->SetActorRotation(TargetRotation);
+	// 使用 RInterpTo 平滑插值旋转 Yaw
+	const FRotator InterpRot = FMath::RInterpTo(CurrentRot, TargetRot, FrameDeltaTime, InterpSpeed > 0.0f ? InterpSpeed : 15.0f);
+	const FRotator FinalRot(CurrentRot.Pitch, InterpRot.Yaw, CurrentRot.Roll);
+
+	Character->SetActorRotation(FinalRot);
 }
 

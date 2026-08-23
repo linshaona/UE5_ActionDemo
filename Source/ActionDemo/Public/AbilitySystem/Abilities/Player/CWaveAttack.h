@@ -1,4 +1,4 @@
-// make by linshao
+﻿// make by linshao
 
 #pragma once
 
@@ -54,10 +54,6 @@ struct FWaveAttackStepConfig
 	/** 相比 BaseCooldown 的额外技能冷却时间（秒） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WaveAttack")
 	float ExtraCooldown = 0.0f;
-
-	/** 是否允许在锁定状态下开启突进位移吸附 (如第1招可开启位移突进，后续连招关闭仅转向) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WaveAttack|MotionWarping")
-	bool bEnableTranslationWarp = false;
 
 	// -------------------------------------------------------------
 	// 剑气弹道配置 (Sword Wave Projectile)
@@ -132,7 +128,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "WaveAttack|Configs")
 	TObjectPtr<UAnimMontage> SharedAttackMontage = nullptr;
 
-	/** 4段攻击的具体参数配置列表 (若为空或未指定 SectionName，将自动使用 SharedAttackMontage 与 Section "0", "1", "2", "3") */
+	/** 4段攻击的具体参数配置列表 (若为空或未指定 SectionName，将自动使用 SharedAttackMontage 中 Section "0", "1", "2", "3") */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "WaveAttack|Configs")
 	TArray<FWaveAttackStepConfig> AttackConfigs;
 
@@ -179,23 +175,19 @@ protected:
 	virtual void SpawnSwordWave();
 
 	// -------------------------------------------------------------
-	// Motion Warping 自动吸附与转向配置
+	// Motion Warping 自动转向配置
 	// -------------------------------------------------------------
-	/** 是否在激活技能时自动计算并更新 Motion Warping 目标 (朝向/吸附) */
+	/** 是否在激活技能时自动计算并更新 Motion Warping 目标 (朝向) */
 	UPROPERTY(EditDefaultsOnly, Category = "WaveAttack|MotionWarping")
 	bool bEnableCombatMotionWarping = true;
 
-	/** 蒙太奇中配置的 Warp Target 标识名称 */
+	/** 蒙太奇中配置的平移+旋转 Warp Target 标识名称 (用于突进吸附) */
 	UPROPERTY(EditDefaultsOnly, Category = "WaveAttack|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
 	FName WarpTargetName = FName("CombatTarget");
 
-	/** 最大吸附拉伸距离 (超出该距离不进行位移吸附，只根据输入旋转) */
+	/** 最大有效检测距离 (超出该距离只根据输入旋转) */
 	UPROPERTY(EditDefaultsOnly, Category = "WaveAttack|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
 	float MaxWarpDistance = 500.0f;
-
-	/** 距离敌人身前的停止偏移 (防止模型贴脸穿模) */
-	UPROPERTY(EditDefaultsOnly, Category = "WaveAttack|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
-	float TargetOffsetDistance = 120.0f;
 
 	// -------------------------------------------------------------
 	// 连招切段驱动

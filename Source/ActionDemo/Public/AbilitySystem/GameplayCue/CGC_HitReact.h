@@ -1,0 +1,40 @@
+// make by linshao
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayCueNotify_Actor.h"
+#include "Damage/CDamageTypes.h"
+#include "CGC_HitReact.generated.h"
+
+class UAnimMontage;
+
+/**
+ * 受击表现 GameplayCue Notify (全端同步播放受击动画、音效与受击反馈)
+ * 响应标签: GameplayCue.CTags.Combat.HitReact
+ */
+UCLASS()
+class ACTIONDEMO_API ACGC_HitReact : public AGameplayCueNotify_Actor
+{
+	GENERATED_BODY()
+
+public:
+	ACGC_HitReact();
+
+	/**
+	 * 当 GameplayCue 被执行时调用 (在所有客户端本地与服务器触发)
+	 */
+	virtual bool OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) override;
+
+protected:
+	/** 默认受击动画蒙太奇 (4方向 Section: F_0, B_180, F_L_90, F_R_90) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HitReact")
+	TObjectPtr<UAnimMontage> DefaultHitMontage;
+
+	/**
+	 * 解析受击蒙太奇虚函数，支持子类/蓝图覆盖扩展
+	 */
+	UFUNCTION(BlueprintNativeEvent, Category = "HitReact")
+	UAnimMontage* GetHitMontage(AActor* TargetActor, EHitReactionLevel ReactionLevel);
+	virtual UAnimMontage* GetHitMontage_Implementation(AActor* TargetActor, EHitReactionLevel ReactionLevel);
+};

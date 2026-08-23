@@ -19,6 +19,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Engine/OverlapResult.h"
 #include "DrawDebugHelpers.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -655,18 +656,12 @@ void ACDebugActor::DrawMotionWarpingDebug(AActor* Target, float DeltaTime)
 	const bool bIsLocked = LockComp ? LockComp->GetLocked() : false;
 	AActor* LockedTargetActor = LockComp ? LockComp->GetCurLockedTarget() : nullptr;
 
+	const float AttackRange = MotionWarpingAttackRange;
 	const float MaxWarpDist = MotionWarpingMaxDistance;
+	const float SearchRadius = MotionWarpingSearchRadius;
 	const float OffsetDist = MotionWarpingTargetOffset;
 
-	// 1. 3D 绘制：在玩家脚下绘制最大吸附检测有效圈 (Max Warp Adsorption Circle)
-	if (bDraw3DWorld && bDrawMotionWarpingRadius && GetWorld())
-	{
-		DrawDebugGroundCircle(PlayerGroundLoc, MaxWarpDist, MotionWarpingCircleColor, 48);
-		DrawDebugString(GetWorld(), PlayerGroundLoc + FVector(MaxWarpDist, 0.0f, 10.0f),
-			FString::Printf(TEXT("Max Warp Distance: %.0f"), MaxWarpDist), nullptr, MotionWarpingCircleColor, 0.0f, true, 1.0f);
-	}
-
-	// 2. 判定吸附状态与理想落点
+	// 1. 锁定状态 (Dual-Circle System: AttackRange & MaxWarpDistance)
 	if (bIsLocked && IsValid(LockedTargetActor))
 	{
 		const FVector EnemyLoc = LockedTargetActor->GetActorLocation();
@@ -680,72 +675,202 @@ void ACDebugActor::DrawMotionWarpingDebug(AActor* Target, float DeltaTime)
 		}
 
 		const float Dist2D = FVector::Dist2D(PlayerLoc, EnemyLoc);
-		const bool bInRange = (Dist2D <= MaxWarpDist);
+		const FVector DirToEnemy = (EnemyLoc - PlayerLoc).GetSafeNormal2D();
+		const FVector DirToChar = (PlayerLoc - EnemyLoc).GetSafeNormal2D();
+
+		FVector WarpDestLoc = PlayerLoc;
+		FString ZoneDescription;
+		FColor ZoneColor = FColor::White;
+
+		// 判定 1: 处于【攻击有效圈】内 (Dist <= AttackRange)
+		if (Dist2D <= AttackRange)
+		{
+			WarpDestLoc = PlayerLoc;
+			ZoneDescription = TEXT("ZONE 1: INSIDE ATTACK RANGE (Rotation Only, No Warp Step)");
+			ZoneColor = FColor::Green;
+		}
+		// 判定 2: 处于【攻击圈】与【最大突进圈】之间 (AttackRange < Dist <= MaxWarpDistance)
+		else if (Dist2D <= MaxWarpDist)
+		{
+			WarpDestLoc = EnemyLoc + DirToChar * OffsetDist;
+			WarpDestLoc.Z = PlayerLoc.Z;
+			ZoneDescription = TEXT("ZONE 2: WARP & SNAP TO ENEMY (Snap to Offset Distance)");
+			ZoneColor = FColor::Yellow;
+		}
+		// 判定 3: 超出【最大突进圈】 (Dist > MaxWarpDistance)
+		else
+		{
+			WarpDestLoc = PlayerLoc + DirToEnemy * MaxWarpDist;
+			WarpDestLoc.Z = PlayerLoc.Z;
+			ZoneDescription = TEXT("ZONE 3: OUT OF RANGE (Rush Max Distance Towards Enemy)");
+			ZoneColor = FColor::Orange;
+		}
 
 		if (bDrawOnScreen)
 		{
-			AddFormattedScreenMessage(TEXT("--- [5. Motion Warping & Combat Adsorption] ---"), FColor::Turquoise);
-			AddFormattedScreenMessage(FString::Printf(TEXT("  Adsorption Status: %s | Dist2D: %.1f / MaxWarp: %.1f"),
-				bInRange ? TEXT("IN RANGE (Can Warp & Snap)") : TEXT("OUT OF RANGE (Rotation Only)"), Dist2D, MaxWarpDist),
-				bInRange ? FColor::Green : FColor::Orange);
-			AddFormattedScreenMessage(FString::Printf(TEXT("  Target Offset: %.1f | Locked Enemy: %s"), OffsetDist, *LockedTargetActor->GetName()), FColor::White);
+			AddFormattedScreenMessage(TEXT("--- [5. Motion Warping & Combat Adsorption (LOCKED)] ---"), FColor::Turquoise);
+			AddFormattedScreenMessage(FString::Printf(TEXT("  Target: %s | Dist2D: %.1f | Offset: %.1f"), *LockedTargetActor->GetName(), Dist2D, OffsetDist), FColor::White);
+			AddFormattedScreenMessage(FString::Printf(TEXT("  AttackRange: %.0f | MaxWarpDist: %.0f"), AttackRange, MaxWarpDist), FColor::White);
+			AddFormattedScreenMessage(FString::Printf(TEXT("  Status: %s"), *ZoneDescription), ZoneColor);
 		}
 
 		if (bDraw3DWorld && GetWorld())
 		{
-			// 在敌人脚下绘制身前停顿偏移圆圈 (Target Offset Circle)
-			DrawDebugGroundCircle(EnemyGroundLoc, OffsetDist, FColor(255, 200, 0, 180), 32);
-
-			if (bInRange && bDrawWarpDestination)
+			if (bDrawMotionWarpingRadius)
 			{
-				// 计算理想吸附位移目标落点
-				FVector WarpDestLoc;
-				if (Dist2D <= OffsetDist)
-				{
-					WarpDestLoc = PlayerLoc;
-				}
-				else
-				{
-					const FVector DirToChar = (PlayerLoc - EnemyLoc).GetSafeNormal2D();
-					WarpDestLoc = EnemyLoc + DirToChar * OffsetDist;
-					WarpDestLoc.Z = PlayerLoc.Z;
-				}
+				// 绘制内圈：攻击有效圈 (金黄色)
+				DrawDebugGroundCircle(PlayerGroundLoc, AttackRange, AttackRangeCircleColor, 48);
+				DrawDebugString(GetWorld(), PlayerGroundLoc + FVector(AttackRange, 0.0f, 15.0f),
+					FString::Printf(TEXT("Attack Range (No Warp, Turn Only): %.0f"), AttackRange), nullptr, AttackRangeCircleColor, 0.0f, true, 1.0f);
 
-				// 在理想吸附落点绘制吸附标记球体
-				DrawDebugSphere(GetWorld(), WarpDestLoc + FVector(0, 0, 15.0f), 18.0f, 12, MotionWarpingCircleColor, false, -1.0f, 0, DebugLineThickness + 1.0f);
+				// 绘制外圈：最大突进圈 (青色)
+				DrawDebugGroundCircle(PlayerGroundLoc, MaxWarpDist, MotionWarpingCircleColor, 64);
+				DrawDebugString(GetWorld(), PlayerGroundLoc + FVector(MaxWarpDist, 0.0f, 10.0f),
+					FString::Printf(TEXT("Max Warp Distance: %.0f"), MaxWarpDist), nullptr, MotionWarpingCircleColor, 0.0f, true, 1.0f);
 
-				// 绘制从玩家到吸附落点的突进轨迹连线与箭头
+				// 在敌人脚下绘制身前停顿偏移圆圈
+				DrawDebugGroundCircle(EnemyGroundLoc, OffsetDist, FColor(255, 200, 0, 180), 32);
+			}
+
+			if (bDrawWarpDestination)
+			{
+				// 在理想落点绘制标记球体
+				DrawDebugSphere(GetWorld(), WarpDestLoc + FVector(0, 0, 15.0f), 18.0f, 12, ZoneColor, false, -1.0f, 0, DebugLineThickness + 1.0f);
+
+				// 绘制从玩家到目标落点的突进轨迹
 				if (FVector::Dist2D(PlayerLoc, WarpDestLoc) > 10.0f)
 				{
 					DrawDebugDirectionArrow(PlayerLoc + FVector(0, 0, 20.0f), (WarpDestLoc - PlayerLoc).GetSafeNormal2D(),
-						FVector::Dist2D(PlayerLoc, WarpDestLoc), MotionWarpingCircleColor, TEXT("Warp Vector"));
+						FVector::Dist2D(PlayerLoc, WarpDestLoc), ZoneColor, TEXT("Warp Vector"));
 				}
 
 				// 绘制吸附对齐朝向箭头（朝向敌人）
-				DrawDebugDirectionArrow(WarpDestLoc + FVector(0, 0, 15.0f), (EnemyLoc - PlayerLoc).GetSafeNormal2D(),
+				DrawDebugDirectionArrow(WarpDestLoc + FVector(0, 0, 15.0f), DirToEnemy,
 					70.0f, FColor::Green, TEXT("Warp Face"));
 
 				// 标注理想落点文字
 				DrawDebugString(GetWorld(), WarpDestLoc + FVector(0, 0, 40.0f),
-					TEXT("[Warp Destination]"), nullptr, MotionWarpingCircleColor, 0.0f, true, 1.1f);
+					FString::Printf(TEXT("[Warp Destination: %s]"), *ZoneDescription), nullptr, ZoneColor, 0.0f, true, 1.1f);
 			}
 		}
 	}
+	// 2. 未锁定状态 (SearchRadius & Closest Enemy / Free Input)
 	else
 	{
-		// 无锁定目标（自由推摇杆攻击 / 自由出招）
-		if (bDrawOnScreen)
+		AActor* ClosestEnemy = nullptr;
+		float ClosestDistSq = FMath::Square(SearchRadius);
+
+		TArray<FOverlapResult> Overlaps;
+		FCollisionQueryParams QueryParams;
+		QueryParams.AddIgnoredActor(TargetChar);
+
+		FCollisionShape Sphere = FCollisionShape::MakeSphere(SearchRadius);
+		if (TargetChar->GetWorld()->OverlapMultiByChannel(
+			Overlaps,
+			PlayerLoc,
+			FQuat::Identity,
+			ECC_Enemy,
+			Sphere,
+			QueryParams))
 		{
-			AddFormattedScreenMessage(TEXT("--- [5. Motion Warping & Combat Adsorption] ---"), FColor::Turquoise);
-			AddFormattedScreenMessage(FString::Printf(TEXT("  Adsorption Status: FREE ATTACK (Input Rotation Only) | WarpRadius: %.0f"), MaxWarpDist), FColor::Silver);
+			for (const FOverlapResult& Overlap : Overlaps)
+			{
+				AActor* Candidate = Overlap.GetActor();
+				if (!Candidate || !Candidate->ActorHasTag(EnemyTag)) continue;
+
+				const float DistSq = FVector::DistSquared2D(PlayerLoc, Candidate->GetActorLocation());
+				if (DistSq < ClosestDistSq)
+				{
+					ClosestDistSq = DistSq;
+					ClosestEnemy = Candidate;
+				}
+			}
 		}
 
-		if (bDraw3DWorld && GetWorld())
+		if (bDraw3DWorld && bDrawMotionWarpingRadius && GetWorld())
 		{
-			// 绘制自由攻击预测朝向（玩家输入方向或当前朝向）
+			// 绘制未锁定敌人探测圈 (紫色)
+			DrawDebugGroundCircle(PlayerGroundLoc, SearchRadius, SearchRadiusCircleColor, 48);
+			DrawDebugString(GetWorld(), PlayerGroundLoc + FVector(SearchRadius, 0.0f, 10.0f),
+				FString::Printf(TEXT("Search Radius (Unlocked Auto-Target): %.0f"), SearchRadius), nullptr, SearchRadiusCircleColor, 0.0f, true, 1.0f);
+		}
+
+		if (ClosestEnemy)
+		{
+			const FVector EnemyLoc = ClosestEnemy->GetActorLocation();
+			FVector EnemyGroundLoc = EnemyLoc;
+			if (const ACharacter* EnemyChar = Cast<ACharacter>(ClosestEnemy))
+			{
+				if (const UCapsuleComponent* Capsule = EnemyChar->GetCapsuleComponent())
+				{
+					EnemyGroundLoc.Z -= Capsule->GetScaledCapsuleHalfHeight();
+				}
+			}
+
+			const float Dist2D = FMath::Sqrt(ClosestDistSq);
+			const FVector DirToEnemy = (EnemyLoc - PlayerLoc).GetSafeNormal2D();
+			const FVector DirToChar = (PlayerLoc - EnemyLoc).GetSafeNormal2D();
+
+			FVector WarpDestLoc = PlayerLoc;
+			if (Dist2D <= OffsetDist)
+			{
+				WarpDestLoc = PlayerLoc;
+			}
+			else
+			{
+				WarpDestLoc = EnemyLoc + DirToChar * OffsetDist;
+				WarpDestLoc.Z = PlayerLoc.Z;
+			}
+
+			if (bDrawOnScreen)
+			{
+				AddFormattedScreenMessage(TEXT("--- [5. Motion Warping & Combat Adsorption (UNLOCKED)] ---"), FColor::Turquoise);
+				AddFormattedScreenMessage(FString::Printf(TEXT("  Closest Enemy: %s | Dist2D: %.1f / SearchRadius: %.1f"), *ClosestEnemy->GetName(), Dist2D, SearchRadius), FColor::Green);
+				AddFormattedScreenMessage(TEXT("  Action: Auto Snap to Target & Face Enemy"), FColor::Yellow);
+			}
+
+			if (bDraw3DWorld && GetWorld())
+			{
+				// 在最近敌人脚下绘制身前停顿偏移圆圈
+				DrawDebugGroundCircle(EnemyGroundLoc, OffsetDist, FColor(255, 200, 0, 180), 32);
+
+				if (bDrawWarpDestination)
+				{
+					// 在理想落点绘制标记球体
+					DrawDebugSphere(GetWorld(), WarpDestLoc + FVector(0, 0, 15.0f), 18.0f, 12, SearchRadiusCircleColor, false, -1.0f, 0, DebugLineThickness + 1.0f);
+
+					// 绘制突进连线与箭头
+					if (FVector::Dist2D(PlayerLoc, WarpDestLoc) > 10.0f)
+					{
+						DrawDebugDirectionArrow(PlayerLoc + FVector(0, 0, 20.0f), (WarpDestLoc - PlayerLoc).GetSafeNormal2D(),
+							FVector::Dist2D(PlayerLoc, WarpDestLoc), SearchRadiusCircleColor, TEXT("Auto Warp Vector"));
+					}
+
+					// 绘制朝向箭头
+					DrawDebugDirectionArrow(WarpDestLoc + FVector(0, 0, 15.0f), DirToEnemy,
+						70.0f, FColor::Green, TEXT("Auto Face"));
+
+					DrawDebugString(GetWorld(), WarpDestLoc + FVector(0, 0, 40.0f),
+						TEXT("[Unlocked Auto-Target Destination]"), nullptr, SearchRadiusCircleColor, 0.0f, true, 1.1f);
+				}
+			}
+		}
+		else
+		{
+			// 无敌人 -> 按照玩家输入方向或当前朝向
 			const FVector FinalInputDir = !InputDir.IsNearlyZero() ? InputDir : TargetChar->GetActorForwardVector().GetSafeNormal2D();
-			DrawDebugDirectionArrow(PlayerGroundLoc + FVector(0, 0, 20.0f), FinalInputDir,
-				FMath::Min(MaxWarpDist, 180.0f), MotionWarpingCircleColor, TEXT("Attack Input Dir"));
+
+			if (bDrawOnScreen)
+			{
+				AddFormattedScreenMessage(TEXT("--- [5. Motion Warping & Combat Adsorption (UNLOCKED)] ---"), FColor::Turquoise);
+				AddFormattedScreenMessage(FString::Printf(TEXT("  Status: NO ENEMY IN SEARCH RADIUS (Free Attack by Input/Forward) | Radius: %.0f"), SearchRadius), FColor::Silver);
+			}
+
+			if (bDraw3DWorld && GetWorld())
+			{
+				DrawDebugDirectionArrow(PlayerGroundLoc + FVector(0, 0, 20.0f), FinalInputDir,
+					FMath::Min(SearchRadius, 180.0f), SearchRadiusCircleColor, TEXT("Attack Input Dir"));
+			}
 		}
 	}
 

@@ -123,19 +123,38 @@ public:
 	FColor LockOnTargetColor = FColor::Red;
 
 	// -------------------------------------------------------------
-	// 5. 吸附锁定与动作对齐细分配置 (Motion Warping & Combat Adsorption Config)
+	// 5. 战斗动作对齐与吸附突进细分配置 (Motion Warping & Combat Adsorption Config)
 	// -------------------------------------------------------------
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "绘制最大吸附有效范围地面圈 (Draw Max Warp Radius)"))
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "绘制吸附与突进检测地面圈 (Draw Combat Warp Circles)"))
 	bool bDrawMotionWarpingRadius = true;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "吸附最大有效检测距离 (Max Warp Distance)"))
-	float MotionWarpingMaxDistance = 500.0f;
+	/** 锁定状态：攻击有效圈（处于该距离内无需突进，仅对齐朝向） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "攻击有效范围圈 (Attack Range)"))
+	float MotionWarpingAttackRange = 150.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "吸附身前停止偏移 (Target Offset Distance)"))
-	float MotionWarpingTargetOffset = 120.0f;
+	/** 锁定状态：最大允许突进距离（超出则突进至此最大距离） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "最大突进有效距离 (Max Warp Distance)"))
+	float MotionWarpingMaxDistance = 600.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "吸附有效范围地面圈颜色"))
+	/** 未锁定状态：周围敌人探测半径 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "未锁定敌人探测半径 (Search Radius)"))
+	float MotionWarpingSearchRadius = 500.0f;
+
+	/** 停在敌人身前的偏移距离 (防止贴脸穿模) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "目标身前停顿偏移 (Target Offset Distance)"))
+	float MotionWarpingTargetOffset = 100.0f;
+
+	/** 攻击有效圈颜色 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "攻击有效圈颜色 (Attack Range Color)"))
+	FColor AttackRangeCircleColor = FColor(255, 215, 0, 200); // 金黄色 (Gold)
+
+	/** 最大突进范围地面圈颜色 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "最大突进圈颜色 (Max Warp Circle Color)"))
 	FColor MotionWarpingCircleColor = FColor(64, 224, 208, 200); // 绿松石色 / 青色 (Turquoise)
+
+	/** 未锁定敌人探测圈颜色 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "未锁定探测圈颜色 (Search Radius Color)"))
+	FColor SearchRadiusCircleColor = FColor(147, 112, 219, 180); // 紫罗兰色 (MediumPurple)
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "绘制理想吸附落点与突进轨迹 (Draw Warp Destination & Trail)"))
 	bool bDrawWarpDestination = true;

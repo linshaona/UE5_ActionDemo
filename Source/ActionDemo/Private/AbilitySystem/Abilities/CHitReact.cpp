@@ -4,7 +4,6 @@
 #include "AbilitySystem/Abilities/CHitReact.h"
 
 #include "AbilitySystemComponent.h"
-#include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "GameplayTags/Tags.h"
 #include "Utils/CGameFunctionLibrary.h"
 
@@ -62,6 +61,7 @@ void UCHitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 void UCHitReact::OnGameplayEventReceived(FGameplayEventData Payload)
 {
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+
 	if (!ASC || ASC->HasMatchingGameplayTag(CTags::Status::Dead)) return;
 
 	const AActor* Avatar = GetAvatarActorFromActorInfo();
@@ -78,7 +78,7 @@ void UCHitReact::OnGameplayEventReceived(FGameplayEventData Payload)
 	{
 		return;
 	}
-
+	UE_LOG(LogTemp,Display,TEXT("Target"))
 	const AActor* InstigatorActor = Payload.Instigator.Get();
 	if (!InstigatorActor)
 	{
@@ -86,29 +86,10 @@ void UCHitReact::OnGameplayEventReceived(FGameplayEventData Payload)
 		return;
 	}
 
-	if (!HitMontage)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s] UCHitReact: HitMontage is not configured in Ability Defaults!"), *GetNameSafe(Avatar));
-		return;
-	}
-
 	CacheHitDirectionVectors(InstigatorActor);
 
 	HitDirectionName = UCGameFunctionLibrary::GetDirectionName(UCGameFunctionLibrary::GetHitDirection(AvatarForward, ToInstigator));
 
-	UE_LOG(LogTemp, Display, TEXT("[%s] UCHitReact: Playing HitMontage %s Section %s from Instigator %s"),
-		*GetNameSafe(Avatar), *GetNameSafe(HitMontage), *HitDirectionName.ToString(), *GetNameSafe(InstigatorActor));
-
-	MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
-		this,
-		NAME_None,
-		HitMontage,
-		1.0f,
-		HitDirectionName
-	);
-
-	if (MontageTask)
-	{
-		MontageTask->ReadyForActivation();
-	}
+	UE_LOG(LogTemp, Display, TEXT("[%s] UCHitReact: Received HitEvent from Instigator %s (Direction Section: %s, ReactionMagnitude: %f)"),
+		*GetNameSafe(Avatar), *GetNameSafe(InstigatorActor), *HitDirectionName.ToString(), Payload.EventMagnitude);
 }

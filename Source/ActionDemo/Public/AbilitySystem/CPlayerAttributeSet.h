@@ -18,6 +18,7 @@ class ACTIONDEMO_API UCPlayerAttributeSet : public UCBaseAttributeSet
 public:
 	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
 	virtual void PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue) override;
+	virtual void PostGameplayEffectExecute(const struct FGameplayEffectModCallbackData& Data) override;
 
 	// 蓄力能量自然增长速率（点/秒）
 	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Charge", ReplicatedUsing = OnRep_ChargeEnergyGainRate)

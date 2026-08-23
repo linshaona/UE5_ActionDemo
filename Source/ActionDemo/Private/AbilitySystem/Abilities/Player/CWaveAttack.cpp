@@ -1,4 +1,4 @@
-// make by linshao
+﻿// make by linshao
 
 #include "AbilitySystem/Abilities/Player/CWaveAttack.h"
 #include "Character/CPlayerCharacter.h"
@@ -138,16 +138,13 @@ void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	// 6. 施加动态冷却时间
 	ApplyCooldown(Handle, ActorInfo, ActivationInfo);
 
-	// 7. 注入 Motion Warping 目标 (朝向转向与吸附位置)
+	// 7. 注入 Motion Warping 目标 (朝向转向与吸附突进)
 	if (bEnableCombatMotionWarping)
 	{
 		UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(
 			PlayerCharacter,
 			WarpTargetName,
-			MaxWarpDistance,
-			TargetOffsetDistance,
-			MontageToPlay,
-			ResolvedConfig.bEnableTranslationWarp
+			MaxWarpDistance
 		);
 	}
 
@@ -285,10 +282,7 @@ void UCWaveAttack::JumpToNextStep()
 		UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(
 			PlayerCharacter,
 			WarpTargetName,
-			MaxWarpDistance,
-			TargetOffsetDistance,
-			MontageToPlay,
-			ResolvedConfig.bEnableTranslationWarp
+			MaxWarpDistance
 		);
 	}
 

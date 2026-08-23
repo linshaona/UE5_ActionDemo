@@ -73,6 +73,7 @@ namespace CTags
 	{
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Jump,"CTags.Input.Jump","Jump Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dodge,"CTags.Input.Dodge","Dodge Tag");
+		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Sprint,"CTags.Input.Sprint","Sprint Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(NormalAttack,"CTags.Input.NormalAttack","Normal Attack Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(HeavyAttack,"CTags.Input.HeavyAttack","Heavy Attack Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(WaveAttack,"CTags.Input.WaveAttack","Wave Attack Tag");
@@ -90,6 +91,7 @@ namespace CTags
 		{
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Start,"CTags.Action.State.Start","Start Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dodging,"CTags.Action.State.Dodging","Dodging Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Sprinting,"CTags.Action.State.Sprinting","Sprinting Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Falling,"CTags.Action.State.Falling","Falling Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Attacking,"CTags.Action.State.Attacking","Attacking Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HeavyAttacking,"CTags.Action.State.HeavyAttacking","HeavyAttacking Tag");
@@ -124,6 +126,14 @@ namespace CTags
 		namespace Cooldown
 		{
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Duration, "CTags.Data.Cooldown.Duration", "Cooldown Duration Data Tag");
+		}
+	}
+
+	namespace GameplayCue
+	{
+		namespace Combat
+		{
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReact, "GameplayCue.CTags.Combat.HitReact", "Hit React GameplayCue Tag");
 		}
 	}
 }

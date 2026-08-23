@@ -1,6 +1,7 @@
 ﻿// make by linshao
 
 #include "AbilitySystem/CPlayerAttributeSet.h"
+#include "GameplayEffectExtension.h"
 #include "Net/UnrealNetwork.h"
 
 void UCPlayerAttributeSet::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
@@ -10,6 +11,8 @@ void UCPlayerAttributeSet::GetLifetimeReplicatedProps(TArray<class FLifetimeProp
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, ChargeEnergyGainRate, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, ChargeEnergy, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, MaxChargeEnergy, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Stamina, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, MaxStamina, COND_None, REPNOTIFY_Always);
 }
 
 void UCPlayerAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
@@ -17,11 +20,32 @@ void UCPlayerAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribut
 	Super::PreAttributeChange(Attribute, NewValue);
 
 	// 限制 ChargeEnergy 在 [0, MaxChargeEnergy] 之间
-	// 增加对 MaxChargeEnergy <= 0 的保底，防止由于初始未赋值而被 0.0 锁死
 	if (Attribute == GetChargeEnergyAttribute())
 	{
 		const float EffectiveMax = (GetMaxChargeEnergy() > 0.0f) ? GetMaxChargeEnergy() : 100.0f;
 		NewValue = FMath::Clamp(NewValue, 0.0f, EffectiveMax);
+	}
+	// 限制 Stamina 在 [0, MaxStamina] 之间
+	else if (Attribute == GetStaminaAttribute())
+	{
+		const float EffectiveMax = (GetMaxStamina() > 0.0f) ? GetMaxStamina() : 100.0f;
+		NewValue = FMath::Clamp(NewValue, 0.0f, EffectiveMax);
+	}
+}
+
+void UCPlayerAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data)
+{
+	Super::PostGameplayEffectExecute(Data);
+
+	if (Data.EvaluatedData.Attribute == GetStaminaAttribute())
+	{
+		const float EffectiveMax = (GetMaxStamina() > 0.0f) ? GetMaxStamina() : 100.0f;
+		SetStamina(FMath::Clamp(GetStamina(), 0.0f, EffectiveMax));
+	}
+	else if (Data.EvaluatedData.Attribute == GetChargeEnergyAttribute())
+	{
+		const float EffectiveMax = (GetMaxChargeEnergy() > 0.0f) ? GetMaxChargeEnergy() : 100.0f;
+		SetChargeEnergy(FMath::Clamp(GetChargeEnergy(), 0.0f, EffectiveMax));
 	}
 }
 

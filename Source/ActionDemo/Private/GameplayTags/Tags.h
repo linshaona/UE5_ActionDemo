@@ -76,6 +76,7 @@ namespace CTags
 	{
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Jump);
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dodge);
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Sprint);
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(NormalAttack);
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(HeavyAttack);
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(WaveAttack);
@@ -92,6 +93,7 @@ namespace CTags
 		{
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Start);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dodging);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Sprinting);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Falling);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Attacking);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HeavyAttacking);
@@ -126,6 +128,14 @@ namespace CTags
 		namespace Cooldown
 		{
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Duration);
+		}
+	}
+
+	namespace GameplayCue
+	{
+		namespace Combat
+		{
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReact);
 		}
 	}
 }

@@ -13,7 +13,7 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 {
 	AActor* SourceActor = DamageParams.SourceActor.Get();
 	AActor* TargetActor = DamageParams.TargetActor.Get();
-
+	//UE_LOG(LogTemp,Display,TEXT("UCCombatDamageLibrary::ApplyDamageEffect,Call by %s to %s"),*SourceActor->GetName(),*TargetActor->GetName());
 	if (!SourceActor || !TargetActor)
 	{
 		return false;
@@ -56,15 +56,50 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 		}
 	}
 
-	// 3. 向受击目标派发 Hit GameplayEvent，触发受击反馈技能 (UCHitReact)
+	// 3. 在服务器打断受击目标的攻击动作状态
+	if (TargetActor->HasAuthority() || TargetASC->IsOwnerActorAuthoritative())
+	{
+		FGameplayTagContainer AttackCancelTags;
+		AttackCancelTags.AddTag(CTags::Action::State::Attacking);
+		AttackCancelTags.AddTag(CTags::Action::State::WaveAttacking);
+		AttackCancelTags.AddTag(CTags::Action::State::HeavyAttacking);
+		TargetASC->CancelAbilities(&AttackCancelTags);
+	}
+
+	// 4. 触发受击 GameplayCue (广播给全端: Server, AutonomousProxy, SimulatedProxy 播放受击动画与反馈)
+	if (DamageParams.HitReaction != EHitReactionLevel::None)
+	{
+		UE_LOG(LogTemp,Display,TEXT("GameplayCue is activate"))
+		FGameplayCueParameters CueParams;
+		CueParams.EffectCauser = SourceActor;
+		CueParams.Instigator = SourceActor;
+		CueParams.SourceObject = SourceActor;
+		CueParams.RawMagnitude = static_cast<float>(DamageParams.HitReaction);
+		CueParams.EffectContext = ContextHandle;
+		if (DamageParams.HitResult.bBlockingHit)
+		{
+			CueParams.Location = DamageParams.HitResult.ImpactPoint;
+			CueParams.Normal = DamageParams.HitResult.ImpactNormal;
+		}
+		else
+		{
+			CueParams.Location = TargetActor->GetActorLocation();
+			CueParams.Normal = (SourceActor->GetActorLocation() - TargetActor->GetActorLocation()).GetSafeNormal2D();
+		}
+
+		TargetASC->ExecuteGameplayCue(CTags::GameplayCue::Combat::HitReact, CueParams);
+	}
+
+	// 5. 向受击目标派发 Hit GameplayEvent，保留给其他可能监听 Hit 事件的系统使用
 	FGameplayEventData TargetHitPayload;
 	TargetHitPayload.EventTag = CTags::Event::Combat::Hit;
 	TargetHitPayload.Instigator = SourceActor;
 	TargetHitPayload.Target = TargetActor;
+	TargetHitPayload.EventMagnitude = static_cast<float>(DamageParams.HitReaction);
 	TargetHitPayload.ContextHandle = ContextHandle;
 	TargetASC->HandleGameplayEvent(CTags::Event::Combat::Hit, &TargetHitPayload);
 
-	// 4. 触发卡肉/打击感顿帧 (HitStop)
+	// 6. 触发卡肉/打击感顿帧 (HitStop)
 	if (DamageParams.HitStopDuration > 0.0f)
 	{
 		TriggerHitStop(SourceActor, TargetActor, DamageParams.HitStopDuration, DamageParams.HitStopTimeDilation);

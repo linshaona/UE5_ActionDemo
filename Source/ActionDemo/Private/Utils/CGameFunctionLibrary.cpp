@@ -1,6 +1,5 @@
 // make by linshao
 
-
 #include "Utils/CGameFunctionLibrary.h"
 
 #include "AbilitySystemComponent.h"
@@ -32,7 +31,6 @@ FVector UCGameFunctionLibrary::GetActorCenterPoint(AActor* Actor)
 		BoxExtent
 	);
 	return Origin;
-
 }
 
 TArray<FTargetCandidate> UCGameFunctionLibrary::GetValidTargetCandidates(AActor* OwningPlayer, float SearchRadius)
@@ -47,7 +45,7 @@ TArray<FTargetCandidate> UCGameFunctionLibrary::GetValidTargetCandidates(AActor*
 	FCollisionQueryParams QueryParams;
 	QueryParams.AddIgnoredActor(OwningPlayer);
 
-	//进行overlap检测
+	// 进行 overlap 检测
 	FCollisionShape Sphere = FCollisionShape::MakeSphere(SearchRadius);
 	OwningPlayer->GetWorld()->OverlapMultiByChannel(
 		Overlaps,
@@ -59,12 +57,12 @@ TArray<FTargetCandidate> UCGameFunctionLibrary::GetValidTargetCandidates(AActor*
 	);
 
 	int32 ViewportWidth, ViewportHeight;
-	PC->GetViewportSize(ViewportWidth, ViewportHeight);//将屏幕转换为二维坐标
+	PC->GetViewportSize(ViewportWidth, ViewportHeight); // 将屏幕转换为二维坐标
 
 	for (const FOverlapResult& Overlap : Overlaps)
 	{
 		AActor* Actor = Overlap.GetActor();
-		if (!Actor || !Actor->ActorHasTag(EnemyTag))continue;
+		if (!Actor || !Actor->ActorHasTag(EnemyTag)) continue;
 
 		FVector2D ScreenPos;
 		FVector ActorPos = UCGameFunctionLibrary::GetActorCenterPoint(Actor);
@@ -72,17 +70,17 @@ TArray<FTargetCandidate> UCGameFunctionLibrary::GetValidTargetCandidates(AActor*
 		{
 			if (ScreenPos.X >= 0 && ScreenPos.Y >= 0 && ScreenPos.X < ViewportWidth && ScreenPos.Y < ViewportHeight)
 			{
-				//获取相机，进行射线检测，判断是否有阻挡
+				// 获取相机，进行射线检测，判断是否有阻挡
 				FHitResult Hit;
 				FVector CameraLoc;
 				FRotator CameraRot;
 				PC->GetPlayerViewPoint(CameraLoc, CameraRot);
 
-				FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(TargetingTrace), true, OwningPlayer) ;
+				FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(TargetingTrace), true, OwningPlayer);
 
-				//在visiblity上进行line射线检测,前者返回bool类型，检测到的对象存放在Hit中
-				if (!OwningPlayer->GetWorld()->LineTraceSingleByChannel(Hit,CameraLoc,ActorPos,ECC_Visibility,TraceParams)
-					|| Hit.GetActor()== Actor)
+				// 在 visiblity 上进行 line 射线检测, 前者返回 bool 类型，检测到的对象存放在 Hit 中
+				if (!OwningPlayer->GetWorld()->LineTraceSingleByChannel(Hit, CameraLoc, ActorPos, ECC_Visibility, TraceParams)
+					|| Hit.GetActor() == Actor)
 				{
 					Candidates.Add(FTargetCandidate(Actor, 0.0f, ScreenPos));
 				}
@@ -133,41 +131,35 @@ ECustomDirection UCGameFunctionLibrary::GetDirection(const float& AngleDeg)
 
 ECustomDirection UCGameFunctionLibrary::GetHitDirection(const FVector& TargetForward, const FVector& ToInstigator)
 {
-		
-	//向量点乘 a·b=|a||b|cos<a,b> 其中若a,b为单位向量，则有a·b=cos<a,b>,可以计算相对方向
-	const float Dot = FVector::DotProduct(TargetForward,ToInstigator);
+	// 向量点乘 a·b=|a||b|cos<a,b> 其中若a,b为单位向量，则有a·b=cos<a,b>,可以计算相对方向
+	const float Dot = FVector::DotProduct(TargetForward, ToInstigator);
 	if (Dot < -0.5f)
 	{
 		return ECustomDirection::B_180;
 	}
-	
+
 	if (Dot < 0.5f)
 	{
-		//叉乘 axb=|a||b|sin<a,b>
-		const FVector Cross = FVector::CrossProduct(TargetForward,ToInstigator);
+		// 叉乘 axb=|a||b|sin<a,b>
+		const FVector Cross = FVector::CrossProduct(TargetForward, ToInstigator);
 		if (Cross.Z < 0.0f)
 		{
 			return ECustomDirection::F_L_90;
 		}
-		
+
 		return ECustomDirection::F_R_90;
 	}
-	
+
 	return ECustomDirection::F_0;
 }
 
 ECustomDirection UCGameFunctionLibrary::GetDirectionFromInput2D(const FVector2D& MoveInput)
 {
- 
 	if (MoveInput.IsNearlyZero())
 	{
 		return ECustomDirection::B_180;
 	}
 	return ECustomDirection::B_180;
-	// MoveInput.X 为左右(右+1/左-1), MoveInput.Y 为前后(前+1/后-1)
-	// 在 UE 坐标系中 X 为前(+X), Y 为右(+Y)
-	// 因此以正前方 FVector::ForwardVector (1,0,0) 为基准前向，输入向量转换为 FVector(MoveInput.Y, MoveInput.X, 0.0f)
-	//return GetDirection(FVector::ForwardVector, FVector(MoveInput.Y, MoveInput.X, 0.0f));
 }
 
 FName UCGameFunctionLibrary::GetDirectionName(const ECustomDirection& HitDirection)
@@ -182,7 +174,7 @@ FName UCGameFunctionLibrary::GetDirectionName(const ECustomDirection& HitDirecti
 		case ECustomDirection::B_L_45: return FName(TEXT("B_L_45"));
 		case ECustomDirection::B_R_45: return FName(TEXT("B_R_45"));
 		case ECustomDirection::B_180:  return FName(TEXT("B_180"));
-		default:                 return FName(TEXT("None"));
+		default:                       return FName(TEXT("None"));
 	}
 }
 
@@ -190,13 +182,13 @@ float UCGameFunctionLibrary::GetForwardDirection(const ACharacter* Character)
 {
 	if (!Character)
 		return 181.0f;
-	
+
 	if (!Character->GetCharacterMovement())
 		return 181.0f;
 
-	const FVector CurGroundAcceleration =FVector(1.0f,1.0f,0.0f) * Character->GetCharacterMovement()->GetCurrentAcceleration();
+	const FVector CurGroundAcceleration = FVector(1.0f, 1.0f, 0.0f) * Character->GetCharacterMovement()->GetCurrentAcceleration();
 	const FRotator Rotation = Character->GetCharacterMovement()->GetLastUpdateRotation();
-	
+
 	if (CurGroundAcceleration.IsNearlyZero())
 		return 181.0f;
 	return UKismetAnimationLibrary::CalculateDirection(CurGroundAcceleration, Rotation);
@@ -251,7 +243,7 @@ FVector UCGameFunctionLibrary::GetForwardDirectionVector(const ACharacter* Chara
 	return Character->GetActorForwardVector().GetSafeNormal2D();
 }
 
-void UCGameFunctionLibrary::SetAttackMode(UAbilitySystemComponent* ASC,int32 NewMode)
+void UCGameFunctionLibrary::SetAttackMode(UAbilitySystemComponent* ASC, int32 NewMode)
 {
 	if (!ASC || !ASC->IsOwnerActorAuthoritative())
 	{
@@ -295,78 +287,113 @@ void UCGameFunctionLibrary::SetAttackMode(UAbilitySystemComponent* ASC,int32 New
 FRotator UCGameFunctionLibrary::GetTargetRotate(AActor* Owner)
 {
 	ACPlayerCharacter* Character = Cast<ACPlayerCharacter>(Owner);
+	if (!Character) return FRotator::ZeroRotator;
 
-	if (!Character) return FRotator();
+	const FRotator CharacterRotation = Character->GetActorRotation();
 
-	FRotator CharacterRotation = Character->GetActorRotation();
-	UCharacterMovementComponent* CMC =  Character->GetCharacterMovement();
+	// 1. 若处于锁定状态，优先直接对准锁定的敌人
+	if (UCLockedTargetComponent* LockComp = Character->FindComponentByClass<UCLockedTargetComponent>())
+	{
+		if (LockComp->GetLocked() && LockComp->GetCurLockedTarget())
+		{
+			const FVector CharLoc = Character->GetActorLocation();
+			const FVector EnemyLoc = LockComp->GetCurLockedTarget()->GetActorLocation();
+			const FVector DirToEnemy = (EnemyLoc - CharLoc).GetSafeNormal2D();
+			if (!DirToEnemy.IsNearlyZero())
+			{
+				return DirToEnemy.Rotation();
+			}
+		}
+	}
 
-	if (!CMC) return{0.0f,0.0f,0.0f};
+	// 2. 非锁定状态下：获取玩家推摇杆的视角方向向量 (GetForwardDirectionVector)
+	const FVector InputDir = GetForwardDirectionVector(Character);
+	if (!InputDir.IsNearlyZero())
+	{
+		return InputDir.Rotation();
+	}
 
-	FVector LastInput = CMC->GetLastInputVector();
-
-
-	if (LastInput.IsNearlyZero()) return CharacterRotation;
-
-	const FRotator TargetRotator = UKismetMathLibrary::MakeRotFromX(LastInput);
-
-	return TargetRotator;
+	// 3. 若无摇杆输入，保持角色当前朝向
+	return CharacterRotation;
 }
 
-void UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(ACPlayerCharacter* Character, FName WarpTargetName, float MaxWarpDistance, float TargetOffsetDistance, const UAnimMontage* AttackMontage, bool bEnableTranslationWarp)
+void UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(
+	ACPlayerCharacter* Character,
+	FName WarpTargetName,
+	float MaxWarpDistance,
+	float TargetOffsetDistance)
 {
 	if (!Character) return;
 
 	UMotionWarpingComponent* MWComp = Character->FindComponentByClass<UMotionWarpingComponent>();
 	if (!MWComp) return;
 
-	const FVector CharLoc = Character->GetActorLocation();
-	const FVector InputDir = GetForwardDirectionVector(Character);
-
-	// 1. 优先检测：是否存在锁定的敌方目标
+	// 1. 检查是否存在锁定的敌方目标
 	if (UCLockedTargetComponent* LockComp = Character->FindComponentByClass<UCLockedTargetComponent>())
 	{
 		if (LockComp->GetLocked() && LockComp->GetCurLockedTarget())
 		{
-			AActor* LockedActor = LockComp->GetCurLockedTarget();
-			const FVector EnemyLoc = LockedActor->GetActorLocation();
-			const float Dist2D = FVector::Dist2D(CharLoc, EnemyLoc);
-
-			if (Dist2D <= MaxWarpDistance)
-			{
-				const FRotator TargetRotation = (EnemyLoc - CharLoc).GetSafeNormal2D().Rotation();
-
-				// 如果允许位移吸附 (例如第一招配置了 bEnableTranslationWarp = true)
-				if (bEnableTranslationWarp)
-				{
-					FVector TargetLocation;
-					if (Dist2D <= TargetOffsetDistance)
-					{
-						TargetLocation = CharLoc;
-					}
-					else
-					{
-						const FVector DirToChar = (CharLoc - EnemyLoc).GetSafeNormal2D();
-						TargetLocation = EnemyLoc + DirToChar * TargetOffsetDistance;
-					}
-					TargetLocation.Z = CharLoc.Z;
-
-					MWComp->AddOrUpdateWarpTargetFromLocationAndRotation(WarpTargetName, TargetLocation, TargetRotation);
-				}
-				else
-				{
-					// 未开启位移吸附：仅对齐朝向转向，目标位置保持角色自身位置，不产生强制突进
-					MWComp->AddOrUpdateWarpTargetFromLocationAndRotation(WarpTargetName, CharLoc, TargetRotation);
-				}
-				return;
-			}
+			HandleLockedWarpTarget(
+				Character,
+				MWComp,
+				LockComp->GetCurLockedTarget(),
+				WarpTargetName,
+				MaxWarpDistance,
+				TargetOffsetDistance
+			);
+			return;
 		}
 	}
 
-	// 2. 无锁定目标（自由推摇杆攻击 / 自由出招）：
-	// 仅根据输入方向（或当前朝向）更新旋转目标，目标点保持在原地，不产生额外向前强制位移
-	const FVector FinalDir = !InputDir.IsNearlyZero() ? InputDir : Character->GetActorForwardVector().GetSafeNormal2D();
-	const FRotator TargetRotation = FinalDir.Rotation();
+	// 2. 未锁定目标：直接移除 CombatTarget，完全释放 Root Motion 原生位移
+	HandleUnlockedWarpTarget(
+		Character,
+		MWComp,
+		WarpTargetName
+	);
+}
 
-	MWComp->AddOrUpdateWarpTargetFromLocationAndRotation(WarpTargetName, CharLoc, TargetRotation);
+void UCGameFunctionLibrary::HandleLockedWarpTarget(
+	ACPlayerCharacter* Character,
+	UMotionWarpingComponent* MWComp,
+	AActor* LockedActor,
+	FName WarpTargetName,
+	float MaxWarpDistance,
+	float TargetOffsetDistance)
+{
+	if (!Character || !MWComp || !LockedActor) return;
+
+	const FVector CharLoc = Character->GetActorLocation();
+	const FVector EnemyLoc = LockedActor->GetActorLocation();
+	const float Dist2D = FVector::Dist2D(CharLoc, EnemyLoc);
+	const FVector DirToEnemy = (EnemyLoc - CharLoc).GetSafeNormal2D();
+	const FRotator TargetRotation = DirToEnemy.Rotation();
+
+	// 锁定状态下：CombatTarget 负责吸附与对齐朝向
+	if (Dist2D <= MaxWarpDistance)
+	{
+		const FVector DirToChar = (CharLoc - EnemyLoc).GetSafeNormal2D();
+		FVector TargetLocation = EnemyLoc + DirToChar * TargetOffsetDistance;
+		TargetLocation.Z = CharLoc.Z;
+		MWComp->AddOrUpdateWarpTargetFromLocationAndRotation(WarpTargetName, TargetLocation, TargetRotation);
+	}
+	else
+	{
+		// 超出最大突进圈，沿朝向突进最大允许距离
+		FVector TargetLocation = CharLoc + DirToEnemy * MaxWarpDistance;
+		TargetLocation.Z = CharLoc.Z;
+		MWComp->AddOrUpdateWarpTargetFromLocationAndRotation(WarpTargetName, TargetLocation, TargetRotation);
+	}
+}
+
+void UCGameFunctionLibrary::HandleUnlockedWarpTarget(
+	ACPlayerCharacter* Character,
+	UMotionWarpingComponent* MWComp,
+	FName WarpTargetName)
+{
+	if (!Character || !MWComp) return;
+
+	// 非锁定状态下：直接移除 CombatTarget，让动画原生 Root Motion 100% 自由位移，绝不锁死！
+	// 转向完全由蒙太奇中的 UCRotateCharacter (AnimNotifyState) 平滑接管
+	MWComp->RemoveWarpTarget(WarpTargetName);
 }

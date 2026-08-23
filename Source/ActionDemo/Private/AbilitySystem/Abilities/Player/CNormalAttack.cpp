@@ -60,10 +60,14 @@ void UCNormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		return;
 	}
 
-	// 3. 计算并注入 Motion Warping 目标（朝向转向与吸附位置）
+	// 3. 计算并注入 Motion Warping 目标（朝向转向与吸附突进）
 	if (bEnableCombatMotionWarping)
 	{
-		UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(PlayerCharacter, WarpTargetName, MaxWarpDistance, TargetOffsetDistance, AttackMontage, bEnableTranslationWarp);
+		UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(
+			PlayerCharacter,
+			WarpTargetName,
+			MaxWarpDistance
+		);
 	}
 
 	// 4. 监听攻击扫掠命中的 GameplayEvent (由 UCAttackTraceWindow 发送，支持多段多段伤害)

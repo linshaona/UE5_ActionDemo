@@ -37,27 +37,19 @@ public:
 	FGameplayTagContainer RemoveTag{};
 
 	// -------------------------------------------------------------
-	// Motion Warping 自动吸附与转向配置
+	// Motion Warping 自动转向配置
 	// -------------------------------------------------------------
 	/** 是否在激活技能时自动计算并更新 Motion Warping 目标 (朝向/吸附) */
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|MotionWarping")
 	bool bEnableCombatMotionWarping = true;
 
-	/** 是否允许在锁定状态下开启突进位移吸附 (第一招勾选开启突进位移，后续连招不勾选仅转向) */
-	UPROPERTY(EditDefaultsOnly, Category = "Combat|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
-	bool bEnableTranslationWarp = false;
-
-	/** 蒙太奇中配置的 Warp Target 标识名称 */
+	/** 蒙太奇中配置的平移+旋转 Warp Target 标识名称 (用于突进吸附) */
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
 	FName WarpTargetName = FName("CombatTarget");
 
-	/** 最大吸附拉伸距离 (超出该距离不进行位移吸附，只根据输入旋转) */
+	/** 最大有效检测距离 (超出该距离只根据输入旋转) */
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
 	float MaxWarpDistance = 500.0f;
-
-	/** 距离敌人身前的停止偏移 (防止模型贴脸穿模) */
-	UPROPERTY(EditDefaultsOnly, Category = "Combat|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
-	float TargetOffsetDistance = 120.0f;
 
 	// -------------------------------------------------------------
 	// 伤害与打击感配置

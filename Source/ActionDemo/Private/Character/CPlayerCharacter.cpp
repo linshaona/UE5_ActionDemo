@@ -14,6 +14,8 @@
 #include "Animation/AnimInstance.h"
 #include "Components/CMotionWarpingComponent.h"
 #include "Player/CPlayerState.h"
+#include "AbilitySystemComponent.h"
+#include "GameplayTags/Tags.h"
 #include "Utils/CGameFunctionLibrary.h"
 #include "Net/UnrealNetwork.h"
 
@@ -80,6 +82,18 @@ void ACPlayerCharacter::PossessedBy(AController* NewController)
 	OnASCInitialized.Broadcast(GetAbilitySystemComponent(),GetAttributeSet());
 	GiveStartupAbilities();
 	InitializeAttributes();
+
+	// 赋予并应用持续的体力自动恢复 GE (GE_StaminaRegen)
+	if (GE_StaminaRegen)
+	{
+		FGameplayEffectContextHandle ContextHandle = GetAbilitySystemComponent()->MakeEffectContext();
+		ContextHandle.AddSourceObject(this);
+		FGameplayEffectSpecHandle SpecHandle = GetAbilitySystemComponent()->MakeOutgoingSpec(GE_StaminaRegen, 1.0f, ContextHandle);
+		if (SpecHandle.IsValid())
+		{
+			GetAbilitySystemComponent()->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+		}
+	}
 
 	if (CombatComp)
 	{
@@ -449,18 +463,23 @@ void ACPlayerCharacter::DoSprintStart()
 	CancelTurnInPlaceTimer();
 	StopTurnInPlace(0.15f);
 	bSprintHoldQualified = true;
-	bCanDodge = false ;
-	if (MyMovementComponent)
+	bCanDodge = false;
+
+	if (GetAbilitySystemComponent())
 	{
-		MyMovementComponent->SetWantsToSprint(true);
+		GetAbilitySystemComponent()->TryActivateAbilitiesByTag(FGameplayTagContainer(CTags::Input::Sprint));
 	}
 }
 
 void ACPlayerCharacter::DoSprintEnd()
 {
-	if (MyMovementComponent)
+	if (GetAbilitySystemComponent())
 	{
-		MyMovementComponent->SetWantsToSprint(false);
+		FGameplayEventData Payload;
+		Payload.EventTag = CTags::Input::State::Complete;
+		Payload.Instigator = this;
+		Payload.Target = this;
+		GetAbilitySystemComponent()->HandleGameplayEvent(CTags::Input::State::Complete, &Payload);
 	}
 }
 

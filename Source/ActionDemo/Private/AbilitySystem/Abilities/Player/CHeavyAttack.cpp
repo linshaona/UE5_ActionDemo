@@ -74,10 +74,14 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		CMC->StopMovementImmediately();
 	}
 
-	// 注入 Motion Warping 起手目标（朝向转向与吸附位置）
+	// 注入 Motion Warping 起手目标（朝向转向与突进吸附）
 	if (bEnableCombatMotionWarping)
 	{
-		UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(PlayerCharacter, WarpTargetName, MaxWarpDistance, TargetOffsetDistance, AttackMontage, bEnableTranslationWarp);
+		UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(
+			PlayerCharacter,
+			WarpTargetName,
+			MaxWarpDistance
+		);
 	}
 
 	bHasReleased = false;
@@ -295,7 +299,11 @@ void UCHeavyAttack::ReleaseAttack(bool bIsFullyCharged)
 	{
 		if (ACPlayerCharacter* PlayerCharacter = Cast<ACPlayerCharacter>(GetAvatarActorFromActorInfo()))
 		{
-			UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(PlayerCharacter, WarpTargetName, MaxWarpDistance, TargetOffsetDistance, AttackMontage, bEnableTranslationWarp);
+			UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(
+				PlayerCharacter,
+				WarpTargetName,
+				MaxWarpDistance
+			);
 		}
 	}
 

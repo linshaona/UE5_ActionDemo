@@ -18,6 +18,7 @@ class UCameraComponent;
 class UInputAction;
 struct FInputActionValue;
 class UAnimMontage;
+class UGameplayEffect;
 
 UCLASS()
 class ACTIONDEMO_API ACPlayerCharacter : public ACBaseCharacter
@@ -114,9 +115,9 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> SubAttackModeAction;
 
-
-
-
+	/** 体力自动恢复 GameplayEffect（将在初始化时自动施加） */
+	UPROPERTY(EditDefaultsOnly, Category = "Effects")
+	TSubclassOf<UGameplayEffect> GE_StaminaRegen;
 
 	// Sprint and Dodge(Keyboard)
 	bool bSprintPressed = false;
