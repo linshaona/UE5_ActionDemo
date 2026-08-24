@@ -7,13 +7,10 @@
 #include "Utils/CGameFunctionLibrary.h"
 #include "UObject/ConstructorHelpers.h"
 
-ACGC_HitReact::ACGC_HitReact()
+UCGC_HitReact::UCGC_HitReact()
 {
-	PrimaryActorTick.bCanEverTick = false;
-	bAutoDestroyOnRemove = true;
-
-	// 绑定 GameplayCue 标签 (以 GameplayCue.CTags. 开头)
-	GameplayCueTag = CTags::GameplayCue::Combat::HitReact;
+	// 绑定 GameplayCue 标签 (以 GameplayCue. 开头)
+	GameplayCueTag = FGameplayTag::RequestGameplayTag(FName("GameplayCue.Combat.HitReact"));
 
 	// 默认加载并绑定项目现有的受击蒙太奇资产
 	static ConstructorHelpers::FObjectFinder<UAnimMontage> HitMontageFinder(
@@ -25,7 +22,7 @@ ACGC_HitReact::ACGC_HitReact()
 	}
 }
 
-bool ACGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters)
+bool UCGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
 {
 	//UE_LOG(LogTemp,Display,TEXT("Execute"));
 	ACharacter* TargetCharacter = Cast<ACharacter>(MyTarget);
@@ -47,7 +44,7 @@ bool ACGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCu
 	UAnimMontage* MontageToPlay = GetHitMontage(TargetCharacter, ReactionLevel);
 	if (!MontageToPlay)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[ACGC_HitReact] No HitMontage configured for %s!"), *GetNameSafe(TargetCharacter));
+		UE_LOG(LogTemp, Warning, TEXT("[UCGC_HitReact] No HitMontage configured for %s!"), *GetNameSafe(TargetCharacter));
 		return false;
 	}
 
@@ -67,13 +64,13 @@ bool ACGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCu
 	// 4. 在各端本地播放受击蒙太奇 (全端同步触发)
 	TargetCharacter->PlayAnimMontage(MontageToPlay, 1.0f, DirectionSectionName);
 
-	UE_LOG(LogTemp, Display, TEXT("[ACGC_HitReact] Played HitMontage %s (Section: %s) on %s (Instigator: %s)"),
+	UE_LOG(LogTemp, Display, TEXT("[UCGC_HitReact] Played HitMontage %s (Section: %s) on %s (Instigator: %s)"),
 		*GetNameSafe(MontageToPlay), *DirectionSectionName.ToString(), *GetNameSafe(TargetCharacter), *GetNameSafe(InstigatorActor));
 
 	return true;
 }
 
-UAnimMontage* ACGC_HitReact::GetHitMontage_Implementation(AActor* TargetActor, EHitReactionLevel ReactionLevel)
+UAnimMontage* UCGC_HitReact::GetHitMontage_Implementation(AActor* TargetActor, EHitReactionLevel ReactionLevel) const
 {
 	return DefaultHitMontage;
 }

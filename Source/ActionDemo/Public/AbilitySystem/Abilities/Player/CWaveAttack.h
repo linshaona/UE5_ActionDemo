@@ -78,6 +78,18 @@ struct FWaveAttackStepConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WaveAttack|SwordWave", meta = (EditCondition = "bSpawnSwordWave"))
 	float SwordWaveDamageOverride = 0.0f;
 
+	/** 剑气命中敌人回复能量数值覆盖 (<= 0 则沿用 SwordWave 自身的默认配置) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WaveAttack|SwordWave", meta = (EditCondition = "bSpawnSwordWave"))
+	float SwordWaveEnergyRestoreOverride = 0.0f;
+
+	/** 剑气能量回复 GE 类覆盖 (若为空，则沿用 SwordWave 自身配置或采用直接修改属性兜底) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WaveAttack|SwordWave", meta = (EditCondition = "bSpawnSwordWave"))
+	TSubclassOf<UGameplayEffect> SwordWaveEnergyRestoreGEClass = nullptr;
+
+	/** 近战挥刀命中敌人时的能量回复数值 (0 表示不通过近战斩击回能，仅靠剑气回能；>0 则近战命中时也回能) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WaveAttack")
+	float MeleeEnergyRestoreAmount = 0.0f;
+
 	/** 生成剑气时是否在世界中绘制生成位置与朝向的立方体 Debug 线框 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WaveAttack|SwordWave|Debug", meta = (EditCondition = "bSpawnSwordWave"))
 	bool bDrawSpawnDebug = true;

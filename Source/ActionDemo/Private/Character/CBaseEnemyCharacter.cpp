@@ -6,6 +6,9 @@
 
 #include "AbilitySystem/CAbilitySystemComponent.h"
 #include "AbilitySystem/CBaseAttributeSet.h"
+#include "Components/CCombatComponent.h"
+#include "Enemy/CBaseEnemyController.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Utils/UCustomDefinition.h"
 
 
@@ -13,19 +16,31 @@
 ACBaseEnemyCharacter::ACBaseEnemyCharacter()
 {
 	// Set this character to call Tick() every frame.  You can turn this off to improve performance if you don't need it.
-	PrimaryActorTick.bCanEverTick = true;
-	
+
 	bReplicates = true;
-	
+
 	Tags.Add(EnemyTag);
-	
+
 	PrimaryActorTick.bCanEverTick = false;
-	
+
+	// 旋转朝向配置：不跟随控制器旋转，跟随移动方向旋转
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationYaw = false;
+	bUseControllerRotationRoll = false;
+
+	if (GetCharacterMovement())
+	{
+		GetCharacterMovement()->bOrientRotationToMovement = true;
+		GetCharacterMovement()->RotationRate = FRotator(0.f, 600.f, 0.f);
+	}
+
 	AbilitySystemComponent = CreateDefaultSubobject<UCAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 	AbilitySystemComponent->SetIsReplicated(true);
 	AbilitySystemComponent->SetReplicationMode(EGameplayEffectReplicationMode::Minimal);
 
 	AttributeSet = CreateDefaultSubobject<UCBaseAttributeSet>("AttributeSet");//这里后面换成敌人的attributeset
+
+	CombatComp = CreateDefaultSubobject<UCCombatComponent>(TEXT("CombatComponent"));
 }
 
 UAbilitySystemComponent* ACBaseEnemyCharacter::GetAbilitySystemComponent() const
@@ -78,4 +93,5 @@ void ACBaseEnemyCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInpu
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
 }
+
 

@@ -5,6 +5,7 @@
 #include "Components/CCombatComponent.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
+#include "AbilitySystem/CPlayerAttributeSet.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Gameobjects/CSwrdWaveActor.h"
@@ -24,6 +25,10 @@ UCWaveAttack::UCWaveAttack()
 
 	HitEventTag = CTags::Event::Combat::Hit;
 	CooldownTag = CTags::Cooldown::WaveAttack;
+
+	// 激活期间赋予角色 WaveAttacking 与 Attacking 状态标签，用于连段窗口判定及打断逻辑
+	ActivationOwnedTags.AddTag(CTags::Action::State::WaveAttacking);
+	ActivationOwnedTags.AddTag(CTags::Action::State::Attacking);
 }
 
 const FGameplayTagContainer* UCWaveAttack::GetCooldownTags() const
@@ -358,6 +363,24 @@ void UCWaveAttack::OnAttackHit_Implementation(const FGameplayEventData& Payload)
 	DamageParams.DamageEffectClass = DamageEffectClass;
 
 	UCCombatDamageLibrary::ApplyDamageEffect(DamageParams);
+
+	// 近战扫掠斩击命中回能 (若配置了 MeleeEnergyRestoreAmount > 0)
+	if (CurrentConfig.MeleeEnergyRestoreAmount > 0.0f)
+	{
+		if (UAbilitySystemComponent* SourceASC = GetAbilitySystemComponentFromActorInfo())
+		{
+			if (SourceASC->GetOwnerActor() && SourceASC->GetOwnerActor()->HasAuthority())
+			{
+				const float CurEnergy = SourceASC->GetNumericAttribute(UCPlayerAttributeSet::GetChargeEnergyAttribute());
+				const float MaxEnergy = SourceASC->GetNumericAttribute(UCPlayerAttributeSet::GetMaxChargeEnergyAttribute());
+				const float EffectiveMax = (MaxEnergy > 0.0f) ? MaxEnergy : 100.0f;
+				const float NewEnergy = FMath::Clamp(CurEnergy + CurrentConfig.MeleeEnergyRestoreAmount, 0.0f, EffectiveMax);
+				SourceASC->SetNumericAttributeBase(UCPlayerAttributeSet::GetChargeEnergyAttribute(), NewEnergy);
+				UE_LOG(LogTemp, Log, TEXT("[%s] Melee Hit Restore Energy: +%.1f (%.1f -> %.1f)"),
+					*GetNameSafe(GetAvatarActorFromActorInfo()), CurrentConfig.MeleeEnergyRestoreAmount, CurEnergy, NewEnergy);
+			}
+		}
+	}
 }
 
 void UCWaveAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
@@ -435,13 +458,32 @@ void UCWaveAttack::SpawnSwordWave()
 		CurrentConfig = AttackConfigs[CurrentExecutingIndex];
 	}
 
-	if (!CurrentConfig.bSpawnSwordWave || !CurrentConfig.SwordWaveClass)
+	AActor* AvatarActor = GetAvatarActorFromActorInfo();
+	if (!AvatarActor)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("UCWaveAttack::SpawnSwordWave failed: AvatarActor is null!"));
 		return;
 	}
 
-	AActor* AvatarActor = GetAvatarActorFromActorInfo();
-	if (!AvatarActor || !AvatarActor->HasAuthority()) return;
+	if (!CurrentConfig.bSpawnSwordWave)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s] UCWaveAttack: Step %d has bSpawnSwordWave = false! Please check GA_WaveAttack AttackConfigs."),
+			*GetNameSafe(AvatarActor), CurrentExecutingIndex);
+		return;
+	}
+
+	if (!CurrentConfig.SwordWaveClass)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s] UCWaveAttack: Step %d SwordWaveClass is None! Please configure SwordWaveClass (e.g. BP_Wave / BP_SwrdWaveActor) in GA_WaveAttack."),
+			*GetNameSafe(AvatarActor), CurrentExecutingIndex);
+		return;
+	}
+
+	if (!AvatarActor->HasAuthority())
+	{
+		// 权威端生成弹道
+		return;
+	}
 
 	UWorld* World = AvatarActor->GetWorld();
 	if (!World) return;
@@ -531,7 +573,17 @@ void UCWaveAttack::SpawnSwordWave()
 
 		SwordWave->InitializeSwordWave(WaveParams);
 
-		UE_LOG(LogTemp, Log, TEXT("[%s] SpawnSwordWave at Step %d (Class: %s, Damage: %.1f)"),
-			*GetNameSafe(AvatarActor), CurrentExecutingIndex, *GetNameSafe(CurrentConfig.SwordWaveClass), WaveParams.BaseDamage);
+		if (CurrentConfig.SwordWaveEnergyRestoreOverride > 0.0f)
+		{
+			SwordWave->SetEnergyRestoreAmount(CurrentConfig.SwordWaveEnergyRestoreOverride);
+		}
+
+		if (CurrentConfig.SwordWaveEnergyRestoreGEClass)
+		{
+			SwordWave->SetEnergyRestoreGEClass(CurrentConfig.SwordWaveEnergyRestoreGEClass);
+		}
+
+		UE_LOG(LogTemp, Log, TEXT("[%s] SpawnSwordWave at Step %d (Class: %s, Damage: %.1f, EnergyRestore: %.1f)"),
+			*GetNameSafe(AvatarActor), CurrentExecutingIndex, *GetNameSafe(CurrentConfig.SwordWaveClass), WaveParams.BaseDamage, SwordWave->GetEnergyRestoreAmount());
 	}
 }

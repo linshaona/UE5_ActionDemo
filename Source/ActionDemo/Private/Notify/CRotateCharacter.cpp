@@ -20,8 +20,9 @@ void UCRotateCharacter::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequen
 	const FRotator CurrentRot = Character->GetActorRotation();
 	const FRotator TargetRot = UCGameFunctionLibrary::GetTargetRotate(Character);
 
-	// 使用 RInterpTo 平滑插值旋转 Yaw
-	const FRotator InterpRot = FMath::RInterpTo(CurrentRot, TargetRot, FrameDeltaTime, InterpSpeed > 0.0f ? InterpSpeed : 15.0f);
+	// 使用 RInterpConstantTo 进行固定角速度（度/秒）的平滑旋转
+	const float Speed = InterpSpeed > 0.0f ? InterpSpeed : 360.0f;
+	const FRotator InterpRot = FMath::RInterpConstantTo(CurrentRot, TargetRot, FrameDeltaTime, Speed);
 	const FRotator FinalRot(CurrentRot.Pitch, InterpRot.Yaw, CurrentRot.Roll);
 
 	Character->SetActorRotation(FinalRot);

@@ -16,6 +16,9 @@ UCDodge::UCDodge()
 	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
 	SetAssetTags(FGameplayTagContainer(CTags::Input::Dodge));
 
+	// 闪避激活期间赋予角色 Dodging 状态标签
+	ActivationOwnedTags.AddTag(CTags::Action::State::Dodging);
+
 	// 闪避激活时打断当前进行中的各类攻击与冲刺
 	CancelAbilitiesWithTag.AddTag(CTags::Action::State::Attacking);
 	CancelAbilitiesWithTag.AddTag(CTags::Action::State::WaveAttacking);

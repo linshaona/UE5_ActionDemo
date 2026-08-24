@@ -65,6 +65,16 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(AirAttack);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(WaveAttack);
 		}
+		namespace Enemy
+		{
+			namespace NormalEnemy
+			{
+				namespace Attack
+				{
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(Normal);
+				}
+			}
+		}
 	}
 
 	namespace Cooldown

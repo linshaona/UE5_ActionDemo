@@ -172,6 +172,9 @@ protected:
 	UFUNCTION(Server, Reliable)
 	void ServerSwitchAttackMode(int32 NewMode);
 
+	UFUNCTION(Server, Reliable)
+	void ServerHeavyAttackEnd();
+
 	UFUNCTION()
 	void OnRep_CurAtkMode(int32 OldMode);
 

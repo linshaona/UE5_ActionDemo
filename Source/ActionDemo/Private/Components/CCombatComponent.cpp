@@ -146,7 +146,18 @@ void UCCombatComponent::NormalAttack()
 		return;
 	}
 
-	// 3. 非预输入窗口期（首段起手普攻）：直接请求激活 Ability
+	// 3. 如果当前正在执行攻击 (拥有 Attacking / WaveAttacking / HeavyAttacking) 但尚未开启预输入窗口，缓存预输入而不是立即再次激活打断/覆盖
+	const bool bIsAttacking = ASC->HasMatchingGameplayTag(CTags::Action::State::Attacking)
+		|| ASC->HasMatchingGameplayTag(CTags::Action::State::WaveAttacking)
+		|| ASC->HasMatchingGameplayTag(CTags::Action::State::HeavyAttacking);
+
+	if (bIsAttacking)
+	{
+		SetPreInputTag(AtkTag);
+		return;
+	}
+
+	// 4. 非攻击期（首段起手普攻）：直接请求激活 Ability
 	FGameplayTagContainer AtkTags(AtkTag);
 	ASC->TryActivateAbilitiesByTag(AtkTags);
 }
@@ -160,6 +171,20 @@ void UCCombatComponent::HeavyAttack()
 }
 
 void UCCombatComponent::HeavyAttackEnd()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (!ASC) return;
+	FGameplayEventData Payload;
+	Payload.Instigator = GetOwner();
+	ASC->HandleGameplayEvent(CTags::Input::State::Complete, &Payload);
+
+	if (GetOwner() && !GetOwner()->HasAuthority())
+	{
+		ServerHeavyAttackEnd();
+	}
+}
+
+void UCCombatComponent::ServerHeavyAttackEnd_Implementation()
 {
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
 	if (!ASC) return;

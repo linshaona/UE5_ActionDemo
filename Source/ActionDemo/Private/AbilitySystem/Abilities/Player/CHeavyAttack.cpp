@@ -27,6 +27,10 @@ UCHeavyAttack::UCHeavyAttack()
 	FGameplayTagContainer Tags;
 	Tags.AddTag(CTags::Input::HeavyAttack);
 	SetAssetTags(Tags);
+
+	// 蓄力重攻击激活期间赋予角色 HeavyAttacking 与 Attacking 状态标签
+	ActivationOwnedTags.AddTag(CTags::Action::State::HeavyAttacking);
+	ActivationOwnedTags.AddTag(CTags::Action::State::Attacking);
 }
 
 void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
@@ -324,6 +328,24 @@ void UCHeavyAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
 {
 	// 确保充能 GE 一定被清理
 	RemoveChargingGE();
+
+	// 如果技能在中途被打断或取消（未正常释放出招），确保清理可能累加的蓄力能量
+	if (!bHasReleased)
+	{
+		if (UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr)
+		{
+			if (ConsumeEnergyGEClass)
+			{
+				FGameplayEffectContextHandle Context = ASC->MakeEffectContext();
+				Context.AddInstigator(ActorInfo->AvatarActor.Get(), ActorInfo->AvatarActor.Get());
+				ASC->ApplyGameplayEffectToSelf(ConsumeEnergyGEClass->GetDefaultObject<UGameplayEffect>(), 1.0f, Context);
+			}
+			else if (HasAuthority(&ActivationInfo))
+			{
+				ASC->SetNumericAttributeBase(UCPlayerAttributeSet::GetChargeEnergyAttribute(), 0.0f);
+			}
+		}
+	}
 
 	if (WaitHitEventTask)
 	{

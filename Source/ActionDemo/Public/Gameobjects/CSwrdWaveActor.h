@@ -13,6 +13,7 @@ class UProjectileMovementComponent;
 class UNiagaraComponent;
 class UNiagaraSystem;
 class USoundBase;
+class UGameplayEffect;
 
 /**
  * 剑气弹道实体 (Flying Crescent Sword Wave Projectile)
@@ -51,6 +52,21 @@ public:
 	/** 获取粒子特效组件 */
 	FORCEINLINE UNiagaraComponent* GetNiagaraComponent() const { return NiagaraComponent; }
 
+	// -------------------------------------------------------------
+	// 能量回复配置与访问 (Hit-to-Restore Energy)
+	// -------------------------------------------------------------
+	UFUNCTION(BlueprintCallable, Category = "SwordWave|Energy")
+	void SetEnergyRestoreGEClass(TSubclassOf<UGameplayEffect> InGEClass) { EnergyRestoreGEClass = InGEClass; }
+
+	UFUNCTION(BlueprintPure, Category = "SwordWave|Energy")
+	TSubclassOf<UGameplayEffect> GetEnergyRestoreGEClass() const { return EnergyRestoreGEClass; }
+
+	UFUNCTION(BlueprintCallable, Category = "SwordWave|Energy")
+	void SetEnergyRestoreAmount(float InAmount) { EnergyRestoreAmount = InAmount; }
+
+	UFUNCTION(BlueprintPure, Category = "SwordWave|Energy")
+	float GetEnergyRestoreAmount() const { return EnergyRestoreAmount; }
+
 protected:
 	virtual void BeginPlay() override;
 
@@ -67,6 +83,7 @@ protected:
 	                        const FHitResult& Hit);
 
 	/** 执行命中伤害结算与打击反馈 */
+
 	virtual void ApplyDamageToTarget(AActor* TargetActor, const FHitResult& HitResult);
 
 	/** 播放命中特效/音效并销毁 */
@@ -106,6 +123,17 @@ protected:
 	/** 碰撞检测通道 (默认与项目 ECC_Enemy 保持一致) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SwordWave|Collision")
 	TEnumAsByte<ECollisionChannel> CollisionChannel = ECC_Enemy;
+
+	// -------------------------------------------------------------
+	// 能量回复配置 (Hit-to-Restore Energy)
+	// -------------------------------------------------------------
+	/** 命中敌人时施加给发起者的能量回复 GE 类（如 GE_GainChargeEnergy） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SwordWave|Energy")
+	TSubclassOf<UGameplayEffect> EnergyRestoreGEClass = nullptr;
+
+	/** 每次命中敌人回复的能量数值 (通过 SetByCaller: CTags::Data::Damage::Base 注入) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SwordWave|Energy")
+	float EnergyRestoreAmount = 15.0f;
 
 	// -------------------------------------------------------------
 	// 打击反馈与特效

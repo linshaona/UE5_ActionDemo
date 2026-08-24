@@ -1,0 +1,70 @@
+﻿// make by linshao
+
+
+#include "Enemy/CBaseEnemyController.h"
+
+#include "Perception/AIPerceptionComponent.h"
+#include "Perception/AIPerceptionTypes.h"
+#include "Perception/AISenseConfig_Sight.h"
+
+
+// Sets default values
+ACBaseEnemyController::ACBaseEnemyController()
+{
+	// 关闭默认 Tick 以节约性能（AI 行为通常由行为树/感知委托驱动）
+	PrimaryActorTick.bCanEverTick = false;
+
+	// 1. 创建 Perception 组件并注册给 AAIController 基类
+	AIPerceptionComp = CreateDefaultSubobject<UAIPerceptionComponent>(TEXT("AIPerceptionComponent"));
+	SetPerceptionComponent(*AIPerceptionComp);
+
+	// 2. 创建视觉感知配置
+	SightConfig = CreateDefaultSubobject<UAISenseConfig_Sight>(TEXT("SightConfig"));
+	SightConfig->SightRadius = 1500.f;
+	SightConfig->LoseSightRadius = 1800.f;
+	SightConfig->PeripheralVisionAngleDegrees = 90.f;
+	SightConfig->SetMaxAge(2.f);
+	SightConfig->AutoSuccessRangeFromLastSeenLocation = 500.f;
+
+	// 3. 探测阵营配置（中立/敌方/友方均开启）
+	SightConfig->DetectionByAffiliation.bDetectEnemies = true;
+	SightConfig->DetectionByAffiliation.bDetectFriendlies = true;
+	SightConfig->DetectionByAffiliation.bDetectNeutrals = true;
+
+	// 4. 配置感知并设置主导感官
+	AIPerceptionComp->ConfigureSense(*SightConfig);
+	AIPerceptionComp->SetDominantSense(SightConfig->GetSenseImplementation());
+}
+
+// Called when the game starts or when spawned
+void ACBaseEnemyController::BeginPlay()
+{
+	Super::BeginPlay();
+
+	if (AIPerceptionComp)
+	{
+		AIPerceptionComp->OnTargetPerceptionUpdated.AddUniqueDynamic(
+			this,
+			&ThisClass::OnTargetPerceptionUpdated);
+	}
+}
+
+void ACBaseEnemyController::OnPossess(APawn* InPawn)
+{
+	Super::OnPossess(InPawn);
+	// 如果后续要运行行为树 (BehaviorTree)，在此处调用 RunBehaviorTree(BTAsset);
+}
+
+void ACBaseEnemyController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus Stimulus)
+{
+	if (!Actor)
+		return;
+
+	const bool bSensed = Stimulus.WasSuccessfullySensed();
+
+	UE_LOG(LogTemp, Warning,
+		TEXT("Perception: %s  Sensed: %s"),
+		*Actor->GetName(),
+		bSensed ? TEXT("TRUE") : TEXT("FALSE"));
+}
+

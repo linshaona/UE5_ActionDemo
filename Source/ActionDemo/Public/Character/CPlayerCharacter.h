@@ -135,11 +135,11 @@ protected:
 
 	// 转向插值速度
 	UPROPERTY(EditDefaultsOnly, Category="Turn In Place")
-	float TurnInterpSpeed = 8.0f;
+	float TurnInterpSpeed = 100.0f;
 
 	// 原地转向延迟时间（秒）：给镜头留出平滑转动缓冲时间，避免小角度硬拧
 	UPROPERTY(EditDefaultsOnly, Category="Turn In Place")
-	float TurnInPlaceDelay = 0.25f;
+	float TurnInPlaceDelay = 0.5f;
 
 	// 原地转向延迟定时器句柄
 	FTimerHandle TurnInPlaceTimerHandle;
@@ -282,4 +282,20 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Combat|Mode")
 	int32 GetCurAtkMode() const;
+
+	UFUNCTION(BlueprintPure, Category = "UI")
+	class UCPlayerWidget* GetPlayerWidget() const { return PlayerWidget; }
+
+protected:
+	/** 玩家主 HUD UI 类（在蓝图中指定 WBP_PlayerHUD） */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<class UCPlayerWidget> PlayerWidgetClass;
+
+	/** 生成的主 HUD UI 实例引用 */
+	UPROPERTY(BlueprintReadOnly, Category = "UI")
+	TObjectPtr<class UCPlayerWidget> PlayerWidget;
+
+	/** 响应 ASC 初始化并创建/绑定 UI */
+	UFUNCTION()
+	void HandleASCInitialized(UAbilitySystemComponent* ASC, UAttributeSet* AS);
 };

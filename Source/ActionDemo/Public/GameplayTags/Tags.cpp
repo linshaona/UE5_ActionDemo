@@ -62,6 +62,17 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(AirAttack,"CTags.Abilities.Player.AirAttack","Air Attack Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(WaveAttack,"CTags.Abilities.Player.WaveAttack","Wave Attack Tag");
 		}
+		
+		namespace Enemy
+		{
+			namespace NormalEnemy
+			{
+				namespace Attack
+				{
+					UE_DEFINE_GAMEPLAY_TAG_COMMENT(Normal,"CTags.Abilities.Enemy.NormalEnemy.Normal","Normal Attack A");
+				}
+			}
+		}
 	}
 
 	namespace Cooldown
@@ -133,7 +144,7 @@ namespace CTags
 	{
 		namespace Combat
 		{
-			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReact, "GameplayCue.CTags.Combat.HitReact", "Hit React GameplayCue Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReact, "GameplayCue.Combat.HitReact", "Hit React GameplayCue Tag");
 		}
 	}
 }

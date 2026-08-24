@@ -18,7 +18,7 @@ public:
 
 
 protected:
-	UPROPERTY(EditAnywhere, BlueprintReadOnly)
-	float InterpSpeed = 500.0f;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Rotate", meta = (ToolTip = "旋转角速度 (度/秒)，例如 500.0f 代表每秒最多旋转 500 度"))
+	float InterpSpeed = 360.0f;
 
 };

@@ -103,12 +103,9 @@ void UCSpawnSwordWaveNotify::Notify(USkeletalMeshComponent* MeshComp, UAnimSeque
 		);
 	}
 
-	// 仅在权威端（服务器 / 单机）执行生成与事件派发，避免多端重复生成弹道
-	if (!OwnerActor->HasAuthority()) return;
-
 	bool bHandledByGAS = false;
 
-	// 3. 尝试通过 GAS 发送 GameplayEvent，由当前正在运行的 UCWaveAttack GA 接收并处理生成
+	// 3. 通过角色的 ASC 发送 GameplayEvent，由当前运行的 UCWaveAttack GA 接收并处理生成
 	UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(OwnerActor);
 	if (ASC && EventTag.IsValid())
 	{
@@ -118,12 +115,20 @@ void UCSpawnSwordWaveNotify::Notify(USkeletalMeshComponent* MeshComp, UAnimSeque
 		Payload.Target = OwnerActor;
 		Payload.ContextHandle = ASC->MakeEffectContext();
 
-		ASC->HandleGameplayEvent(EventTag, &Payload);
-		bHandledByGAS = true;
+		const int32 HandledCount = ASC->HandleGameplayEvent(EventTag, &Payload);
+		bHandledByGAS = (HandledCount > 0);
+
+		UE_LOG(LogTemp, Log, TEXT("[%s] UCSpawnSwordWaveNotify: Sent GameplayEvent '%s' to ASC (HandledCount: %d)."),
+			*GetNameSafe(OwnerActor), *EventTag.ToString(), HandledCount);
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s] UCSpawnSwordWaveNotify: Failed to send event! ASC: %s, EventTag: %s"),
+			*GetNameSafe(OwnerActor), ASC ? TEXT("Valid") : TEXT("Null"), *EventTag.ToString());
 	}
 
-	// 4. 独立直出备用模式 (如果开启且没有 GAS 处理或作为独立通知)
-	if (bDirectSpawnIfNoGAS && !bHandledByGAS && DirectSwordWaveClass)
+	// 4. 独立直出备用模式 (仅在权威端且未通过 GAS 处理时直接生成)
+	if (bDirectSpawnIfNoGAS && !bHandledByGAS && DirectSwordWaveClass.Get() && OwnerActor->HasAuthority())
 	{
 		UWorld* World = OwnerActor->GetWorld();
 		if (!World) return;

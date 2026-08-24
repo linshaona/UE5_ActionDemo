@@ -20,6 +20,9 @@ UCNormalAttack::UCNormalAttack()
 	FGameplayTagContainer Tags;
 	Tags.AddTag(CTags::Input::NormalAttack);
 	SetAssetTags(Tags);
+
+	// 普攻激活期间赋予角色 Attacking 状态标签
+	ActivationOwnedTags.AddTag(CTags::Action::State::Attacking);
 }
 
 void UCNormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,

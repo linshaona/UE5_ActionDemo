@@ -18,6 +18,10 @@
 #include "GameplayTags/Tags.h"
 #include "Utils/CGameFunctionLibrary.h"
 #include "Net/UnrealNetwork.h"
+#include "UI/CPlayerWidget.h"
+#include "Blueprint/UserWidget.h"
+#include "Perception/AIPerceptionSystem.h"
+#include "Perception/AISense_Sight.h"
 
 // Sets default values
 ACPlayerCharacter::ACPlayerCharacter(const FObjectInitializer& ObjectInitializer)
@@ -127,9 +131,46 @@ void ACPlayerCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// 注册自身为 AI 视觉感知的刺激源，使敌人 AI Perception 能够正常检测到玩家
+	UAIPerceptionSystem::RegisterPerceptionStimuliSource(this, UAISense_Sight::StaticClass(), this);
+
 	if (LockedComp)
 	{
 		LockedComp->OnLockStateChanged.AddDynamic(this, &ACPlayerCharacter::SetLockedMovement);
+	}
+
+	if (IsLocallyControlled())
+	{
+		OnASCInitialized.AddDynamic(this, &ACPlayerCharacter::HandleASCInitialized);
+
+		// 如果 ASC 已经初始化完成（例如在 Standalone/ListenServer 上 PossessedBy 先于 BeginPlay 执行），直接初始化 UI
+		if (GetAbilitySystemComponent() && GetAttributeSet())
+		{
+			HandleASCInitialized(GetAbilitySystemComponent(), GetAttributeSet());
+		}
+	}
+}
+
+void ACPlayerCharacter::HandleASCInitialized(UAbilitySystemComponent* ASC, UAttributeSet* AS)
+{
+	if (!IsLocallyControlled()) return;
+
+	if (!PlayerWidget && PlayerWidgetClass)
+	{
+		APlayerController* PC = Cast<APlayerController>(GetController());
+		if (PC)
+		{
+			PlayerWidget = CreateWidget<UCPlayerWidget>(PC, PlayerWidgetClass);
+			if (PlayerWidget)
+			{
+				PlayerWidget->AddToViewport();
+			}
+		}
+	}
+
+	if (PlayerWidget)
+	{
+		PlayerWidget->InitializePlayerWidget(ASC, this);
 	}
 }
 

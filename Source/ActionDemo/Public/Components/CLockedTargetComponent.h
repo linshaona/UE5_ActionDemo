@@ -57,7 +57,7 @@ protected:
 	float LockedSearchRadius{3000.0f};
 
 	UPROPERTY(EditAnywhere)
-	float TurnInterpSpeed {15.0f};
+	float TurnInterpSpeed {3.0f};
 
 	UPROPERTY(EditAnywhere)
 	float LockedPitchOffset {-20.0f};

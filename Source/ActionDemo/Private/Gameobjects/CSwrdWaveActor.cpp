@@ -10,6 +10,11 @@
 #include "Utils/CDebugActor.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+#include "AbilitySystemGlobals.h"
+#include "AbilitySystemComponent.h"
+#include "GameplayTags/Tags.h"
+#include "GameplayEffect.h"
+#include "AbilitySystem/CPlayerAttributeSet.h"
 
 ACSwrdWaveActor::ACSwrdWaveActor()
 {
@@ -168,6 +173,8 @@ void ACSwrdWaveActor::OnHitBlock(UPrimitiveComponent* HitComponent, AActor* Othe
 	ExplodeAndDestroy(Hit);
 }
 
+
+
 void ACSwrdWaveActor::ApplyDamageToTarget(AActor* TargetActor, const FHitResult& HitResult)
 {
 	if (!TargetActor) return;
@@ -178,6 +185,48 @@ void ACSwrdWaveActor::ApplyDamageToTarget(AActor* TargetActor, const FHitResult&
 	TargetParams.HitResult = HitResult;
 
 	UCCombatDamageLibrary::ApplyDamageEffect(TargetParams);
+
+	// 命中敌人给发起者回能：在权威端 (Server) 为 SourceActor 施加能量回复
+	if (HasAuthority() && EnergyRestoreAmount > 0.0f)
+	{
+		if (AActor* SourceActor = DamageEffectParams.SourceActor.Get())
+		{
+			if (UAbilitySystemComponent* SourceASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(SourceActor))
+			{
+				if (EnergyRestoreGEClass)
+				{
+					FGameplayEffectContextHandle ContextHandle = SourceASC->MakeEffectContext();
+					ContextHandle.AddInstigator(SourceActor, this);
+					ContextHandle.AddHitResult(HitResult);
+
+					FGameplayEffectSpecHandle SpecHandle = SourceASC->MakeOutgoingSpec(
+						EnergyRestoreGEClass,
+						1.0f,
+						ContextHandle
+					);
+
+					if (SpecHandle.IsValid())
+					{
+						// 通过 SetByCaller 动态注入回能数值
+						SpecHandle.Data->SetSetByCallerMagnitude(CTags::Data::Damage::Base, EnergyRestoreAmount);
+						SourceASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+					}
+				}
+				else
+				{
+					// 兜底方案：未配置 GE 时，直接通过 ASC 增加 ChargeEnergy 属性值
+					const float CurEnergy = SourceASC->GetNumericAttribute(UCPlayerAttributeSet::GetChargeEnergyAttribute());
+					const float MaxEnergy = SourceASC->GetNumericAttribute(UCPlayerAttributeSet::GetMaxChargeEnergyAttribute());
+					const float EffectiveMax = (MaxEnergy > 0.0f) ? MaxEnergy : 100.0f;
+					const float NewEnergy = FMath::Clamp(CurEnergy + EnergyRestoreAmount, 0.0f, EffectiveMax);
+					SourceASC->SetNumericAttributeBase(UCPlayerAttributeSet::GetChargeEnergyAttribute(), NewEnergy);
+
+					UE_LOG(LogTemp, Log, TEXT("[SwordWave] Hit Target %s! Restored Energy to %s: +%.1f (%.1f -> %.1f)"),
+						*GetNameSafe(TargetActor), *GetNameSafe(SourceActor), EnergyRestoreAmount, CurEnergy, NewEnergy);
+				}
+			}
+		}
+	}
 
 	// 绘制命中调试点 (自身开启 或 ACDebugActor 统一开启)
 	const FVector HitPoint = FVector(HitResult.ImpactPoint);
