@@ -3,6 +3,8 @@
 #include "AbilitySystem/GameplayCue/CGC_HitReact.h"
 
 #include "GameFramework/Character.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "TimerManager.h"
 #include "GameplayTags/Tags.h"
 #include "Utils/CGameFunctionLibrary.h"
 #include "UObject/ConstructorHelpers.h"
@@ -42,30 +44,72 @@ bool UCGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCu
 
 	// 2. 解析受击蒙太奇
 	UAnimMontage* MontageToPlay = GetHitMontage(TargetCharacter, ReactionLevel);
-	if (!MontageToPlay)
+	if (MontageToPlay)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[UCGC_HitReact] No HitMontage configured for %s!"), *GetNameSafe(TargetCharacter));
-		return false;
+		// 3. 计算受击方向 (根据受击者前向与受击者指向攻击者的向量计算 4 方向 Section: F_0, B_180, F_L_90, F_R_90)
+		FName DirectionSectionName = NAME_None;
+		if (InstigatorActor)
+		{
+			const FVector AvatarForward = TargetCharacter->GetActorForwardVector();
+			const FVector AvatarLocation = TargetCharacter->GetActorLocation();
+			const FVector InstigatorLocation = InstigatorActor->GetActorLocation();
+			const FVector ToInstigator = (InstigatorLocation - AvatarLocation).GetSafeNormal2D();
+
+			const ECustomDirection HitDirection = UCGameFunctionLibrary::GetHitDirection(AvatarForward, ToInstigator);
+			DirectionSectionName = UCGameFunctionLibrary::GetDirectionName(HitDirection);
+		}
+
+		// 4. 在各端本地播放受击蒙太奇 (全端同步触发)
+		TargetCharacter->PlayAnimMontage(MontageToPlay, 1.0f, DirectionSectionName);
 	}
 
-	// 3. 计算受击方向 (根据受击者前向与受击者指向攻击者的向量计算 4 方向 Section: F_0, B_180, F_L_90, F_R_90)
-	FName DirectionSectionName = NAME_None;
-	if (InstigatorActor)
+	// 5. 消费 NormalizedMagnitude 实现局部骨骼动画顿帧 (HitStop)，避免修改 Actor/World 的 CustomTimeDilation
+	const float HitStopDuration = Parameters.NormalizedMagnitude;
+	if (HitStopDuration > 0.0f)
 	{
-		const FVector AvatarForward = TargetCharacter->GetActorForwardVector();
-		const FVector AvatarLocation = TargetCharacter->GetActorLocation();
-		const FVector InstigatorLocation = InstigatorActor->GetActorLocation();
-		const FVector ToInstigator = (InstigatorLocation - AvatarLocation).GetSafeNormal2D();
+		// (1) 受击者 Mesh 局部暂停
+		if (USkeletalMeshComponent* TargetMesh = TargetCharacter->GetMesh())
+		{
+			TargetMesh->GlobalAnimRateScale = 0.0f;
 
-		const ECustomDirection HitDirection = UCGameFunctionLibrary::GetHitDirection(AvatarForward, ToInstigator);
-		DirectionSectionName = UCGameFunctionLibrary::GetDirectionName(HitDirection);
+			FTimerHandle TargetTimerHandle;
+			TargetCharacter->GetWorldTimerManager().SetTimer(
+				TargetTimerHandle,
+				FTimerDelegate::CreateWeakLambda(TargetMesh, [TargetMesh]()
+				{
+					if (IsValid(TargetMesh))
+					{
+						TargetMesh->GlobalAnimRateScale = 1.0f;
+					}
+				}),
+				HitStopDuration,
+				false
+			);
+		}
+
+		// (2) 攻击者 Mesh 局部暂停（打击感双向反馈）
+		if (const ACharacter* InstigatorChar = Cast<ACharacter>(InstigatorActor))
+		{
+			if (USkeletalMeshComponent* InstigatorMesh = InstigatorChar->GetMesh())
+			{
+				InstigatorMesh->GlobalAnimRateScale = 0.0f;
+
+				FTimerHandle InstigatorTimerHandle;
+				InstigatorChar->GetWorldTimerManager().SetTimer(
+					InstigatorTimerHandle,
+					FTimerDelegate::CreateWeakLambda(InstigatorMesh, [InstigatorMesh]()
+					{
+						if (IsValid(InstigatorMesh))
+						{
+							InstigatorMesh->GlobalAnimRateScale = 1.0f;
+						}
+					}),
+					HitStopDuration,
+					false
+				);
+			}
+		}
 	}
-
-	// 4. 在各端本地播放受击蒙太奇 (全端同步触发)
-	TargetCharacter->PlayAnimMontage(MontageToPlay, 1.0f, DirectionSectionName);
-
-	UE_LOG(LogTemp, Display, TEXT("[UCGC_HitReact] Played HitMontage %s (Section: %s) on %s (Instigator: %s)"),
-		*GetNameSafe(MontageToPlay), *DirectionSectionName.ToString(), *GetNameSafe(TargetCharacter), *GetNameSafe(InstigatorActor));
 
 	return true;
 }

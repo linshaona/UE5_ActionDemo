@@ -15,6 +15,7 @@ namespace CTags
 		namespace State
 		{
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Invincible,"CTags.Abilities.State.Invincible","Invincible Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodge,"CTags.Abilities.State.PerfectDodge","Perfect Dodge State Tag");
 		}
 
 		namespace Player
@@ -62,7 +63,7 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(AirAttack,"CTags.Abilities.Player.AirAttack","Air Attack Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(WaveAttack,"CTags.Abilities.Player.WaveAttack","Wave Attack Tag");
 		}
-		
+
 		namespace Enemy
 		{
 			namespace NormalEnemy
@@ -123,6 +124,7 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Hit,"CTags.Event.Combat.Hit","Hit Event Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Miss,"CTags.Event.Combat.Miss","Miss Event Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SpawnSwordWave,"CTags.Event.Combat.SpawnSwordWave","Spawn Sword Wave Event Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodgeTriggered,"CTags.Event.Combat.PerfectDodgeTriggered","Perfect Dodge Triggered Event Tag");
 		}
 	}
 
@@ -145,6 +147,9 @@ namespace CTags
 		namespace Combat
 		{
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReact, "GameplayCue.Combat.HitReact", "Hit React GameplayCue Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(WeaponTrail, "GameplayCue.Combat.WeaponTrail", "Weapon Trail GameplayCue Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SwordWaveBurst, "GameplayCue.Combat.SwordWave.Burst", "Sword Wave Burst GameplayCue Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodgeCue, "GameplayCue.Combat.PerfectDodge", "Perfect Dodge Visual and Audio Cue");
 		}
 	}
 }

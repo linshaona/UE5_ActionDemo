@@ -40,7 +40,7 @@ void UCHitReact::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const 
 {
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 
-	UE_LOG(LogTemp, Display, TEXT("UCHitReact::ActivateAbility for %s"), *GetNameSafe(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr));
+	// UE_LOG(LogTemp, Display, TEXT("UCHitReact::ActivateAbility for %s"), *GetNameSafe(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr));
 
 	WaitHitEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
 		this,
@@ -78,11 +78,11 @@ void UCHitReact::OnGameplayEventReceived(FGameplayEventData Payload)
 	{
 		return;
 	}
-	UE_LOG(LogTemp,Display,TEXT("Target"))
+	// UE_LOG(LogTemp,Display,TEXT("Target"))
 	const AActor* InstigatorActor = Payload.Instigator.Get();
 	if (!InstigatorActor)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s] UCHitReact: InstigatorActor is null"), *GetNameSafe(Avatar));
+		// UE_LOG(LogTemp, Warning, TEXT("[%s] UCHitReact: InstigatorActor is null"), *GetNameSafe(Avatar));
 		return;
 	}
 
@@ -90,6 +90,6 @@ void UCHitReact::OnGameplayEventReceived(FGameplayEventData Payload)
 
 	HitDirectionName = UCGameFunctionLibrary::GetDirectionName(UCGameFunctionLibrary::GetHitDirection(AvatarForward, ToInstigator));
 
-	UE_LOG(LogTemp, Display, TEXT("[%s] UCHitReact: Received HitEvent from Instigator %s (Direction Section: %s, ReactionMagnitude: %f)"),
-		*GetNameSafe(Avatar), *GetNameSafe(InstigatorActor), *HitDirectionName.ToString(), Payload.EventMagnitude);
+	// UE_LOG(LogTemp, Display, TEXT("[%s] UCHitReact: Received HitEvent from Instigator %s (Direction Section: %s, ReactionMagnitude: %f)"),
+		//*GetNameSafe(Avatar), *GetNameSafe(InstigatorActor), *HitDirectionName.ToString(), Payload.EventMagnitude);
 }

@@ -127,8 +127,8 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	const float EnergyNeeded = FMath::Max(EffectiveMaxEnergy - InitialEnergy, 0.0f);
 	const float TimeToFullCharge = (EffectiveGainRate > 0.0f) ? (EnergyNeeded / EffectiveGainRate) : 0.0f;
 
-	UE_LOG(LogTemp, Log, TEXT("[%s] HeavyAttack Started. InitialEnergy: %.1f, MaxEnergy: %.1f, TimeToFull: %.2f s"),
-		*GetNameSafe(PlayerCharacter), InitialEnergy, EffectiveMaxEnergy, TimeToFullCharge);
+	// UE_LOG(LogTemp, Log, TEXT("[%s] HeavyAttack Started. InitialEnergy: %.1f, MaxEnergy: %.1f, TimeToFull: %.2f s"),
+		//*GetNameSafe(PlayerCharacter), InitialEnergy, EffectiveMaxEnergy, TimeToFullCharge);
 
 	// 5. 播放单蒙太奇 (Start -> 自动进入 Loop 循环)
 	MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
@@ -275,8 +275,8 @@ void UCHeavyAttack::ReleaseAttack(bool bIsFullyCharged)
 
 	const float ChargeRatio = (EffectiveMaxEnergy > 0.0f) ? FMath::Clamp(CurrentEnergy / EffectiveMaxEnergy, 0.0f, 1.0f) : 0.0f;
 
-	UE_LOG(LogTemp, Log, TEXT("[HeavyAttack] ReleaseAttack. FullyCharged: %s, Energy: %.1f / %.1f (Ratio: %.2f)"),
-		bIsFullyCharged ? TEXT("True") : TEXT("False"), CurrentEnergy, EffectiveMaxEnergy, ChargeRatio);
+	// UE_LOG(LogTemp, Log, TEXT("[HeavyAttack] ReleaseAttack. FullyCharged: %s, Energy: %.1f / %.1f (Ratio: %.2f)"),
+	//	bIsFullyCharged ? TEXT("True") : TEXT("False"), CurrentEnergy, EffectiveMaxEnergy, ChargeRatio);
 
 	// 3. 调用伤害修正预留接口
 	ApplyDamageModifier(CurrentEnergy, EffectiveMaxEnergy, ChargeRatio, bIsFullyCharged);

@@ -79,7 +79,7 @@ void ACPlayerCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
 
-	UE_LOG(LogTemp,Display,TEXT("PossessedBy %s"),*GetName());
+	// UE_LOG(LogTemp,Display,TEXT("PossessedBy %s"),*GetName());
 	if (!IsValid(GetAbilitySystemComponent())|| !HasAuthority()) return;
 
 	GetAbilitySystemComponent()->InitAbilityActorInfo(GetPlayerState(),this);
@@ -246,7 +246,7 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 	}
 	else
 	{
-		UE_LOG(LogTemp, Error, TEXT("'%s' Failed to find an Enhanced Input component! This template is built to use the Enhanced Input system."), *GetNameSafe(this));
+		// UE_LOG(LogTemp, Error, TEXT("'%s' Failed to find an Enhanced Input component! This template is built to use the Enhanced Input system."), *GetNameSafe(this));
 	}
 }
 
@@ -477,7 +477,7 @@ void ACPlayerCharacter::DoDodge()
 {
 	CancelTurnInPlaceTimer();
 	StopTurnInPlace(0.1f);
-	UE_LOG(LogTemp, Display, TEXT("Dodge"));
+	// UE_LOG(LogTemp, Display, TEXT("Dodge"));
 	if (CombatComp)
 	{
 		CombatComp->DoDodge();

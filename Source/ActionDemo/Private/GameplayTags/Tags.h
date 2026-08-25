@@ -18,6 +18,7 @@ namespace CTags
 		namespace State
 		{
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Invincible);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodge);
 		}
 
 		namespace Player
@@ -124,6 +125,7 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hit);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Miss);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SpawnSwordWave);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodgeTriggered);
 		}
 	}
 
@@ -146,6 +148,9 @@ namespace CTags
 		namespace Combat
 		{
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReact);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(WeaponTrail);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SwordWaveBurst);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodgeCue);
 		}
 	}
 }

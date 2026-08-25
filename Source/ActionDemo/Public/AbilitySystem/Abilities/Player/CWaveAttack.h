@@ -223,9 +223,6 @@ protected:
 	UFUNCTION()
 	void OnMontageCancelled();
 
-	UFUNCTION()
-	void OnMontageBlendOut();
-
 protected:
 	/** 本次 GA 激活所执行的具体段数 Index (0 ~ 3) */
 	UPROPERTY(BlueprintReadOnly, Category = "WaveAttack|State")

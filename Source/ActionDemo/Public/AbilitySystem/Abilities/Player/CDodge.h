@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "AbilitySystem/Abilities/CBaseAbility.h"
+#include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "CDodge.generated.h"
 
 class UAbilityTask_PlayMontageAndWait;
@@ -17,22 +18,35 @@ class ACTIONDEMO_API UCDodge : public UCBaseAbility
 
 protected:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
-	
+	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
+
+private:
+	/** 设置玩家胶囊体对 Pawn 通道的碰撞响应 */
+	void SetPawnCollisionResponse(ECollisionResponse NewResponse);
+
 public:
 	UCDodge();
 
 	UPROPERTY(EditAnywhere, Category = "Montage")
 	TObjectPtr<UAnimMontage> DodgeMontage;
-	
-	
+
 	UPROPERTY(EditAnywhere, Category = "Montage")
 	TObjectPtr<UAnimMontage> PerfectDodgeMontage;
-	
+
 	UPROPERTY(EditAnywhere, Category = "Montage")
 	float PlayRate{1.3f};
+
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_PlayMontageAndWait> MontageTask;
 
+	UPROPERTY()
+	TObjectPtr<UAbilityTask_WaitGameplayEvent> WaitEventTask;
+
+	/** 当前闪避方向对应的 Section 名字（例如 Forward, Backward, Left, Right），完美闪避复用 */
+	FName CurrentDodgeSectionName;
+
+	/** 本次闪避是否已触发完美闪避，避免单次闪避被多次攻击重复打断触发 */
+	bool bHasTriggeredPerfectDodge{false};
 
 	UFUNCTION()
 	void OnMontageCompleted();
@@ -45,6 +59,8 @@ public:
 
 	UFUNCTION()
 	void OnMontageBlendOut();
-	
-	
+
+	/** 完美闪避事件回调 */
+	UFUNCTION()
+	void OnPerfectDodgeTriggered(FGameplayEventData Payload);
 };

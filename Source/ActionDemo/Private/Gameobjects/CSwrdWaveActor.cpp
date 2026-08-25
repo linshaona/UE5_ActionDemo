@@ -221,8 +221,8 @@ void ACSwrdWaveActor::ApplyDamageToTarget(AActor* TargetActor, const FHitResult&
 					const float NewEnergy = FMath::Clamp(CurEnergy + EnergyRestoreAmount, 0.0f, EffectiveMax);
 					SourceASC->SetNumericAttributeBase(UCPlayerAttributeSet::GetChargeEnergyAttribute(), NewEnergy);
 
-					UE_LOG(LogTemp, Log, TEXT("[SwordWave] Hit Target %s! Restored Energy to %s: +%.1f (%.1f -> %.1f)"),
-						*GetNameSafe(TargetActor), *GetNameSafe(SourceActor), EnergyRestoreAmount, CurEnergy, NewEnergy);
+					// UE_LOG(LogTemp, Log, TEXT("[SwordWave] Hit Target %s! Restored Energy to %s: +%.1f (%.1f -> %.1f)"),
+					//	*GetNameSafe(TargetActor), *GetNameSafe(SourceActor), EnergyRestoreAmount, CurEnergy, NewEner gy);
 				}
 			}
 		}

@@ -111,7 +111,7 @@ void UCLockedTargetComponent::SetLockOn(const bool Value)
 		// 如果没有找到目标，直接返回，不进入锁定状态
 		if (!NewTarget)
 		{
-			UE_LOG(LogTemp, Display, TEXT("SetLockOn: No target found within radius %f"), LockedSearchRadius);
+			// UE_LOG(LogTemp, Display, TEXT("SetLockOn: No target found within radius %f"), LockedSearchRadius);
 			bIsLocked = false;
 			AActor* OldTarget = CurLockedTarget;
 			CurLockedTarget = nullptr;

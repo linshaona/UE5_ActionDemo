@@ -3,6 +3,7 @@
 #include "Damage/CDamageExecutionCalculation.h"
 #include "AbilitySystem/CBaseAttributeSet.h"
 #include "GameplayTags/Tags.h"
+#include "AbilitySystemComponent.h"
 
 /** 捕获属性定义结构体 */
 struct FCDamageExecutionStatics
@@ -42,22 +43,45 @@ void UCDamageExecutionCalculation::Execute_Implementation(const FGameplayEffectC
 	const FGameplayTagContainer* SourceTags = Spec.CapturedSourceTags.GetAggregatedTags();
 	const FGameplayTagContainer* TargetTags = Spec.CapturedTargetTags.GetAggregatedTags();
 
+	UAbilitySystemComponent* TargetASC = ExecutionParams.GetTargetAbilitySystemComponent();
+	UAbilitySystemComponent* SourceASC = ExecutionParams.GetSourceAbilitySystemComponent();
+
 	FAggregatorEvaluateParameters EvaluationParameters;
 	EvaluationParameters.SourceTags = SourceTags;
 	EvaluationParameters.TargetTags = TargetTags;
 
-	// 1. 无敌状态检测 (Target 拥有 Invincible Tag 时，免伤直接跳过结算)
-	if (TargetTags && TargetTags->HasTag(CTags::Abilities::State::Invincible))
+	// 获取 Target 实时拥有的标签（LooseGameplayTags 不会被 Spec 快照捕获，必须查询 ASC 当前状态）
+	FGameplayTagContainer TargetOwnedTags;
+	if (TargetASC)
+	{
+		TargetASC->GetOwnedGameplayTags(TargetOwnedTags);
+	}
+
+	// 1. 完美闪避状态检测 (Target 处于 PerfectDodge 窗口时，触发完美闪避事件并免伤)
+	if (TargetOwnedTags.HasTag(CTags::Abilities::State::PerfectDodge))
+	{
+		FGameplayEventData Payload;
+		Payload.EventTag = CTags::Event::Combat::PerfectDodgeTriggered;
+		Payload.Instigator = SourceASC ? SourceASC->GetAvatarActor() : nullptr;
+		Payload.Target = TargetASC->GetAvatarActor();
+		Payload.ContextHandle = Spec.GetContext();
+
+		TargetASC->HandleGameplayEvent(CTags::Event::Combat::PerfectDodgeTriggered, &Payload);
+		return;
+	}
+
+	// 2. 无敌状态检测 (Target 拥有 Invincible Tag 时，免伤直接跳过结算)
+	if (TargetOwnedTags.HasTag(CTags::Abilities::State::Invincible))
 	{
 		return;
 	}
 
-	// 2. 捕获 Target 防御力
+	// 3. 捕获 Target 防御力
 	float TargetDefense = 0.0f;
 	ExecutionParams.AttemptCalculateCapturedAttributeMagnitude(DamageExecutionStatics().DefenseDef, EvaluationParameters, TargetDefense);
 	TargetDefense = FMath::Max<float>(TargetDefense, 0.0f);
 
-	// 3. 从 Spec 的 SetByCaller 中提取动态注入的数值
+	// 4. 从 Spec 的 SetByCaller 中提取动态注入的数值
 	// BaseDamage: 招式基础动作值
 	float BaseDamage = Spec.GetSetByCallerMagnitude(CTags::Data::Damage::Base, false, -1.0f);
 	if (BaseDamage < 0.0f)
@@ -70,7 +94,7 @@ void UCDamageExecutionCalculation::Execute_Implementation(const FGameplayEffectC
 	float ChargeMultiplier = Spec.GetSetByCallerMagnitude(CTags::Data::Damage::ChargeMultiplier, false, 1.0f);
 	ChargeMultiplier = FMath::Max(ChargeMultiplier, 0.1f);
 
-	// 4. 统一伤害计算公式
+	// 5. 统一伤害计算公式
 	// 护甲减伤公式：实际受击比率 = 100 / (100 + 防御力)
 	const float DefenseFactor = 100.0f / (100.0f + TargetDefense);
 	float CalculatedDamage = BaseDamage * ChargeMultiplier * DefenseFactor;
@@ -78,7 +102,7 @@ void UCDamageExecutionCalculation::Execute_Implementation(const FGameplayEffectC
 	// 保底伤害为 1 点
 	CalculatedDamage = FMath::Max(CalculatedDamage, 1.0f);
 
-	// 5. 将计算出的伤害通过 Additive -CalculatedDamage 输出扣除目标 Health
+	// 6. 将计算出的伤害通过 Additive -CalculatedDamage 输出扣除目标 Health
 	OutExecutionOutput.AddOutputModifier(
 		FGameplayModifierEvaluatedData(UCBaseAttributeSet::GetHealthAttribute(), EGameplayModOp::Additive, -CalculatedDamage)
 	);

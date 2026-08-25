@@ -27,7 +27,27 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 		return false;
 	}
 
-	// 1. 创建并装配 EffectContext
+	// 1. 【最高优先级】完美闪避检测 (PerfectDodge)：
+	// 若目标处于完美闪避判定窗口，派发完美闪避事件并彻底阻断后续伤害、受击打断与受击动画
+	if (TargetASC->HasMatchingGameplayTag(CTags::Abilities::State::PerfectDodge))
+	{
+		FGameplayEventData Payload;
+		Payload.EventTag = CTags::Event::Combat::PerfectDodgeTriggered;
+		Payload.Instigator = SourceActor;
+		Payload.Target = TargetActor;
+
+		TargetASC->HandleGameplayEvent(CTags::Event::Combat::PerfectDodgeTriggered, &Payload);
+		return false;
+	}
+
+	// 2. 【次高优先级】普通无敌状态检测 (Invincible)：
+	// 若目标处于翻滚无敌帧或起身保护等状态，完全免疫伤害与受击表现
+	if (TargetASC->HasMatchingGameplayTag(CTags::Abilities::State::Invincible))
+	{
+		return false;
+	}
+
+	// 3. 【常规受击结算】创建并装配 EffectContext
 	FGameplayEffectContextHandle ContextHandle = SourceASC->MakeEffectContext();
 	ContextHandle.AddInstigator(SourceActor, SourceActor);
 	if (DamageParams.HitResult.bBlockingHit || DamageParams.HitResult.Time > 0.0f)
@@ -66,15 +86,17 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 		TargetASC->CancelAbilities(&AttackCancelTags);
 	}
 
-	// 4. 触发受击 GameplayCue (广播给全端: Server, AutonomousProxy, SimulatedProxy 播放受击动画与反馈)
-	if (DamageParams.HitReaction != EHitReactionLevel::None)
+	// 4. 触发受击与卡肉表现 GameplayCue (广播给全端: Server, AutonomousProxy, SimulatedProxy)
+	if (DamageParams.HitReaction != EHitReactionLevel::None || DamageParams.HitStopDuration > 0.0f)
 	{
-		UE_LOG(LogTemp,Display,TEXT("GameplayCue is activate"))
+		// UE_LOG(LogTemp,Display,TEXT("GameplayCue is activate"))
 		FGameplayCueParameters CueParams;
 		CueParams.EffectCauser = SourceActor;
 		CueParams.Instigator = SourceActor;
 		CueParams.SourceObject = SourceActor;
 		CueParams.RawMagnitude = static_cast<float>(DamageParams.HitReaction);
+		// 将卡肉时长注入 NormalizedMagnitude，交由各端本地表现层执行局部骨骼动画慢放/顿帧
+		CueParams.NormalizedMagnitude = DamageParams.HitStopDuration;
 		CueParams.EffectContext = ContextHandle;
 		if (DamageParams.HitResult.bBlockingHit)
 		{
@@ -99,53 +121,12 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 	TargetHitPayload.ContextHandle = ContextHandle;
 	TargetASC->HandleGameplayEvent(CTags::Event::Combat::Hit, &TargetHitPayload);
 
-	// 6. 触发卡肉/打击感顿帧 (HitStop)
-	if (DamageParams.HitStopDuration > 0.0f)
-	{
-		TriggerHitStop(SourceActor, TargetActor, DamageParams.HitStopDuration, DamageParams.HitStopTimeDilation);
-	}
-
 	return true;
 }
 
 void UCCombatDamageLibrary::TriggerHitStop(AActor* Attacker, AActor* Victim, float Duration, float TimeDilation)
 {
-	if (!Attacker && !Victim) return;
-
-	UWorld* World = Attacker ? Attacker->GetWorld() : (Victim ? Victim->GetWorld() : nullptr);
-	if (!World) return;
-
-	// 设置时间膨胀（顿帧慢动作）
-	const float ClampedDilation = FMath::Clamp(TimeDilation, 0.001f, 1.0f);
-
-	TWeakObjectPtr<AActor> WeakAttacker = Attacker;
-	TWeakObjectPtr<AActor> WeakVictim = Victim;
-
-	if (Attacker)
-	{
-		Attacker->CustomTimeDilation = ClampedDilation;
-	}
-	if (Victim)
-	{
-		Victim->CustomTimeDilation = ClampedDilation;
-	}
-
-	// 利用世界 Timer 在 Duration 之后恢复时间膨胀
-	FTimerDelegate TimerDel;
-	TimerDel.BindLambda([WeakAttacker, WeakVictim]()
-	{
-		if (AActor* Act = WeakAttacker.Get())
-		{
-			Act->CustomTimeDilation = 1.0f;
-		}
-		if (AActor* Vic = WeakVictim.Get())
-		{
-			Vic->CustomTimeDilation = 1.0f;
-		}
-	});
-
-	FTimerHandle HitStopTimerHandle;
-	World->GetTimerManager().SetTimer(HitStopTimerHandle, TimerDel, Duration, false);
+	// 废弃直接修改 Actor->CustomTimeDilation 的物理级卡肉，防止多人网络同步时移动组件出现位置撕裂与拉回
 }
 
 void UCCombatDamageLibrary::ApplyKnockback(AActor* Victim, const FVector& KnockbackDirection, float ImpulseStrength)

@@ -41,6 +41,14 @@ void UCAttackTraceWindow::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSeq
 
 	// 3. 第一帧立即执行一次检测（应对起手瞬击）
 	PerformTrace(MeshComp, CombatComp);
+
+	// 4. 触发普攻刀光拖尾 GameplayCue (持续型)
+	if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(OwnerActor))
+	{
+		FGameplayCueParameters CueParams;
+		CueParams.Instigator = OwnerActor;
+		ASC->AddGameplayCue(CTags::GameplayCue::Combat::WeaponTrail, CueParams);
+	}
 }
 
 void UCAttackTraceWindow::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference)
@@ -72,6 +80,12 @@ void UCAttackTraceWindow::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSeque
 	if (UCCombatComponent* CombatComp = OwnerActor->FindComponentByClass<UCCombatComponent>())
 	{
 		CombatComp->ResetWeaponTraceState();
+	}
+
+	// 移除刀光拖尾 GameplayCue
+	if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(OwnerActor))
+	{
+		ASC->RemoveGameplayCue(CTags::GameplayCue::Combat::WeaponTrail);
 	}
 }
 
@@ -239,7 +253,7 @@ void UCAttackTraceWindow::PerformTrace(USkeletalMeshComponent* MeshComp, UCComba
 		if (bActiveDebug)
 		{
 			DrawDebugSphere(World, Hit.ImpactPoint, TraceRadius, 8, FColor::Green, false, ActualDuration + 0.5f);
-			UE_LOG(LogTemp, Display, TEXT("[AttackTrace Hit] %s"), *HitActor->GetName());
+			// UE_LOG(LogTemp, Display, TEXT("[AttackTrace Hit] %s"), *HitActor->GetName());
 		}
 
 		// 将命中数据通过 GameplayEvent 通知给角色的 GAS Ability

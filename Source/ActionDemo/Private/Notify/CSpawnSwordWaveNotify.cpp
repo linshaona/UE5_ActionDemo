@@ -118,13 +118,20 @@ void UCSpawnSwordWaveNotify::Notify(USkeletalMeshComponent* MeshComp, UAnimSeque
 		const int32 HandledCount = ASC->HandleGameplayEvent(EventTag, &Payload);
 		bHandledByGAS = (HandledCount > 0);
 
-		UE_LOG(LogTemp, Log, TEXT("[%s] UCSpawnSwordWaveNotify: Sent GameplayEvent '%s' to ASC (HandledCount: %d)."),
-			*GetNameSafe(OwnerActor), *EventTag.ToString(), HandledCount);
+		// 触发剑气出招斩击瞬间的 Burst GameplayCue
+		FGameplayCueParameters CueParams;
+		CueParams.Instigator = OwnerActor;
+		CueParams.Location = PreviewSpawnLocation;
+		CueParams.Normal = PreviewSpawnRotation.Vector();
+		ASC->ExecuteGameplayCue(CTags::GameplayCue::Combat::SwordWaveBurst, CueParams);
+
+		// UE_LOG(LogTemp, Log, TEXT("[%s] UCSpawnSwordWaveNotify: Sent GameplayEvent '%s' to ASC (HandledCount: %d)."),
+			//*GetNameSafe(OwnerActor), *EventTag.ToString(), HandledCount);
 	}
 	else
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s] UCSpawnSwordWaveNotify: Failed to send event! ASC: %s, EventTag: %s"),
-			*GetNameSafe(OwnerActor), ASC ? TEXT("Valid") : TEXT("Null"), *EventTag.ToString());
+		 // UE_LOG(LogTemp, Warning, TEXT("[%s] UCSpawnSwordWaveNotify: Failed to send event! ASC: %s, EventTag: %s"),
+			// *GetNameSafe(OwnerActor), ASC ? TEXT("Valid") : TEXT("Null"), *EventTag.ToString());
 	}
 
 	// 4. 独立直出备用模式 (仅在权威端且未通过 GAS 处理时直接生成)

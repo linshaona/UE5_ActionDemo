@@ -92,13 +92,13 @@ void UCCombatComponent::ServerSwitchAttackMode_Implementation(int32 NewMode)
 
 void UCCombatComponent::OnRep_CurAtkMode(int32 OldMode)
 {
-	UE_LOG(LogTemp, Display, TEXT("[%s] Attack Mode Changed: %d -> %d"), *GetNameSafe(GetOwner()), OldMode, CurAtkMode);
+	// UE_LOG(LogTemp, Display, TEXT("[%s] Attack Mode Changed: %d -> %d"), *GetNameSafe(GetOwner()), OldMode, CurAtkMode);
 	OnAttackModeChanged.Broadcast(CurAtkMode, OldMode);
 }
 
 void UCCombatComponent::OnRep_WaveComboIndex(int32 OldIndex)
 {
-	UE_LOG(LogTemp, Verbose, TEXT("[%s] WaveComboIndex Replicated: %d -> %d"), *GetNameSafe(GetOwner()), OldIndex, WaveComboIndex);
+	// UE_LOG(LogTemp, Verbose, TEXT("[%s] WaveComboIndex Replicated: %d -> %d"), *GetNameSafe(GetOwner()), OldIndex, WaveComboIndex);
 }
 
 void UCCombatComponent::AddAttackMode()
@@ -120,7 +120,7 @@ void UCCombatComponent::NormalAttack()
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
 	if (!ASC)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s] UCCombatComponent::NormalAttack: ASC is null!"), *GetNameSafe(GetOwner()));
+		// UE_LOG(LogTemp, Warning, TEXT("[%s] UCCombatComponent::NormalAttack: ASC is null!"), *GetNameSafe(GetOwner()));
 		return;
 	}
 
@@ -203,7 +203,7 @@ void UCCombatComponent::DoDodge()
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
 	if (!ASC)
 	{
-		UE_LOG(LogTemp, Display, TEXT("[%s] UCCombatComponent::DoDodge: Fail to find ASC"), *GetNameSafe(GetOwner()));
+		// UE_LOG(LogTemp, Display, TEXT("[%s] UCCombatComponent::DoDodge: Fail to find ASC"), *GetNameSafe(GetOwner()));
 		return;
 	}
 
@@ -216,7 +216,7 @@ void UCCombatComponent::OnWaveAttackInput()
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
 	if (!ASC)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s] UCCombatComponent::OnWaveAttackInput: ASC is null!"), *GetNameSafe(GetOwner()));
+		// UE_LOG(LogTemp, Warning, TEXT("[%s] UCCombatComponent::OnWaveAttackInput: ASC is null!"), *GetNameSafe(GetOwner()));
 		return;
 	}
 

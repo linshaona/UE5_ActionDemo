@@ -47,10 +47,10 @@ void ACBaseCharacter::GiveStartupAbilities()
 		{
 			FGameplayAbilitySpec AbilitySpec = FGameplayAbilitySpec(Ability);
 			GetAbilitySystemComponent()->GiveAbility(AbilitySpec);
-			UE_LOG(LogTemp, Display, TEXT("[%s] Granted Startup Ability: %s"), *GetName(), *Ability->GetName());
+			// UE_LOG(LogTemp, Display, TEXT("[%s] Granted Startup Ability: %s"), *GetName(), *Ability->GetName());
 		}
 	}
-	UE_LOG(LogTemp, Display, TEXT("[%s] GiveStartupAbilities completed (Total: %d)"), *GetName(), StartupAbilities.Num());
+	// UE_LOG(LogTemp, Display, TEXT("[%s] GiveStartupAbilities completed (Total: %d)"), *GetName(), StartupAbilities.Num());
 }
 
 void ACBaseCharacter::InitializeAttributes() const
@@ -59,7 +59,7 @@ void ACBaseCharacter::InitializeAttributes() const
 	
 	if (!IsValid(InitializeAttributesEffect))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s] InitializeAttributesEffect 未配置，跳过属性初始化！"), *GetName());
+		// UE_LOG(LogTemp, Warning, TEXT("[%s] InitializeAttributesEffect 未配置，跳过属性初始化！"), *GetName());
 		return;
 	}
 	

@@ -135,7 +135,7 @@ void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 
 	if (!MontageToPlay)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s] UCWaveAttack: No valid Montage configured for step %d!"), *GetNameSafe(PlayerCharacter), CurrentExecutingIndex);
+		// UE_LOG(LogTemp, Warning, TEXT("[%s] UCWaveAttack: No valid Montage configured for step %d!"), *GetNameSafe(PlayerCharacter), CurrentExecutingIndex);
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
@@ -213,11 +213,13 @@ void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	MontageTask->OnCompleted.AddDynamic(this, &ThisClass::OnMontageCompleted);
 	MontageTask->OnInterrupted.AddDynamic(this, &ThisClass::OnMontageInterrupted);
 	MontageTask->OnCancelled.AddDynamic(this, &ThisClass::OnMontageCancelled);
-	MontageTask->OnBlendOut.AddDynamic(this, &ThisClass::OnMontageBlendOut);
+	// 注意：故意不监听 OnBlendOut —— BlendOut 只是动画收尾融合阶段，动画并未真正结束。
+	// 若在此结束技能会立刻摘掉 Attacking/WaveAttacking 状态标签，导致收尾期间的按键
+	// 绕过预输入缓冲直接重新激活下一段（表现为上一刀没挥完就接下一刀）。
 	MontageTask->ReadyForActivation();
 
-	UE_LOG(LogTemp, Log, TEXT("[%s] WaveAttack Step %d Started (Montage: %s, Section: %s, Next Combo: %d)."),
-		*GetNameSafe(PlayerCharacter), CurrentExecutingIndex, *GetNameSafe(MontageToPlay), *SectionToPlay.ToString(), CombatComp->GetWaveComboIndex());
+	// UE_LOG(LogTemp, Log, TEXT("[%s] WaveAttack Step %d Started (Montage: %s, Section: %s, Next Combo: %d)."),
+		//*GetNameSafe(PlayerCharacter), CurrentExecutingIndex, *GetNameSafe(MontageToPlay), *SectionToPlay.ToString(), CombatComp->GetWaveComboIndex());
 }
 
 void UCWaveAttack::OnComboInputReceived(FGameplayEventData Payload)
@@ -233,7 +235,14 @@ void UCWaveAttack::JumpToNextStep()
 	UCCombatComponent* CombatComp = PlayerCharacter->GetCombatComponent();
 	if (!CombatComp) return;
 
-	// 关键防护（防跳招）：切段瞬间立即关闭当前连招窗口与清空预输入，避免连击在同1帧/短时间内重复触发下一段
+	// 第二道防线（防跳招）：仅当当前确实处于连招窗口时才允许切段。
+	// 过滤在窗口外到达的迟到的/重复的连招事件，防止快速连点时上一段尚未播完就被强制跳段。
+	if (!CombatComp->IsInWaveComboWindow())
+	{
+		return;
+	}
+
+	// 切段瞬间立即关闭当前连招窗口与清空预输入，避免连击在同1帧/短时间内重复触发下一段
 	CombatComp->OnWaveComboWindowEnd();
 	CombatComp->SetHasBufferedWaveAttack(false);
 	CombatComp->ClearWaveComboKeepTimer();
@@ -320,13 +329,13 @@ void UCWaveAttack::JumpToNextStep()
 			MontageTask->OnCompleted.AddDynamic(this, &ThisClass::OnMontageCompleted);
 			MontageTask->OnInterrupted.AddDynamic(this, &ThisClass::OnMontageInterrupted);
 			MontageTask->OnCancelled.AddDynamic(this, &ThisClass::OnMontageCancelled);
-			MontageTask->OnBlendOut.AddDynamic(this, &ThisClass::OnMontageBlendOut);
+			// 同 ActivateAbility：不监听 OnBlendOut，避免收尾融合阶段提前结束技能
 			MontageTask->ReadyForActivation();
 		}
 	}
 
-	UE_LOG(LogTemp, Log, TEXT("[%s] JumpToNextStep Executed: Step %d (Montage: %s, Section: %s, Next Combo: %d)"),
-		*GetNameSafe(PlayerCharacter), CurrentExecutingIndex, *GetNameSafe(MontageToPlay), *SectionToPlay.ToString(), CombatComp->GetWaveComboIndex());
+	// UE_LOG(LogTemp, Log, TEXT("[%s] JumpToNextStep Executed: Step %d (Montage: %s, Section: %s, Next Combo: %d)"),
+		//*GetNameSafe(PlayerCharacter), CurrentExecutingIndex, *GetNameSafe(MontageToPlay), *SectionToPlay.ToString(), CombatComp->GetWaveComboIndex());
 }
 
 void UCWaveAttack::OnHitEventReceived(FGameplayEventData Payload)
@@ -376,8 +385,8 @@ void UCWaveAttack::OnAttackHit_Implementation(const FGameplayEventData& Payload)
 				const float EffectiveMax = (MaxEnergy > 0.0f) ? MaxEnergy : 100.0f;
 				const float NewEnergy = FMath::Clamp(CurEnergy + CurrentConfig.MeleeEnergyRestoreAmount, 0.0f, EffectiveMax);
 				SourceASC->SetNumericAttributeBase(UCPlayerAttributeSet::GetChargeEnergyAttribute(), NewEnergy);
-				UE_LOG(LogTemp, Log, TEXT("[%s] Melee Hit Restore Energy: +%.1f (%.1f -> %.1f)"),
-					*GetNameSafe(GetAvatarActorFromActorInfo()), CurrentConfig.MeleeEnergyRestoreAmount, CurEnergy, NewEnergy);
+				// UE_LOG(LogTemp, Log, TEXT("[%s] Melee Hit Restore Energy: +%.1f (%.1f -> %.1f)"),
+					//*GetNameSafe(GetAvatarActorFromActorInfo()), CurrentConfig.MeleeEnergyRestoreAmount, CurEnergy, NewEnergy);
 			}
 		}
 	}
@@ -423,6 +432,24 @@ void UCWaveAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
 	}
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+
+	// 正常播完结束时，若收尾阶段（原 BlendOut 期间）仍有预输入缓存，立即衔接下一段，保证快速连点不丢输入。
+	// 注意：必须在 Super::EndAbility 之后执行——此时本 GA 已完全结束，
+	// TryActivateAbilitiesByTag 走全新激活流程，不会触发 bRetriggerInstancedAbility 的重入问题；
+	// 且被闪避/受击打断 (bWasCancelled = true) 时绝不自动衔接。
+	if (!bWasCancelled)
+	{
+		if (ACPlayerCharacter* PC = Cast<ACPlayerCharacter>(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr))
+		{
+			if (UCCombatComponent* CombatComp = PC->GetCombatComponent())
+			{
+				if (CombatComp->HasBufferedWaveAttack())
+				{
+					CombatComp->TriggerWaveAttack();
+				}
+			}
+		}
+	}
 }
 
 void UCWaveAttack::OnMontageCompleted()
@@ -438,11 +465,6 @@ void UCWaveAttack::OnMontageInterrupted()
 void UCWaveAttack::OnMontageCancelled()
 {
 	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
-}
-
-void UCWaveAttack::OnMontageBlendOut()
-{
-	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
 }
 
 void UCWaveAttack::OnSpawnSwordWaveEventReceived(FGameplayEventData Payload)
@@ -461,21 +483,21 @@ void UCWaveAttack::SpawnSwordWave()
 	AActor* AvatarActor = GetAvatarActorFromActorInfo();
 	if (!AvatarActor)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("UCWaveAttack::SpawnSwordWave failed: AvatarActor is null!"));
+		// UE_LOG(LogTemp, Warning, TEXT("UCWaveAttack::SpawnSwordWave failed: AvatarActor is null!"));
 		return;
 	}
 
 	if (!CurrentConfig.bSpawnSwordWave)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s] UCWaveAttack: Step %d has bSpawnSwordWave = false! Please check GA_WaveAttack AttackConfigs."),
-			*GetNameSafe(AvatarActor), CurrentExecutingIndex);
+		// UE_LOG(LogTemp, Warning, TEXT("[%s] UCWaveAttack: Step %d has bSpawnSwordWave = false! Please check GA_WaveAttack AttackConfigs."),
+			//*GetNameSafe(AvatarActor), CurrentExecutingIndex);
 		return;
 	}
 
 	if (!CurrentConfig.SwordWaveClass)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s] UCWaveAttack: Step %d SwordWaveClass is None! Please configure SwordWaveClass (e.g. BP_Wave / BP_SwrdWaveActor) in GA_WaveAttack."),
-			*GetNameSafe(AvatarActor), CurrentExecutingIndex);
+		// UE_LOG(LogTemp, Warning, TEXT("[%s] UCWaveAttack: Step %d SwordWaveClass is None! Please configure SwordWaveClass (e.g. BP_Wave / BP_SwrdWaveActor) in GA_WaveAttack."),
+			//*GetNameSafe(AvatarActor), CurrentExecutingIndex);
 		return;
 	}
 
@@ -583,7 +605,7 @@ void UCWaveAttack::SpawnSwordWave()
 			SwordWave->SetEnergyRestoreGEClass(CurrentConfig.SwordWaveEnergyRestoreGEClass);
 		}
 
-		UE_LOG(LogTemp, Log, TEXT("[%s] SpawnSwordWave at Step %d (Class: %s, Damage: %.1f, EnergyRestore: %.1f)"),
-			*GetNameSafe(AvatarActor), CurrentExecutingIndex, *GetNameSafe(CurrentConfig.SwordWaveClass), WaveParams.BaseDamage, SwordWave->GetEnergyRestoreAmount());
+		// UE_LOG(LogTemp, Log, TEXT("[%s] SpawnSwordWave at Step %d (Class: %s, Damage: %.1f, EnergyRestore: %.1f)"),
+			//*GetNameSafe(AvatarActor), CurrentExecutingIndex, *GetNameSafe(CurrentConfig.SwordWaveClass), WaveParams.BaseDamage, SwordWave->GetEnergyRestoreAmount());
 	}
 }

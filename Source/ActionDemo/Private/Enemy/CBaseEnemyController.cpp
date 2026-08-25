@@ -62,9 +62,9 @@ void ACBaseEnemyController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus
 
 	const bool bSensed = Stimulus.WasSuccessfullySensed();
 
-	UE_LOG(LogTemp, Warning,
-		TEXT("Perception: %s  Sensed: %s"),
-		*Actor->GetName(),
-		bSensed ? TEXT("TRUE") : TEXT("FALSE"));
+	// UE_LOG(LogTemp, Warning,
+	// 	TEXT("Perception: %s  Sensed: %s"),
+	// 	*Actor->GetName(),
+	// 	bSensed ? TEXT("TRUE") : TEXT("FALSE"));
 }
 
