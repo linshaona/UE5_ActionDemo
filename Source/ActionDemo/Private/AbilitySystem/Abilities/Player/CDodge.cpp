@@ -36,10 +36,14 @@ void UCDodge::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGa
 
 	bHasTriggeredPerfectDodge = false;
 
-	// UE_LOG(LogTemp, Display, TEXT("Dodge ability is called"));
-	ACPlayerCharacter* PlayerCharacter = Cast<ACPlayerCharacter>(ActorInfo->AvatarActor.Get());
+	AActor* AvatarActor = ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr;
+	const FString NetRoleStr = AvatarActor ? (AvatarActor->HasAuthority() ? TEXT("Server") : TEXT("Client")) : TEXT("Unknown");
+	UE_LOG(LogTemp, Warning, TEXT("[CDodge::ActivateAbility][%s] Activated for Actor [%s]"), *NetRoleStr, *GetNameSafe(AvatarActor));
+
+	ACPlayerCharacter* PlayerCharacter = Cast<ACPlayerCharacter>(AvatarActor);
 	if (!PlayerCharacter || !CommitAbility(Handle, ActorInfo, ActivationInfo) || !DodgeMontage)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[CDodge::ActivateAbility][%s] Failed to commit or missing montage/character! Ending ability..."), *NetRoleStr);
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
@@ -105,7 +109,28 @@ void UCDodge::OnPerfectDodgeTriggered(FGameplayEventData Payload)
 		return;
 	}
 
-	// 1. 服务端派发 GameplayCue 同步全端表现 (GC_PerfectDodge 自动复制到所有客户端执行本地蒙太奇与慢动作)
+	// 1. 服务端应用完美闪避专属 GameplayEffect (GE)
+	// GAS 底层会自动将该 GE 的状态、赋予的 Tags 和属性变更同步/复制到客户端
+	if (PerfectDodgeEffectClass && HasAuthority(&CurrentActivationInfo))
+	{
+		FGameplayEffectContextHandle EffectContext = ASC->MakeEffectContext();
+		EffectContext.AddInstigator(AvatarActor, AvatarActor);
+		EffectContext.AddSourceObject(this);
+
+		const FGameplayEffectSpecHandle SpecHandle = ASC->MakeOutgoingSpec(
+			PerfectDodgeEffectClass,
+			GetAbilityLevel(), 
+			EffectContext
+		);
+
+		if (SpecHandle.IsValid())
+		{
+			ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+			UE_LOG(LogTemp, Display, TEXT("[%s] Perfect Dodge GE Applied: %s"), *GetNameSafe(AvatarActor), *GetNameSafe(PerfectDodgeEffectClass));
+		}
+	}
+
+	// 2. 服务端派发 GameplayCue 同步全端表现 (GC_PerfectDodge 自动复制到所有客户端执行本地 Jump Section 与慢动作)
 	FGameplayCueParameters CueParams;
 	CueParams.Instigator = AvatarActor;
 	CueParams.SourceObject = AvatarActor;
@@ -114,37 +139,7 @@ void UCDodge::OnPerfectDodgeTriggered(FGameplayEventData Payload)
 	CueParams.NormalizedMagnitude = 0.25f; // 慢动作持续时间 (真实秒数)
 
 	ASC->ExecuteGameplayCue(CTags::GameplayCue::Combat::PerfectDodgeCue, CueParams);
-
-	// 2. 服务端切换蒙太奇以同步实际生命周期与 Notify 窗口
-	if (PerfectDodgeMontage)
-	{
-		if (MontageTask)
-		{
-			MontageTask->OnCompleted.RemoveAll(this);
-			MontageTask->OnInterrupted.RemoveAll(this);
-			MontageTask->OnCancelled.RemoveAll(this);
-			MontageTask->OnBlendOut.RemoveAll(this);
-			MontageTask->EndTask();
-			MontageTask = nullptr;
-		}
-
-		MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
-			this,
-			NAME_None,
-			PerfectDodgeMontage,
-			PlayRate,
-			CurrentDodgeSectionName
-		);
-
-		if (MontageTask)
-		{
-			MontageTask->OnCompleted.AddDynamic(this, &UCDodge::OnMontageCompleted);
-			MontageTask->OnInterrupted.AddDynamic(this, &UCDodge::OnMontageInterrupted);
-			MontageTask->OnCancelled.AddDynamic(this, &UCDodge::OnMontageCancelled);
-			MontageTask->OnBlendOut.AddDynamic(this, &UCDodge::OnMontageBlendOut);
-			MontageTask->ReadyForActivation();
-		}
-	}
+	UE_LOG(LogTemp, Warning, TEXT("[%s] Perfect Dodge Triggered!"), *GetNameSafe(AvatarActor));
 }
 
 void UCDodge::OnMontageCompleted()

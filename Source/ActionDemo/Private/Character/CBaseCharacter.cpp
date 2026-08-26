@@ -4,6 +4,9 @@
 #include "ActionDemo/Public/Character/CBaseCharacter.h"
 
 #include "AbilitySystemComponent.h"
+#include "AbilitySystem/CBaseAttributeSet.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameplayAbilitySpec.h"
 #include "MaterialStatsCommon.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -68,11 +71,29 @@ void ACBaseCharacter::InitializeAttributes() const
 	GetAbilitySystemComponent()->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
 }
 
+void ACBaseCharacter::BindHealthChangeListener()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	UCBaseAttributeSet* BaseAS = Cast<UCBaseAttributeSet>(GetAttributeSet());
+	if (!ASC || !BaseAS) return;
+
+	// 先移除旧监听再重新绑定，防止重复 Possess / OnRep 时叠加注册
+	FOnGameplayAttributeValueChange& HealthDelegate = ASC->GetGameplayAttributeValueChangeDelegate(BaseAS->GetHealthAttribute());
+	HealthDelegate.RemoveAll(this);
+	HealthDelegate.AddUObject(this, &ACBaseCharacter::OnHealthChanged);
+}
+
 void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeChangeData)
 {
+	// 死亡技能(GA_Dead)的激活由 UCBaseAttributeSet::PostGameplayEffectExecute 在服务端统一派发，
+	// 这里只负责在各端维护本地存活标记，供表现层(GetAlive/OnRep_Alive)使用
 	if (AttributeChangeData.NewValue <= 0.0f)
 	{
-		//HandleDeath();
+		SetAlive(false);
+	}
+	else if (AttributeChangeData.OldValue <= 0.0f)
+	{
+		SetAlive(true);
 	}
 }
 
@@ -98,6 +119,26 @@ void ACBaseCharacter::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>
 UAbilitySystemComponent* ACBaseCharacter::GetAbilitySystemComponent() const
 {
 	return nullptr;
+}
+
+void ACBaseCharacter::EnableRagdollPhysics()
+{
+	// 关闭胶囊体碰撞
+	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
+	{
+		Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Capsule->SetCollisionResponseToAllChannels(ECR_Ignore);
+	}
+
+	// 开启 Mesh 的 Ragdoll 物理模拟
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		MeshComp->SetCollisionProfileName(TEXT("Ragdoll"));
+		MeshComp->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+		MeshComp->SetSimulatePhysics(true);
+		MeshComp->WakeAllRigidBodies();
+		MeshComp->bBlendPhysics = true;
+	}
 }
 
 

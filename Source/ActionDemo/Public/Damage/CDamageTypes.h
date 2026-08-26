@@ -25,6 +25,12 @@ enum class EHitReactionLevel : uint8
 };
 
 /**
+ * 大击杀死亡的致死伤害阈值：致死伤害 >= 该值，或致死一击的受击等级 >= Heavy 时，
+ * 死亡表现按大击杀死亡 (Large Death, AM_Large_Death) 处理（见 UCBaseAttributeSet::TryTriggerDeath）
+ */
+constexpr float CLargeDeathDamageThreshold = 50.0f;
+
+/**
  * 统一的伤害描述参数包 (Damage Context & Params)
  * 封装动作值、蓄力加成、卡肉顿帧与碰撞信息，解耦具体 Ability 与通用结算
  */

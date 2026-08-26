@@ -3,6 +3,7 @@
 #include "AbilitySystem/Abilities/Player/CSprint.h"
 
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
+#include "AbilitySystem/CPlayerAttributeSet.h"
 #include "AbilitySystemComponent.h"
 #include "Character/CPlayerCharacter.h"
 #include "Components/CCharacterMovementComponent.h"
@@ -61,6 +62,14 @@ void UCSprint::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FG
 		}
 	}
 
+	// 监听体力（Stamina）属性变化，耗尽时自动打断冲刺
+	if (ActorInfo->AbilitySystemComponent.IsValid())
+	{
+		StaminaChangedDelegateHandle = ActorInfo->AbilitySystemComponent->GetGameplayAttributeValueChangeDelegate(
+			UCPlayerAttributeSet::GetStaminaAttribute()
+		).AddUObject(this, &UCSprint::OnStaminaChanged);
+	}
+
 	// 创建 WaitGameplayEvent 任务监听按键松开/结束事件
 	WaitInputCompleteTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
 		this,
@@ -86,6 +95,15 @@ void UCSprint::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGamepl
 		WaitInputCompleteTask = nullptr;
 	}
 
+	// 解除体力属性监听
+	if (StaminaChangedDelegateHandle.IsValid() && ActorInfo && ActorInfo->AbilitySystemComponent.IsValid())
+	{
+		ActorInfo->AbilitySystemComponent->GetGameplayAttributeValueChangeDelegate(
+			UCPlayerAttributeSet::GetStaminaAttribute()
+		).Remove(StaminaChangedDelegateHandle);
+		StaminaChangedDelegateHandle.Reset();
+	}
+
 	// 移除持续消耗体力的 GE
 	if (CostGEHandle.IsValid() && ActorInfo && ActorInfo->AbilitySystemComponent.IsValid())
 	{
@@ -102,13 +120,48 @@ void UCSprint::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGamepl
 			{
 				MoveComp->SetWantsToSprint(false);
 			}
+
+			// 如果是被体力耗尽等打断退出的，重置长按状态，必须松开按键重新按下才能再次冲刺
+			if (bWasCancelled)
+			{
+				PlayerChar->bSprintHoldQualified = false;
+			}
 		}
 	}
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }
 
+bool UCSprint::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags) const
+{
+	if (!Super::CheckCost(Handle, ActorInfo, OptionalRelevantTags))
+	{
+		return false;
+	}
+
+	// 确保当前体力大于 0 才能开启冲刺
+	if (ActorInfo && ActorInfo->AbilitySystemComponent.IsValid())
+	{
+		bool bFound = false;
+		const float CurrentStamina = ActorInfo->AbilitySystemComponent->GetGameplayAttributeValue(UCPlayerAttributeSet::GetStaminaAttribute(), bFound);
+		if (bFound && CurrentStamina <= 0.0f)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
 void UCSprint::OnSprintInputCompleted(FGameplayEventData Payload)
 {
 	EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, false);
+}
+
+void UCSprint::OnStaminaChanged(const FOnAttributeChangeData& ChangeData)
+{
+	if (ChangeData.NewValue <= 0.0f)
+	{
+		EndAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, true, true);
+	}
 }

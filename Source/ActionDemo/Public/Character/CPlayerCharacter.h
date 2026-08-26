@@ -120,10 +120,12 @@ protected:
 	TSubclassOf<UGameplayEffect> GE_StaminaRegen;
 
 	// Sprint and Dodge(Keyboard)
+public:
 	bool bSprintPressed = false;
 	bool bHasMoveInput = false;
 	bool bCanDodge = true;
 	bool bSprintHoldQualified = false;
+protected:
 
 	// Turn In Place 统一蒙太奇资产配置（包含各转向 Section）
 	UPROPERTY(EditDefaultsOnly, Category="Turn In Place")

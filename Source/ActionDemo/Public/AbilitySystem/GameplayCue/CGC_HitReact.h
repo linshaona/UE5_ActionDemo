@@ -27,9 +27,13 @@ public:
 	virtual bool OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const override;
 
 protected:
-	/** 默认受击动画蒙太奇 (4方向 Section: F_0, B_180, F_L_90, F_R_90) */
+	/** 默认受击动画蒙太奇 (轻/中受击, 4方向 Section: F_0, B_180, F_L_90, F_R_90) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HitReact")
 	TObjectPtr<UAnimMontage> DefaultHitMontage;
+
+	/** 重受击动画蒙太奇 (Heavy / 大退硬直, 4方向 Section: F_0, B_180, F_L_90, F_R_90) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HitReact")
+	TObjectPtr<UAnimMontage> HeavyHitMontage;
 
 	/**
 	 * 解析受击蒙太奇虚函数，支持子类/蓝图覆盖扩展

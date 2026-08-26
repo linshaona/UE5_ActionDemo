@@ -126,6 +126,8 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Miss);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SpawnSwordWave);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodgeTriggered);
+			// 死亡事件：由属性集在服务端血量归零时派发，EventMagnitude 携带致死伤害量
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dead);
 		}
 	}
 
@@ -136,6 +138,8 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Base);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(ChargeMultiplier);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Poise);
+			// 受击等级 (EHitReactionLevel)：随伤害 Spec 注入，致死结算时用于判定大击杀死亡
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReaction);
 		}
 		namespace Cooldown
 		{
@@ -151,6 +155,8 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(WeaponTrail);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SwordWaveBurst);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodgeCue);
+			// 死亡表现 Cue：全端本地播放死亡蒙太奇并进布娃娃
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dead);
 		}
 	}
 }

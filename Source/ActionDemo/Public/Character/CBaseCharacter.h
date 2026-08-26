@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "AbilitySystemInterface.h"
 #include "AttributeSet.h"
+#include "Damage/CDamageTypes.h"
 #include "GameFramework/Character.h"
 #include "CBaseCharacter.generated.h"
 
@@ -39,11 +40,16 @@ protected:
 	void InitializeAttributes() const; 
 	
 	void OnHealthChanged(const FOnAttributeChangeData& AttributeChangeData);
+
+	/** 将 OnHealthChanged 绑定到 ASC 的 Health 属性变化委托上（在 InitAbilityActorInfo 之后调用） */
+	void BindHealthChangeListener();
 	
 	
 private:
+	// 存活标记：出生即视为存活（死亡时由 OnHealthChanged 置 false）。
+	// 输入层守卫依赖该标记，初始必须为 true，防止属性初始化前的窗口期误拦输入
 	UPROPERTY(ReplicatedUsing = OnRep_Alive)
-	bool bAlive{false};
+	bool bAlive{true};
 	
 	UPROPERTY(EditDefaultsOnly,Category = "Abilities")
 	TArray<TSubclassOf<UGameplayAbility>> StartupAbilities;
@@ -59,6 +65,9 @@ public:
 	void SetAlive(const bool&Value){bAlive=Value;}
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	virtual UAttributeSet* GetAttributeSet() const {return nullptr;};
+
+	/** 开启布娃娃物理并关闭胶囊体碰撞（死亡表现，各端可本地调用，由死亡 GameplayCue 触发） */
+	void EnableRagdollPhysics();
 	
 protected:
 	

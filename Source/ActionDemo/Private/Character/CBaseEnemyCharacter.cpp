@@ -70,6 +70,9 @@ void ACBaseEnemyCharacter::BeginPlay()
 		// 1. 绑定 ActorInfo（AI 敌人 OwnerActor 和 AvatarActor 均为 this）
 		AbilitySystemComponent->InitAbilityActorInfo(this, this);
 
+		// 监听生命值变化以维护存活标记
+		BindHealthChangeListener();
+
 		// 2. 广播初始化委托供 UI / 蓝图绑定
 		OnASCInitialized.Broadcast(AbilitySystemComponent, AttributeSet);
 

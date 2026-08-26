@@ -223,22 +223,26 @@ void UCCombatComponent::OnWaveAttackInput()
 	// 1. 如果当前正处于连段窗口中，立即直接触发下一段攻击
 	if (bInWaveComboWindow)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s] OnWaveAttackInput: PATH 1 - InWindow=true, triggering immediately"), *GetNameSafe(GetOwner()));
 		bHasBufferedWaveAttack = false;
 		TriggerWaveAttack();
 		return;
 	}
 
 	// 2. 如果当前正在执行攻击 (拥有 Attacking 或 WaveAttacking 状态 Tag)，且尚未开启窗口：记录预输入
-	const bool bIsAttacking = ASC->HasMatchingGameplayTag(CTags::Action::State::Attacking)
-		|| ASC->HasMatchingGameplayTag(CTags::Action::State::WaveAttacking);
+	const bool bHasAttacking = ASC->HasMatchingGameplayTag(CTags::Action::State::Attacking);
+	const bool bHasWaveAttacking = ASC->HasMatchingGameplayTag(CTags::Action::State::WaveAttacking);
+	const bool bIsAttacking = bHasAttacking || bHasWaveAttacking;
 
 	if (bIsAttacking)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s] OnWaveAttackInput: PATH 2 - Buffering (Attacking=%d, WaveAttacking=%d, InWindow=%d)"), *GetNameSafe(GetOwner()), bHasAttacking, bHasWaveAttacking, bInWaveComboWindow);
 		bHasBufferedWaveAttack = true;
 		return;
 	}
 
 	// 3. 非攻击期（例如自由移动、翻滚结束、或连段保留期）：直接触发攻击
+	UE_LOG(LogTemp, Warning, TEXT("[%s] OnWaveAttackInput: PATH 3 - Not attacking, direct trigger (Attacking=%d, WaveAttacking=%d, InWindow=%d)"), *GetNameSafe(GetOwner()), bHasAttacking, bHasWaveAttacking, bInWaveComboWindow);
 	TriggerWaveAttack();
 }
 
@@ -261,6 +265,7 @@ void UCCombatComponent::TriggerWaveAttack()
 	// 关键：如果 WaveAttack GA 已经处于激活状态（正在播放某段攻击），向其发送 GameplayEvent 触发原 GA 内的 Section 跳转！
 	if (ASC->HasMatchingGameplayTag(CTags::Action::State::WaveAttacking))
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s] TriggerWaveAttack: GA active, sending HandleGameplayEvent (InWindow=%d, ComboIdx=%d)"), *GetNameSafe(GetOwner()), bInWaveComboWindow, WaveComboIndex);
 		FGameplayEventData Payload;
 		Payload.Instigator = GetOwner();
 		Payload.EventTag = CTags::Input::WaveAttack;
@@ -269,6 +274,7 @@ void UCCombatComponent::TriggerWaveAttack()
 	}
 
 	// 否则，说明 GA 当前未运行（首段攻击 / 翻滚后接招 / 动画播完后在1.5s内接招），通过 Tag 激活 GA
+	UE_LOG(LogTemp, Warning, TEXT("[%s] TriggerWaveAttack: GA not active, TryActivateAbilitiesByTag (InWindow=%d, ComboIdx=%d)"), *GetNameSafe(GetOwner()), bInWaveComboWindow, WaveComboIndex);
 	FGameplayTagContainer TagContainer;
 	TagContainer.AddTag(CTags::Input::WaveAttack);
 	ASC->TryActivateAbilitiesByTag(TagContainer);
@@ -314,20 +320,23 @@ void UCCombatComponent::ClearWaveComboKeepTimer()
 
 void UCCombatComponent::OnWaveComboWindowBegin()
 {
+	UE_LOG(LogTemp, Warning, TEXT("[%s] OnWaveComboWindowBegin: InWindow %d->true, Buffered=%d, ComboIdx=%d"), *GetNameSafe(GetOwner()), bInWaveComboWindow, bHasBufferedWaveAttack, WaveComboIndex);
 	bInWaveComboWindow = true;
+}
 
-	// 连段窗口开启：若之前存在预输入，自动消耗并立即衔接下一段攻击
+void UCCombatComponent::OnWaveComboWindowEnd()
+{
+	UE_LOG(LogTemp, Warning, TEXT("[%s] OnWaveComboWindowEnd: InWindow %d->false, Buffered=%d, ComboIdx=%d"), *GetNameSafe(GetOwner()), bInWaveComboWindow, bHasBufferedWaveAttack, WaveComboIndex);
+	bInWaveComboWindow = false;
+
 	if (bHasBufferedWaveAttack)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s] OnWaveComboWindowEnd: Consuming buffered input, calling TriggerWaveAttack"), *GetNameSafe(GetOwner()));
 		bHasBufferedWaveAttack = false;
 		TriggerWaveAttack();
 	}
 }
 
-void UCCombatComponent::OnWaveComboWindowEnd()
-{
-	bInWaveComboWindow = false;
-}
 
 void UCCombatComponent::ClearPreInput()
 {

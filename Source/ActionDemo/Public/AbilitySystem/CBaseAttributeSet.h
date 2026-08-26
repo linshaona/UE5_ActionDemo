@@ -64,4 +64,8 @@ public:
 	ATTRIBUTE_ACCESSORS(ThisClass, Health);
 	ATTRIBUTE_ACCESSORS(ThisClass, MaxHealth);
 	ATTRIBUTE_ACCESSORS(ThisClass, Defense);
+
+private:
+	/** 服务端死亡判定：血量归零时派发 Event.Combat.Dead（EventMagnitude 携带大击杀结论），由 GA_Dead 的 AbilityTriggers 激活 */
+	void TryTriggerDeath(const struct FGameplayEffectModCallbackData& Data) const;
 };

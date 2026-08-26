@@ -30,8 +30,9 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Montage")
 	TObjectPtr<UAnimMontage> DodgeMontage;
 
-	UPROPERTY(EditAnywhere, Category = "Montage")
-	TObjectPtr<UAnimMontage> PerfectDodgeMontage;
+	/** 完美闪避触发时对自身应用的 GameplayEffect (例如恢复耐力/能量/赋予无敌与攻击Buff等，自动复制至客户端) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Effects")
+	TSubclassOf<UGameplayEffect> PerfectDodgeEffectClass;
 
 	UPROPERTY(EditAnywhere, Category = "Montage")
 	float PlayRate{1.3f};

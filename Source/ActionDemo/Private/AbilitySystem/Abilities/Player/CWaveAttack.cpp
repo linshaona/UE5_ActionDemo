@@ -93,6 +93,9 @@ void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		return;
 	}
 
+	UE_LOG(LogTemp, Warning, TEXT("[%s] ActivateAbility: ENTER - MontageTask=%d, InWindow=%d, ComboIdx=%d, Buffered=%d"),
+		*GetNameSafe(PlayerCharacter), MontageTask != nullptr, CombatComp->IsInWaveComboWindow(), CombatComp->GetWaveComboIndex(), CombatComp->HasBufferedWaveAttack());
+
 	// 1. 清空并关闭连段保留计时器
 	CombatComp->ClearWaveComboKeepTimer();
 	CombatComp->OnWaveComboWindowEnd();
@@ -239,8 +242,11 @@ void UCWaveAttack::JumpToNextStep()
 	// 过滤在窗口外到达的迟到的/重复的连招事件，防止快速连点时上一段尚未播完就被强制跳段。
 	if (!CombatComp->IsInWaveComboWindow())
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s] JumpToNextStep: BLOCKED - not in window (ComboIdx=%d)"), *GetNameSafe(PlayerCharacter), CombatComp->GetWaveComboIndex());
 		return;
 	}
+
+	UE_LOG(LogTemp, Warning, TEXT("[%s] JumpToNextStep: EXECUTING - InWindow=true, ComboIdx=%d, CurrentStep=%d"), *GetNameSafe(PlayerCharacter), CombatComp->GetWaveComboIndex(), CurrentExecutingIndex);
 
 	// 切段瞬间立即关闭当前连招窗口与清空预输入，避免连击在同1帧/短时间内重复触发下一段
 	CombatComp->OnWaveComboWindowEnd();

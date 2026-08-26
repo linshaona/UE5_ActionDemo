@@ -9,6 +9,7 @@
 
 class UAbilityTask_WaitGameplayEvent;
 class UGameplayEffect;
+struct FOnAttributeChangeData;
 
 /**
  * 冲刺 Gameplay Ability (CSprint)
@@ -30,6 +31,7 @@ public:
 protected:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
+	virtual bool CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
 
 	/** 冲刺期间持续消耗体力的 GameplayEffect（周期性/持续性消耗，可为空） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Sprint|Cost")
@@ -39,9 +41,14 @@ protected:
 	UFUNCTION()
 	void OnSprintInputCompleted(FGameplayEventData Payload);
 
+	/** 监听体力属性变化的回调（不加 UFUNCTION，直接供 ASC 内部原生委托绑定） */
+	void OnStaminaChanged(const FOnAttributeChangeData& ChangeData);
+
 private:
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_WaitGameplayEvent> WaitInputCompleteTask;
+
+	FDelegateHandle StaminaChangedDelegateHandle;
 
 	FActiveGameplayEffectHandle CostGEHandle;
 };

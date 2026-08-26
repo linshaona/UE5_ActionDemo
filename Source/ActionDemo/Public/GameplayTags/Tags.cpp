@@ -125,6 +125,7 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Miss,"CTags.Event.Combat.Miss","Miss Event Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SpawnSwordWave,"CTags.Event.Combat.SpawnSwordWave","Spawn Sword Wave Event Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodgeTriggered,"CTags.Event.Combat.PerfectDodgeTriggered","Perfect Dodge Triggered Event Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dead,"CTags.Event.Combat.Dead","Combat Death Event Tag");
 		}
 	}
 
@@ -135,6 +136,7 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Base, "CTags.Data.Damage.Base", "Base Damage Motion Value");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(ChargeMultiplier, "CTags.Data.Damage.ChargeMultiplier", "Charge Damage Multiplier");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Poise, "CTags.Data.Damage.Poise", "Poise / Stagger Damage");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReaction, "CTags.Data.Damage.HitReaction", "Hit Reaction Level (EHitReactionLevel) carried with the damage spec");
 		}
 		namespace Cooldown
 		{
@@ -150,6 +152,7 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(WeaponTrail, "GameplayCue.Combat.WeaponTrail", "Weapon Trail GameplayCue Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SwordWaveBurst, "GameplayCue.Combat.SwordWave.Burst", "Sword Wave Burst GameplayCue Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodgeCue, "GameplayCue.Combat.PerfectDodge", "Perfect Dodge Visual and Audio Cue");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dead, "GameplayCue.Combat.Dead", "Combat Death Visual Cue");
 		}
 	}
 }

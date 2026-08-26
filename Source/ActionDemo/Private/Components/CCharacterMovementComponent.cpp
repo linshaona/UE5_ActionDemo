@@ -83,6 +83,12 @@ UCCharacterMovementComponent::UCCharacterMovementComponent()
 	RotationRate = FRotator(0.0f, 500.0f, 0.0f);
 	MaxAcceleration = 1200.f;
 	GroundFriction = 8.f;
+
+	// ----------------------------------------------------------------------------------
+	// 根运动 (Root Motion) 网络预测与平滑配置
+	// ----------------------------------------------------------------------------------
+	bIgnoreClientMovementErrorChecksAndCorrection = false;
+	bAllowPhysicsRotationDuringAnimRootMotion = false;
 }
 
 void UCCharacterMovementComponent::BeginPlay()

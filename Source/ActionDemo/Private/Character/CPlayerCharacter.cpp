@@ -87,6 +87,9 @@ void ACPlayerCharacter::PossessedBy(AController* NewController)
 	GiveStartupAbilities();
 	InitializeAttributes();
 
+	// 监听生命值变化以维护存活标记
+	BindHealthChangeListener();
+
 	// 赋予并应用持续的体力自动恢复 GE (GE_StaminaRegen)
 	if (GE_StaminaRegen)
 	{
@@ -121,6 +124,7 @@ void ACPlayerCharacter::OnRep_PlayerState()
 
 	GetAbilitySystemComponent()->InitAbilityActorInfo(GetPlayerState(),this);
 	OnASCInitialized.Broadcast(GetAbilitySystemComponent(),GetAttributeSet());
+	BindHealthChangeListener();
 
 	UCPlayerAttributeSet* CAttributeSet = Cast<UCPlayerAttributeSet>(GetAttributeSet());
 	if (!IsValid(CAttributeSet)) return;
@@ -257,6 +261,14 @@ UMotionWarpingComponent* ACPlayerCharacter::GetMotionWarpingComponent() const
 
 void ACPlayerCharacter::Move(const FInputActionValue& Value)
 {
+	// 死亡后仅保留视角：不消费移动输入（位移由 MOVE_None 锁死，这里避免残留冲刺/转身状态）
+	if (!GetAlive())
+	{
+		MovementVector = FVector2D::ZeroVector;
+		bHasMoveInput = false;
+		return;
+	}
+
 	MovementVector = Value.Get<FVector2D>();
 	bHasMoveInput = !MovementVector.IsNearlyZero();
 
@@ -384,6 +396,9 @@ void ACPlayerCharacter::DashKeyReleased(const FInputActionValue& Value)
 
 void ACPlayerCharacter::Locked()
 {
+	// 死亡后保留视角但禁止锁定交互
+	if (!GetAlive()) return;
+
 	if (LockedComp)
 	{
 		const bool bNewLock = !LockedComp->GetLocked();
@@ -393,6 +408,9 @@ void ACPlayerCharacter::Locked()
 
 void ACPlayerCharacter::SwitchTarget(const FInputActionValue& Value)
 {
+	// 死亡后保留视角但禁止切换目标
+	if (!GetAlive()) return;
+
 	FVector2D SwitchAxisVector = Value.Get<FVector2D>();
 	if (LockedComp)
 	{
@@ -578,6 +596,9 @@ void ACPlayerCharacter::UpdateTurnInPlace(float DeltaTime)
 
 bool ACPlayerCharacter::TryTriggerTurnInPlace()
 {
+	// 死亡后不再触发原地转身蒙太奇（防止顶掉死亡表现）
+	if (!GetAlive()) return false;
+
 	if (!IsLocallyControlled() || GetController() == nullptr || !GetIsLocked() || !TurnInPlaceMontage) return false;
 
 	// 正在移动、空中、或正在播放其他蒙太奇时不触发

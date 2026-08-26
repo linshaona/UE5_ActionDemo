@@ -70,6 +70,8 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 			SpecHandle.Data->SetSetByCallerMagnitude(CTags::Data::Damage::Base, DamageParams.BaseDamage);
 			SpecHandle.Data->SetSetByCallerMagnitude(CTags::Data::Damage::ChargeMultiplier, DamageParams.ChargeMultiplier);
 			SpecHandle.Data->SetSetByCallerMagnitude(CTags::Data::Damage::Poise, DamageParams.PoiseDamage);
+			// 受击等级随 Spec 传递：致死结算(GA_Dead)据此判定大击杀死亡（与 LargeHit 同源判定）
+			SpecHandle.Data->SetSetByCallerMagnitude(CTags::Data::Damage::HitReaction, static_cast<float>(DamageParams.HitReaction));
 
 			// 将伤害 GE 应用至受击目标 TargetASC
 			SourceASC->ApplyGameplayEffectSpecToTarget(*SpecHandle.Data.Get(), TargetASC);
@@ -86,8 +88,13 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 		TargetASC->CancelAbilities(&AttackCancelTags);
 	}
 
+	// 致死判定：上面的伤害 GE 为瞬时类型，在服务器上内联结算完毕。
+	// 若目标已死亡(GA_Dead 已被属性集触发并赋予 Status.Dead)，则跳过后续受击表现——
+	// 死亡 Cue 已接管表现层，此刻再播受击蒙太奇会在同一动画槽位上顶掉死亡蒙太奇
+	const bool bKillingBlow = TargetASC->HasMatchingGameplayTag(CTags::Status::Dead);
+
 	// 4. 触发受击与卡肉表现 GameplayCue (广播给全端: Server, AutonomousProxy, SimulatedProxy)
-	if (DamageParams.HitReaction != EHitReactionLevel::None || DamageParams.HitStopDuration > 0.0f)
+	if (!bKillingBlow && (DamageParams.HitReaction != EHitReactionLevel::None || DamageParams.HitStopDuration > 0.0f))
 	{
 		// UE_LOG(LogTemp,Display,TEXT("GameplayCue is activate"))
 		FGameplayCueParameters CueParams;
@@ -113,13 +120,17 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 	}
 
 	// 5. 向受击目标派发 Hit GameplayEvent，保留给其他可能监听 Hit 事件的系统使用
-	FGameplayEventData TargetHitPayload;
-	TargetHitPayload.EventTag = CTags::Event::Combat::Hit;
-	TargetHitPayload.Instigator = SourceActor;
-	TargetHitPayload.Target = TargetActor;
-	TargetHitPayload.EventMagnitude = static_cast<float>(DamageParams.HitReaction);
-	TargetHitPayload.ContextHandle = ContextHandle;
-	TargetASC->HandleGameplayEvent(CTags::Event::Combat::Hit, &TargetHitPayload);
+	// （致死一击不派发：目标已死亡，UCHitReact 无需响应）
+	if (!bKillingBlow)
+	{
+		FGameplayEventData TargetHitPayload;
+		TargetHitPayload.EventTag = CTags::Event::Combat::Hit;
+		TargetHitPayload.Instigator = SourceActor;
+		TargetHitPayload.Target = TargetActor;
+		TargetHitPayload.EventMagnitude = static_cast<float>(DamageParams.HitReaction);
+		TargetHitPayload.ContextHandle = ContextHandle;
+		TargetASC->HandleGameplayEvent(CTags::Event::Combat::Hit, &TargetHitPayload);
+	}
 
 	return true;
 }

@@ -2,26 +2,20 @@
 
 #include "AbilitySystem/GameplayCue/CGC_HitReact.h"
 
+#include "AbilitySystemGlobals.h"
+#include "AbilitySystemComponent.h"
 #include "GameFramework/Character.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "TimerManager.h"
 #include "GameplayTags/Tags.h"
 #include "Utils/CGameFunctionLibrary.h"
-#include "UObject/ConstructorHelpers.h"
 
 UCGC_HitReact::UCGC_HitReact()
 {
 	// 绑定 GameplayCue 标签 (以 GameplayCue. 开头)
-	GameplayCueTag = FGameplayTag::RequestGameplayTag(FName("GameplayCue.Combat.HitReact"));
+	//GameplayCueTag = CTags::GameplayCue::Combat::HitReact;
 
-	// 默认加载并绑定项目现有的受击蒙太奇资产
-	static ConstructorHelpers::FObjectFinder<UAnimMontage> HitMontageFinder(
-		TEXT("/Game/ActionDemo/AbilitySystem/Anim/AM_Hit_Combat.AM_Hit_Combat")
-	);
-	if (HitMontageFinder.Succeeded())
-	{
-		DefaultHitMontage = HitMontageFinder.Object;
-	}
+	// 受击蒙太奇不在此处硬编码，统一由 GC_Combat_HitReact 蓝图内赋值
 }
 
 bool UCGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
@@ -31,6 +25,15 @@ bool UCGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCu
 	if (!TargetCharacter)
 	{
 		return false;
+	}
+
+	// 已死亡的目标不再播受击表现（防止多段伤害/并发命中在死亡蒙太奇之后覆盖同一动画槽位）
+	if (UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(TargetCharacter))
+	{
+		if (TargetASC->HasMatchingGameplayTag(CTags::Status::Dead))
+		{
+			return true;
+		}
 	}
 
 	const AActor* InstigatorActor = Parameters.Instigator.Get();
@@ -116,5 +119,10 @@ bool UCGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCu
 
 UAnimMontage* UCGC_HitReact::GetHitMontage_Implementation(AActor* TargetActor, EHitReactionLevel ReactionLevel) const
 {
+	if (ReactionLevel == EHitReactionLevel::Heavy && HeavyHitMontage)
+	{
+		return HeavyHitMontage;
+	}
+
 	return DefaultHitMontage;
 }
