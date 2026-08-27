@@ -9,7 +9,7 @@
 
 UCGC_WeaponTrail::UCGC_WeaponTrail()
 {
-	// GameplayCue 标签不在此处硬编码，统一由 GC_WeaponTrail 蓝图内赋值 (与 GC_Combat_HitReact 同一套模式)
+	
 }
 
 AActor* UCGC_WeaponTrail::ResolveWeaponActor_Implementation(AActor* TargetActor) const

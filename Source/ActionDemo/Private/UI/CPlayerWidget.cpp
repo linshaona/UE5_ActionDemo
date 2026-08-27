@@ -6,9 +6,29 @@
 #include "Character/CPlayerCharacter.h"
 #include "Components/CCombatComponent.h"
 #include "Blueprint/WidgetTree.h"
+#include "GameplayTags/Tags.h"
+#include "TimerManager.h"
 
 void UCPlayerWidget::NativeDestruct()
 {
+	// 1. 清理 Timer
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(WaveAttackCooldownTimerHandle);
+	}
+
+	// 2. 清理 ASC 监听
+	if (AbilitySystemComponent.IsValid())
+	{
+		if (WaveAttackCooldownTagDelegateHandle.IsValid())
+		{
+			AbilitySystemComponent->RegisterGameplayTagEvent(CTags::Cooldown::WaveAttack, EGameplayTagEventType::NewOrRemoved)
+				.Remove(WaveAttackCooldownTagDelegateHandle);
+			WaveAttackCooldownTagDelegateHandle.Reset();
+		}
+	}
+
+	// 3. 清理战斗组件委托
 	if (AvatarActor.IsValid())
 	{
 		if (ACPlayerCharacter* PlayerChar = Cast<ACPlayerCharacter>(AvatarActor.Get()))
@@ -57,6 +77,30 @@ void UCPlayerWidget::InitializePlayerWidget(UAbilitySystemComponent* InASC, AAct
 
 		BP_OnPlayerWidgetInitialized(PlayerChar);
 	}
+
+	// 3. 注册 WaveAttack Cooldown Tag 监听
+	if (WaveAttackCooldownTagDelegateHandle.IsValid())
+	{
+		InASC->RegisterGameplayTagEvent(CTags::Cooldown::WaveAttack, EGameplayTagEventType::NewOrRemoved)
+			.Remove(WaveAttackCooldownTagDelegateHandle);
+		WaveAttackCooldownTagDelegateHandle.Reset();
+	}
+
+	WaveAttackCooldownTagDelegateHandle = InASC->RegisterGameplayTagEvent(
+		CTags::Cooldown::WaveAttack,
+		EGameplayTagEventType::NewOrRemoved
+	).AddUObject(this, &UCPlayerWidget::HandleWaveAttackCooldownTagChanged);
+
+	// 初始状态检查（如果初始化时正好在 CD 中）
+	const int32 InitialTagCount = InASC->GetTagCount(CTags::Cooldown::WaveAttack);
+	if (InitialTagCount > 0)
+	{
+		HandleWaveAttackCooldownTagChanged(CTags::Cooldown::WaveAttack, InitialTagCount);
+	}
+	else
+	{
+		BP_OnWaveAttackCooldownEnd();
+	}
 }
 
 void UCPlayerWidget::RegisterAttributeWidget(UCAttributeWidget* InAttributeWidget)
@@ -79,4 +123,109 @@ ACPlayerCharacter* UCPlayerWidget::GetPlayerCharacter() const
 void UCPlayerWidget::HandleAttackModeChanged(int32 NewMode, int32 OldMode)
 {
 	BP_OnAttackModeChanged(NewMode, OldMode);
+}
+
+bool UCPlayerWidget::GetWaveAttackCooldown(float& OutTimeRemaining, float& OutDuration) const
+{
+	return GetCooldownByTag(CTags::Cooldown::WaveAttack, OutTimeRemaining, OutDuration);
+}
+
+bool UCPlayerWidget::GetCooldownByTag(FGameplayTag InCooldownTag, float& OutTimeRemaining, float& OutDuration) const
+{
+	OutTimeRemaining = 0.0f;
+	OutDuration = 0.0f;
+
+	if (!AbilitySystemComponent.IsValid() || !InCooldownTag.IsValid())
+	{
+		return false;
+	}
+
+	FGameplayEffectQuery const Query = FGameplayEffectQuery::MakeQuery_MatchAnyOwningTags(FGameplayTagContainer(InCooldownTag));
+	TArray<TPair<float, float>> DurationAndTimeRemaining = AbilitySystemComponent->GetActiveEffectsTimeRemainingAndDuration(Query);
+
+	if (DurationAndTimeRemaining.Num() > 0)
+	{
+		// 取最长的剩余冷却
+		int32 BestIdx = 0;
+		float LongestTime = DurationAndTimeRemaining[0].Key;
+		for (int32 i = 1; i < DurationAndTimeRemaining.Num(); ++i)
+		{
+			if (DurationAndTimeRemaining[i].Key > LongestTime)
+			{
+				LongestTime = DurationAndTimeRemaining[i].Key;
+				BestIdx = i;
+			}
+		}
+
+		OutTimeRemaining = DurationAndTimeRemaining[BestIdx].Key;
+		OutDuration = DurationAndTimeRemaining[BestIdx].Value;
+		return OutTimeRemaining > 0.0f;
+	}
+
+	return false;
+}
+
+void UCPlayerWidget::HandleWaveAttackCooldownTagChanged(const FGameplayTag Tag, int32 NewCount)
+{
+	UWorld* World = GetWorld();
+
+	if (NewCount > 0)
+	{
+		// 进入冷却
+		float TimeRemaining = 0.0f;
+		float Duration = 0.0f;
+		GetWaveAttackCooldown(TimeRemaining, Duration);
+
+		BP_OnWaveAttackCooldownStart(Duration);
+
+		// 立即触发一次更新
+		const float Percent = (Duration > 0.0f) ? FMath::Clamp(TimeRemaining / Duration, 0.0f, 1.0f) : 0.0f;
+		BP_OnWaveAttackCooldownUpdate(TimeRemaining, Duration, Percent);
+
+		// 启动高频 Timer 刷新倒计时（约 30 FPS 刷新率）
+		if (World)
+		{
+			World->GetTimerManager().ClearTimer(WaveAttackCooldownTimerHandle);
+			World->GetTimerManager().SetTimer(
+				WaveAttackCooldownTimerHandle,
+				this,
+				&UCPlayerWidget::UpdateWaveAttackCooldownTimer,
+				0.033f,
+				true
+			);
+		}
+	}
+	else
+	{
+		// 冷却结束
+		if (World)
+		{
+			World->GetTimerManager().ClearTimer(WaveAttackCooldownTimerHandle);
+		}
+
+		BP_OnWaveAttackCooldownUpdate(0.0f, 0.0f, 0.0f);
+		BP_OnWaveAttackCooldownEnd();
+	}
+}
+
+void UCPlayerWidget::UpdateWaveAttackCooldownTimer()
+{
+	float TimeRemaining = 0.0f;
+	float Duration = 0.0f;
+
+	if (GetWaveAttackCooldown(TimeRemaining, Duration))
+	{
+		const float Percent = (Duration > 0.0f) ? FMath::Clamp(TimeRemaining / Duration, 0.0f, 1.0f) : 0.0f;
+		BP_OnWaveAttackCooldownUpdate(TimeRemaining, Duration, Percent);
+	}
+	else
+	{
+		// CD 已走完但可能 Tag 还没同步移除的保护
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().ClearTimer(WaveAttackCooldownTimerHandle);
+		}
+		BP_OnWaveAttackCooldownUpdate(0.0f, 0.0f, 0.0f);
+		BP_OnWaveAttackCooldownEnd();
+	}
 }

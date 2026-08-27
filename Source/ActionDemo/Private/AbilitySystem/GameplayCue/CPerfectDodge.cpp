@@ -12,7 +12,7 @@
 UCPerfectDodge::UCPerfectDodge()
 {
 	// 绑定 GameplayCue 标签 (GameplayCue.Combat.PerfectDodge)
-	GameplayCueTag = CTags::GameplayCue::Combat::PerfectDodgeCue;
+//	GameplayCueTag = CTags::GameplayCue::Combat::PerfectDodgeCue;
 }
 
 bool UCPerfectDodge::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const

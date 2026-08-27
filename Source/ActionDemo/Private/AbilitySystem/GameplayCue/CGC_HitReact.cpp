@@ -15,7 +15,7 @@ UCGC_HitReact::UCGC_HitReact()
 	// 绑定 GameplayCue 标签 (以 GameplayCue. 开头)
 	//GameplayCueTag = CTags::GameplayCue::Combat::HitReact;
 
-	// 受击蒙太奇不在此处硬编码，统一由 GC_Combat_HitReact 蓝图内赋值
+	
 }
 
 bool UCGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const

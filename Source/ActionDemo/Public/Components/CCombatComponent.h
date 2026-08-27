@@ -11,6 +11,8 @@ class UAbilitySystemComponent;
 class ACharacter;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnAttackModeChanged, int32, NewMode, int32, OldMode);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWaveComboWindowChanged, bool, bIsOpen);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnWaveComboIndexChanged, int32, NewComboIndex);
 
 /** 单个角色独享的攻击扫掠运行时状态 */
 USTRUCT(BlueprintType)
@@ -78,6 +80,10 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Combat|Mode")
 	FOnAttackModeChanged OnAttackModeChanged;
 
+	/** 触发切换模式的 GameplayCue 表现（GAS 全端同步） */
+	UFUNCTION(BlueprintCallable, Category = "Combat|Mode")
+	void TriggerSwitchModeCue(int32 Mode);
+
 	// -------------------------------------------------------------
 	// 战斗技能决议与触发 (Combat Ability Actions)
 	// -------------------------------------------------------------
@@ -135,6 +141,19 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
 	void SetHasBufferedWaveAttack(bool bBuffered) { bHasBufferedWaveAttack = bBuffered; }
+
+	/** 获取当前 1.5s 连段保留窗口的剩余时间与总时长 (用于 UI 倒计时衰减条) */
+	UFUNCTION(BlueprintPure, Category = "Combat|WaveAttack")
+	bool GetWaveComboKeepRemainingTime(float& OutTimeRemaining, float& OutTotalDuration) const;
+
+	// -------------------------------------------------------------
+	// 连招窗口与连段事件委托
+	// -------------------------------------------------------------
+	UPROPERTY(BlueprintAssignable, Category = "Combat|WaveAttack")
+	FOnWaveComboWindowChanged OnWaveComboWindowChanged;
+
+	UPROPERTY(BlueprintAssignable, Category = "Combat|WaveAttack")
+	FOnWaveComboIndexChanged OnWaveComboIndexChanged;
 
 	// -------------------------------------------------------------
 	// 预输入管理 (PreInput)
@@ -196,7 +215,7 @@ protected:
 	int32 MaxWaveComboSteps = 4;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|WaveAttack")
-	float WaveComboKeepTime = 1.5f;
+	float WaveComboKeepTime = 3.0f;
 
 	FTimerHandle WaveComboTimerHandle;
 

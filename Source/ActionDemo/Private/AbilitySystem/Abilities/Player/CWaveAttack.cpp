@@ -143,8 +143,12 @@ void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		return;
 	}
 
-	// 6. 施加动态冷却时间
-	ApplyCooldown(Handle, ActorInfo, ActivationInfo);
+	// 6. 施加动态冷却时间：仅当执行到最后一段终结技时才施加（打满4段进大CD）
+	const bool bIsFinalStep = (CurrentExecutingIndex >= 3) || (AttackConfigs.Num() > 0 && CurrentExecutingIndex >= AttackConfigs.Num() - 1);
+	if (bIsFinalStep)
+	{
+		ApplyCooldown(Handle, ActorInfo, ActivationInfo);
+	}
 
 	// 7. 注入 Motion Warping 目标 (朝向转向与吸附突进)
 	if (bEnableCombatMotionWarping)
@@ -293,8 +297,12 @@ void UCWaveAttack::JumpToNextStep()
 		return;
 	}
 
-	// 5. 再次施加对应段数的动态冷却时间
-	ApplyCooldown(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo);
+	// 5. 施加动态冷却时间：仅当执行到最后一段终结技时才施加（打满4段进大CD）
+	const bool bIsFinalStep = (CurrentExecutingIndex >= 3) || (AttackConfigs.Num() > 0 && CurrentExecutingIndex >= AttackConfigs.Num() - 1);
+	if (bIsFinalStep)
+	{
+		ApplyCooldown(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo);
+	}
 
 	// 6. 更新下一段的 Motion Warping
 	if (bEnableCombatMotionWarping)

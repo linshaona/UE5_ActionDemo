@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
+#include "GameplayTagContainer.h"
 #include "CPlayerWidget.generated.h"
 
 class UAbilitySystemComponent;
@@ -12,7 +13,7 @@ class UCAttributeWidget;
 
 /**
  * 玩家主 HUD 管理小部件
- * 自动识别并初始化内部所有的 UCAttributeWidget 子控件，并提供通用状态监听接口
+ * 自动识别并初始化内部所有的 UCAttributeWidget 子控件，并提供通用状态监听接口（攻击模式、技能冷却等）
  */
 UCLASS()
 class ACTIONDEMO_API UCPlayerWidget : public UUserWidget
@@ -38,6 +39,18 @@ public:
 	UFUNCTION(BlueprintPure, Category = "UI")
 	UAbilitySystemComponent* GetAbilitySystemComponent() const { return AbilitySystemComponent.Get(); }
 
+	// -------------------------------------------------------------------
+	// 技能冷却 (Cooldown) 查询接口
+	// -------------------------------------------------------------------
+
+	/** 获取 WaveAttack 剑气连段的当前 CD 剩余时间与总冷却时长 */
+	UFUNCTION(BlueprintPure, Category = "UI|Cooldown")
+	bool GetWaveAttackCooldown(float& OutTimeRemaining, float& OutDuration) const;
+
+	/** 通用：根据 GameplayTag 查询冷却剩余时间与总时长 */
+	UFUNCTION(BlueprintPure, Category = "UI|Cooldown")
+	bool GetCooldownByTag(FGameplayTag InCooldownTag, float& OutTimeRemaining, float& OutDuration) const;
+
 protected:
 	/** 蓝图事件：当整个 UI 初始化完毕时调用（可在蓝图做初始展示逻辑） */
 	UFUNCTION(BlueprintImplementableEvent, Category = "UI", meta = (DisplayName = "On Player Widget Initialized"))
@@ -47,8 +60,30 @@ protected:
 	UFUNCTION(BlueprintImplementableEvent, Category = "UI", meta = (DisplayName = "On Attack Mode Changed"))
 	void BP_OnAttackModeChanged(int32 NewMode, int32 OldMode);
 
+	// -------------------------------------------------------------------
+	// 技能冷却 (Cooldown) 蓝图事件响应
+	// -------------------------------------------------------------------
+
+	/** 蓝图事件：WaveAttack 进入冷却（附带总 CD 时长） */
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Cooldown", meta = (DisplayName = "On Wave Attack Cooldown Start"))
+	void BP_OnWaveAttackCooldownStart(float TotalDuration);
+
+	/** 蓝图事件：WaveAttack 冷却倒计时刷新（Progress 范围 0.0~1.0，便于直接连给 ProgressBar） */
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Cooldown", meta = (DisplayName = "On Wave Attack Cooldown Update"))
+	void BP_OnWaveAttackCooldownUpdate(float TimeRemaining, float TotalDuration, float CooldownPercent);
+
+	/** 蓝图事件：WaveAttack 冷却结束（可触发就绪特效/声音） */
+	UFUNCTION(BlueprintImplementableEvent, Category = "UI|Cooldown", meta = (DisplayName = "On Wave Attack Cooldown End"))
+	void BP_OnWaveAttackCooldownEnd();
+
 	UFUNCTION()
 	void HandleAttackModeChanged(int32 NewMode, int32 OldMode);
+
+	/** 处理 WaveAttack CD Tag 变更 */
+	void HandleWaveAttackCooldownTagChanged(const FGameplayTag Tag, int32 NewCount);
+
+	/** CD 倒计时每帧/定时器 Tick 回调 */
+	void UpdateWaveAttackCooldownTimer();
 
 protected:
 	UPROPERTY(BlueprintReadOnly, Category = "UI")
@@ -59,4 +94,11 @@ protected:
 
 	UPROPERTY(BlueprintReadOnly, Category = "UI")
 	TArray<TObjectPtr<UCAttributeWidget>> RegisteredAttributeWidgets;
+
+private:
+	/** 冷却标签监听句柄 */
+	FDelegateHandle WaveAttackCooldownTagDelegateHandle;
+
+	/** 冷却倒计时刷新定时器 */
+	FTimerHandle WaveAttackCooldownTimerHandle;
 };

@@ -47,6 +47,19 @@ UAbilitySystemComponent* UCCombatComponent::GetAbilitySystemComponent() const
 	return UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(GetOwner());
 }
 
+void UCCombatComponent::TriggerSwitchModeCue(int32 Mode)
+{
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		FGameplayCueParameters Params;
+		Params.RawMagnitude = static_cast<float>(Mode);
+		Params.Instigator = Cast<AActor>(GetOwner());
+		Params.EffectCauser = Cast<AActor>(GetOwner());
+
+		ASC->ExecuteGameplayCue(CTags::GameplayCue::Combat::SwitchMode, Params);
+	}
+}
+
 void UCCombatComponent::InitAttackMode()
 {
 	if (GetOwner() && GetOwner()->HasAuthority())
@@ -55,6 +68,7 @@ void UCCombatComponent::InitAttackMode()
 		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
 		{
 			UCGameFunctionLibrary::SetAttackMode(ASC, CurAtkMode);
+			TriggerSwitchModeCue(CurAtkMode);
 		}
 	}
 }
@@ -71,6 +85,7 @@ void UCCombatComponent::SwitchAttackMode(int32 NewMode)
 		const int32 OldMode = CurAtkMode;
 		CurAtkMode = NewMode;
 		UCGameFunctionLibrary::SetAttackMode(GetAbilitySystemComponent(), CurAtkMode);
+		TriggerSwitchModeCue(CurAtkMode);
 		OnAttackModeChanged.Broadcast(CurAtkMode, OldMode);
 	}
 	else
@@ -86,6 +101,7 @@ void UCCombatComponent::ServerSwitchAttackMode_Implementation(int32 NewMode)
 		const int32 OldMode = CurAtkMode;
 		CurAtkMode = NewMode;
 		UCGameFunctionLibrary::SetAttackMode(GetAbilitySystemComponent(), CurAtkMode);
+		TriggerSwitchModeCue(CurAtkMode);
 		OnAttackModeChanged.Broadcast(CurAtkMode, OldMode);
 	}
 }
@@ -105,6 +121,7 @@ void UCCombatComponent::AddAttackMode()
 {
 	if (ModeCnt <= 0) return;
 	const int32 NewMode = (CurAtkMode + 1) % ModeCnt;
+
 	SwitchAttackMode(NewMode);
 }
 
@@ -284,14 +301,21 @@ void UCCombatComponent::AdvanceWaveComboIndex()
 {
 	if (MaxWaveComboSteps <= 0) return;
 	WaveComboIndex = (WaveComboIndex + 1) % MaxWaveComboSteps;
+	OnWaveComboIndexChanged.Broadcast(WaveComboIndex);
 }
 
 void UCCombatComponent::ResetWaveCombo()
 {
 	ClearWaveComboKeepTimer();
+	const int32 OldIndex = WaveComboIndex;
 	WaveComboIndex = 0;
 	bInWaveComboWindow = false;
 	bHasBufferedWaveAttack = false;
+
+	if (OldIndex != 0)
+	{
+		OnWaveComboIndexChanged.Broadcast(0);
+	}
 }
 
 void UCCombatComponent::StartWaveComboKeepTimer()
@@ -322,12 +346,14 @@ void UCCombatComponent::OnWaveComboWindowBegin()
 {
 	UE_LOG(LogTemp, Warning, TEXT("[%s] OnWaveComboWindowBegin: InWindow %d->true, Buffered=%d, ComboIdx=%d"), *GetNameSafe(GetOwner()), bInWaveComboWindow, bHasBufferedWaveAttack, WaveComboIndex);
 	bInWaveComboWindow = true;
+	OnWaveComboWindowChanged.Broadcast(true);
 }
 
 void UCCombatComponent::OnWaveComboWindowEnd()
 {
 	UE_LOG(LogTemp, Warning, TEXT("[%s] OnWaveComboWindowEnd: InWindow %d->false, Buffered=%d, ComboIdx=%d"), *GetNameSafe(GetOwner()), bInWaveComboWindow, bHasBufferedWaveAttack, WaveComboIndex);
 	bInWaveComboWindow = false;
+	OnWaveComboWindowChanged.Broadcast(false);
 
 	if (bHasBufferedWaveAttack)
 	{
@@ -335,6 +361,22 @@ void UCCombatComponent::OnWaveComboWindowEnd()
 		bHasBufferedWaveAttack = false;
 		TriggerWaveAttack();
 	}
+}
+
+bool UCCombatComponent::GetWaveComboKeepRemainingTime(float& OutTimeRemaining, float& OutTotalDuration) const
+{
+	OutTimeRemaining = 0.0f;
+	OutTotalDuration = WaveComboKeepTime;
+
+	if (UWorld* World = GetWorld())
+	{
+		if (World->GetTimerManager().IsTimerActive(WaveComboTimerHandle))
+		{
+			OutTimeRemaining = World->GetTimerManager().GetTimerRemaining(WaveComboTimerHandle);
+			return true;
+		}
+	}
+	return false;
 }
 
 
