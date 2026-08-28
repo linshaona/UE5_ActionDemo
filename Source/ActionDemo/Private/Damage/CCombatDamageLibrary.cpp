@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "GameplayTags/Tags.h"
+#include "Utils/CGameFunctionLibrary.h"
 
 bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& DamageParams)
 {
@@ -15,6 +16,12 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 	AActor* TargetActor = DamageParams.TargetActor.Get();
 	//UE_LOG(LogTemp,Display,TEXT("UCCombatDamageLibrary::ApplyDamageEffect,Call by %s to %s"),*SourceActor->GetName(),*TargetActor->GetName());
 	if (!SourceActor || !TargetActor)
+	{
+		return false;
+	}
+
+	// 0. 【联机队伍过滤】统一入口：协作模式下玩家免伤队友，PvP 下仅跨队可伤；单机直接放行
+	if (!UCGameFunctionLibrary::CanDamage(SourceActor, TargetActor))
 	{
 		return false;
 	}

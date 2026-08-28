@@ -16,6 +16,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PawnMovementComponent.h"
 #include "Kismet/KismetMathLibrary.h"
+#include "Network/CGameState.h"
+#include "Player/CPlayerState.h"
 #include "Utils/UCustomDefinition.h"
 
 FVector UCGameFunctionLibrary::GetActorCenterPoint(AActor* Actor)
@@ -31,6 +33,51 @@ FVector UCGameFunctionLibrary::GetActorCenterPoint(AActor* Actor)
 		BoxExtent
 	);
 	return Origin;
+}
+
+int32 UCGameFunctionLibrary::GetActorTeamId(const AActor* Actor)
+{
+	if (!Actor) return -1;
+
+	// 敌人阵营恒为 1
+	if (Actor->ActorHasTag(EnemyTag)) return 1;
+
+	// 玩家 Pawn：经 PlayerState 取队伍号（ASC 的 OwnerActor 也是 PlayerState，一并兼容）
+	if (const APawn* Pawn = Cast<APawn>(Actor))
+	{
+		if (const ACPlayerState* PS = Pawn->GetPlayerState<ACPlayerState>())
+		{
+			return PS->GetTeamId();
+		}
+	}
+	if (const ACPlayerState* PS = Cast<ACPlayerState>(Actor))
+	{
+		return PS->GetTeamId();
+	}
+
+	return -1;
+}
+
+bool UCGameFunctionLibrary::CanDamage(const AActor* Source, const AActor* Target)
+{
+	if (!Source || !Target) return false;
+
+	// 对局状态由 ACGameState 承载：单机（BP_Gamemode）下不存在，直接放行保持单机现状
+	const UWorld* World = Source->GetWorld();
+	const ACGameState* MatchGS = World ? World->GetGameState<ACGameState>() : nullptr;
+	if (!MatchGS || MatchGS->GetMatchMode() == EMatchMode::Single)
+	{
+		return true;
+	}
+
+	// 协作：全员同队 0，同队互伤被过滤（敌人 1 队不受影响）；PvP：仅跨队可伤
+	const int32 SourceTeam = GetActorTeamId(Source);
+	const int32 TargetTeam = GetActorTeamId(Target);
+	if (SourceTeam < 0 || TargetTeam < 0)
+	{
+		return true;
+	}
+	return SourceTeam != TargetTeam;
 }
 
 TArray<FTargetCandidate> UCGameFunctionLibrary::GetValidTargetCandidates(AActor* OwningPlayer, float SearchRadius)
@@ -59,10 +106,21 @@ TArray<FTargetCandidate> UCGameFunctionLibrary::GetValidTargetCandidates(AActor*
 	int32 ViewportWidth, ViewportHeight;
 	PC->GetViewportSize(ViewportWidth, ViewportHeight); // 将屏幕转换为二维坐标
 
+	// PvP 对局状态下允许锁定敌方玩家（双方 Pawn 胶囊对 ECC_Enemy 扫掠默认 Overlap 返回，这里按队伍放行）
+	const ACGameState* MatchGS = OwningPlayer->GetWorld()->GetGameState<ACGameState>();
+	const bool bPvPLockOn = MatchGS && MatchGS->GetMatchMode() == EMatchMode::PvP;
+
 	for (const FOverlapResult& Overlap : Overlaps)
 	{
 		AActor* Actor = Overlap.GetActor();
-		if (!Actor || !Actor->ActorHasTag(EnemyTag)) continue;
+		if (!Actor) continue;
+
+		bool bIsValidCandidate = Actor->ActorHasTag(EnemyTag);
+		if (!bIsValidCandidate && bPvPLockOn)
+		{
+			bIsValidCandidate = CanDamage(OwningPlayer, Actor);
+		}
+		if (!bIsValidCandidate) continue;
 
 		FVector2D ScreenPos;
 		FVector ActorPos = UCGameFunctionLibrary::GetActorCenterPoint(Actor);

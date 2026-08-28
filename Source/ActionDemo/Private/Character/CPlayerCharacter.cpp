@@ -116,6 +116,18 @@ void ACPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 }
 
+void ACPlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	Super::EndPlay(EndPlayReason);
+
+	// 联机重生会创建新 pawn：移除旧 HUD 防止叠层（新 pawn 的 BeginPlay 会重新创建并绑定）
+	if (IsValid(PlayerWidget))
+	{
+		PlayerWidget->RemoveFromParent();
+	}
+	PlayerWidget = nullptr;
+}
+
 void ACPlayerCharacter::OnRep_PlayerState()
 {
 	Super::OnRep_PlayerState();
@@ -271,6 +283,13 @@ void ACPlayerCharacter::Move(const FInputActionValue& Value)
 
 	MovementVector = Value.Get<FVector2D>();
 	bHasMoveInput = !MovementVector.IsNearlyZero();
+
+	// 移动取消：移动取消窗口 (UCMoveCancelWindow ANS 赋予的 Window.MoveCancel) 内输入移动，
+	// 取消当前攻击后摇并清空预输入缓存，随后正常执行下方移动逻辑
+	if (bHasMoveInput && CombatComp)
+	{
+		CombatComp->TryMoveCancelAttack();
+	}
 
 	// 如果玩家已经按住超过冲刺判定时间，再从静止恢复移动时，把冲刺状态接回来
 	if (bHasMoveInput

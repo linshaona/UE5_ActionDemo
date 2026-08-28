@@ -14,7 +14,12 @@ UCSprint::UCSprint()
 	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
 
 	// 设置 Ability Tags
-	SetAssetTags(FGameplayTagContainer(CTags::Input::Sprint));
+	// Sprinting 需同时作为资产标签：引擎 CancelAbilitiesWithTag 只按 AbilityTags(资产标签) 匹配，
+	// 闪避(GA_Dodge)/死亡(GA_Dead) 依赖它取消冲刺
+	FGameplayTagContainer SprintAssetTags;
+	SprintAssetTags.AddTag(CTags::Input::Sprint);
+	SprintAssetTags.AddTag(CTags::Action::State::Sprinting);
+	SetAssetTags(SprintAssetTags);
 
 	// 激活期间赋予角色 Sprinting 状态标签
 	ActivationOwnedTags.AddTag(CTags::Action::State::Sprinting);

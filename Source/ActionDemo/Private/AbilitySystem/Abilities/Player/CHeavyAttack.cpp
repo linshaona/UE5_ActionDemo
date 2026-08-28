@@ -90,6 +90,7 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 
 	bHasReleased = false;
 	bLastAttackFullyCharged = false;
+	LastReleaseChargeRatio = 0.0f;
 	AbilityStartTime = GetWorld()->GetTimeSeconds();
 
 	// 3. 读取属性集配置与已有初始能量
@@ -121,6 +122,11 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 				ChargingGEHandle = ApplyGameplayEffectSpecToOwner(Handle, ActorInfo, ActivationInfo, SpecHandle);
 			}
 		}
+
+		// 5. 监听体力属性变化：蓄力期间体力耗尽 → 强制未蓄满出招（与冲刺的体力管理对齐）
+		StaminaChangedDelegateHandle = ASC->GetGameplayAttributeValueChangeDelegate(
+			UCPlayerAttributeSet::GetStaminaAttribute()
+		).AddUObject(this, &UCHeavyAttack::OnStaminaChanged);
 	}
 
 	// 理论上距离满蓄还需要蓄力多久
@@ -201,6 +207,36 @@ void UCHeavyAttack::RemoveChargingGE()
 	}
 }
 
+bool UCHeavyAttack::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags) const
+{
+	if (!Super::CheckCost(Handle, ActorInfo, OptionalRelevantTags))
+	{
+		return false;
+	}
+
+	// 体力为 0 时不能起手蓄力（与冲刺的 CheckCost 对齐）
+	if (ActorInfo && ActorInfo->AbilitySystemComponent.IsValid())
+	{
+		bool bFound = false;
+		const float CurrentStamina = ActorInfo->AbilitySystemComponent->GetGameplayAttributeValue(UCPlayerAttributeSet::GetStaminaAttribute(), bFound);
+		if (bFound && CurrentStamina <= 0.0f)
+		{
+			return false;
+		}
+	}
+
+	return true;
+}
+
+void UCHeavyAttack::OnStaminaChanged(const FOnAttributeChangeData& ChangeData)
+{
+	// 蓄力期间体力耗尽：强制按未蓄满出招（bHasReleased 防止与松手/满蓄自动出招重入）
+	if (ChangeData.NewValue <= 0.0f && !bHasReleased)
+	{
+		ReleaseAttack(false);
+	}
+}
+
 void UCHeavyAttack::OnHitEventReceived(FGameplayEventData Payload)
 {
 	OnAttackHit(Payload);
@@ -222,7 +258,11 @@ void UCHeavyAttack::OnAttackHit_Implementation(const FGameplayEventData& Payload
 	}
 
 	DamageParams.BaseDamage = BaseDamage;
-	DamageParams.ChargeMultiplier = bLastAttackFullyCharged ? FullyChargedDamageMultiplier : UnchargedDamageMultiplier;
+	// 满蓄固定倍率；未蓄满按松手瞬间的能量完成度在 [未蓄满倍率, 满蓄倍率] 间线性插值
+	// （快速点按 ≈ UnchargedDamageMultiplier，不会出现趋零伤害；受击等级保持满蓄/未满二档不变）
+	DamageParams.ChargeMultiplier = bLastAttackFullyCharged
+		? FullyChargedDamageMultiplier
+		: FMath::Lerp(UnchargedDamageMultiplier, FullyChargedDamageMultiplier, LastReleaseChargeRatio);
 	DamageParams.PoiseDamage = PoiseDamage;
 	DamageParams.HitStopDuration = HitStopDuration;
 	DamageParams.HitReaction = bLastAttackFullyCharged ? FullyChargedHitReaction : UnchargedHitReaction;
@@ -274,6 +314,9 @@ void UCHeavyAttack::ReleaseAttack(bool bIsFullyCharged)
 	}
 
 	const float ChargeRatio = (EffectiveMaxEnergy > 0.0f) ? FMath::Clamp(CurrentEnergy / EffectiveMaxEnergy, 0.0f, 1.0f) : 0.0f;
+
+	// 记录本次松手的蓄力完成度，供 OnAttackHit 未蓄满时按能量比例连续插值伤害倍率
+	LastReleaseChargeRatio = ChargeRatio;
 
 	// UE_LOG(LogTemp, Log, TEXT("[HeavyAttack] ReleaseAttack. FullyCharged: %s, Energy: %.1f / %.1f (Ratio: %.2f)"),
 	//	bIsFullyCharged ? TEXT("True") : TEXT("False"), CurrentEnergy, EffectiveMaxEnergy, ChargeRatio);
@@ -328,6 +371,15 @@ void UCHeavyAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
 {
 	// 确保充能 GE 一定被清理
 	RemoveChargingGE();
+
+	// 解除体力属性监听
+	if (StaminaChangedDelegateHandle.IsValid() && ActorInfo && ActorInfo->AbilitySystemComponent.IsValid())
+	{
+		ActorInfo->AbilitySystemComponent->GetGameplayAttributeValueChangeDelegate(
+			UCPlayerAttributeSet::GetStaminaAttribute()
+		).Remove(StaminaChangedDelegateHandle);
+		StaminaChangedDelegateHandle.Reset();
+	}
 
 	// 如果技能在中途被打断或取消（未正常释放出招），确保清理可能累加的蓄力能量
 	if (!bHasReleased)

@@ -19,6 +19,9 @@ UCNormalAttack::UCNormalAttack()
 
 	FGameplayTagContainer Tags;
 	Tags.AddTag(CTags::Input::NormalAttack);
+	// Attacking 需同时作为资产标签：引擎 CancelAbilitiesWithTag/BlockAbilitiesWithTag 只按
+	// AbilityTags(资产标签) 匹配，闪避(GA_Dodge)/死亡(GA_Dead) 依赖它取消普攻后摇
+	Tags.AddTag(CTags::Action::State::Attacking);
 	SetAssetTags(Tags);
 
 	// 普攻激活期间赋予角色 Attacking 状态标签

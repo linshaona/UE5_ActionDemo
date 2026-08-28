@@ -116,7 +116,8 @@ struct FWaveAttackStepConfig
  *  3. 开启 bRetriggerInstancedAbility，支持连段窗口期内随时无缝重新触发下一段！
  *  4. 连段计数 (WaveComboIndex) 与保留计时器 (WaveComboKeepTimer) 由 UCCombatComponent 持久化维护。
  *  5. 支持在任何时刻被闪避 (CDodge) 或受击 (CHitReact) 优雅打断，并在连段保留时间内无缝接续下一段。
- *  6. 采用 GAS 推荐的 SetByCaller 动态冷却计算 (BaseCooldown + Step.ExtraCooldown)。
+ *  6. 冷却仅在"连段链终结"时施加 (SetByCaller 动态时长 = BaseCooldown + 段位 ExtraCooldown)，激活瞬间绝不挂CD：
+ *     终结段正常播完 → 整体大CD；连段保留窗口到期未续招 → 按最后执行段的中断CD。
  *  7. 集成 Motion Warping 自动吸附转向与精确武器攻击扫掠检测。
  */
 UCLASS()
@@ -126,6 +127,9 @@ class ACTIONDEMO_API UCWaveAttack : public UCBaseAbility
 
 public:
 	UCWaveAttack();
+
+	/** 连段保留窗口到期（玩家未续招）时由 UCCombatComponent 回调：按最后执行段施加连段中断冷却 */
+	void ApplyWindowExpiredCooldown();
 
 protected:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
@@ -229,6 +233,15 @@ protected:
 	int32 CurrentExecutingIndex = 0;
 
 private:
+	/** 终结段段号 (AttackConfigs 末位，未配置则默认第4段 index=3) */
+	int32 GetFinalStepIndex() const;
+
+	/** 指定段号是否为终结段 */
+	bool IsFinalStepIndex(int32 InIndex) const;
+
+	/** 连段链终结时施加冷却：BaseCooldown + AttackConfigs[StepIndex].ExtraCooldown (SetByCaller 动态时长) */
+	void ApplyChainCooldownByIndex(int32 StepIndex);
+
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_PlayMontageAndWait> MontageTask;
 

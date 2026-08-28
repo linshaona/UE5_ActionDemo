@@ -115,6 +115,8 @@ namespace CTags
 	{
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Combat,"CTags.Window.Combat","CombatWindow Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(PreInput,"CTags.Window.PreInput","PreInputWindow Tag");
+		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cancel,"CTags.Window.Cancel","CancelWindow Tag：闪避取消窗口，窗口期内仅允许闪避取消当前攻击（移动取消使用 Window.MoveCancel，两者为兄弟标签勿混淆层级匹配）");
+		UE_DEFINE_GAMEPLAY_TAG_COMMENT(MoveCancel,"CTags.Window.MoveCancel","MoveCancelWindow Tag：移动取消窗口，窗口期内允许移动输入取消当前攻击后摇并恢复自由移动");
 	}
 
 	namespace Event

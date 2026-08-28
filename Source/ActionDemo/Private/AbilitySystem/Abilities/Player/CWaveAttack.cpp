@@ -46,24 +46,61 @@ void UCWaveAttack::ApplyCooldown(const FGameplayAbilitySpecHandle Handle,
                                  const FGameplayAbilityActorInfo* ActorInfo,
                                  const FGameplayAbilityActivationInfo ActivationInfo) const
 {
+	// 故意留空！CommitAbility 每次激活/重触发都会自动走 CommitExecute -> ApplyCooldown，
+	// 在这里施加冷却会导致：
+	//  1. 每一段攻击激活都挂上 CD；
+	//  2. 此刻 CurrentExecutingIndex 还是上一次激活的残留值（CommitAbility 在读取连段索引之前调用），
+	//     上一套打满4段后，下一套起手第一刀就会被错误地施加终段大CD。
+	// 本技能的冷却只在"连段链终结"时施加：
+	//  - 终结段正常播完：EndAbility 中 ApplyChainCooldownByIndex（整体大CD）；
+	//  - 连段保留窗口到期未续招：CombatComponent 回调 ApplyWindowExpiredCooldown（中断CD）。
+	// 冷却期的激活拦截不受影响：CheckCooldown 查询的是 CooldownTag 对应的活跃 GE。
+}
+
+int32 UCWaveAttack::GetFinalStepIndex() const
+{
+	return (AttackConfigs.Num() > 0) ? AttackConfigs.Num() - 1 : 3;
+}
+
+bool UCWaveAttack::IsFinalStepIndex(int32 InIndex) const
+{
+	return InIndex >= GetFinalStepIndex();
+}
+
+void UCWaveAttack::ApplyChainCooldownByIndex(int32 StepIndex)
+{
 	UGameplayEffect* CooldownGE = CustomCooldownGEClass ? CustomCooldownGEClass->GetDefaultObject<UGameplayEffect>() : GetCooldownGameplayEffect();
 	if (!CooldownGE) return;
 
 	float FinalCooldown = BaseCooldown;
-	if (AttackConfigs.IsValidIndex(CurrentExecutingIndex))
+	if (AttackConfigs.IsValidIndex(StepIndex))
 	{
-		FinalCooldown += AttackConfigs[CurrentExecutingIndex].ExtraCooldown;
+		FinalCooldown += AttackConfigs[StepIndex].ExtraCooldown;
+	}
+	if (FinalCooldown <= 0.0f) return;
+
+	FGameplayEffectSpecHandle SpecHandle = MakeOutgoingGameplayEffectSpec(CooldownGE->GetClass(), GetAbilityLevel());
+	if (!SpecHandle.IsValid()) return;
+
+	SpecHandle.Data->SetSetByCallerMagnitude(CTags::Data::Cooldown::Duration, FinalCooldown);
+	ApplyGameplayEffectSpecToOwner(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, SpecHandle);
+
+	UE_LOG(LogTemp, Warning, TEXT("[%s] WaveAttack ChainCooldown applied: %.2fs (Step=%d, FinalChain=%d)"),
+		*GetNameSafe(GetAvatarActorFromActorInfo()), FinalCooldown, StepIndex, StepIndex >= GetFinalStepIndex());
+}
+
+void UCWaveAttack::ApplyWindowExpiredCooldown()
+{
+	// 连段保留窗口到期未续招 → 按"最后执行的段"施加中断冷却：
+	// CD = BaseCooldown + AttackConfigs[最后执行段].ExtraCooldown，各段取消代价严格跟随段位配置
+	if (!CurrentActorInfo)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s] ApplyWindowExpiredCooldown skipped: CurrentActorInfo invalid"),
+			*GetNameSafe(GetAvatarActorFromActorInfo()));
+		return;
 	}
 
-	if (FinalCooldown > 0.0f)
-	{
-		FGameplayEffectSpecHandle SpecHandle = MakeOutgoingGameplayEffectSpec(CooldownGE->GetClass(), GetAbilityLevel());
-		if (SpecHandle.IsValid())
-		{
-			SpecHandle.Data->SetSetByCallerMagnitude(CTags::Data::Cooldown::Duration, FinalCooldown);
-			ApplyGameplayEffectSpecToOwner(Handle, ActorInfo, ActivationInfo, SpecHandle);
-		}
-	}
+	ApplyChainCooldownByIndex(CurrentExecutingIndex);
 }
 
 void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
@@ -96,9 +133,9 @@ void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	UE_LOG(LogTemp, Warning, TEXT("[%s] ActivateAbility: ENTER - MontageTask=%d, InWindow=%d, ComboIdx=%d, Buffered=%d"),
 		*GetNameSafe(PlayerCharacter), MontageTask != nullptr, CombatComp->IsInWaveComboWindow(), CombatComp->GetWaveComboIndex(), CombatComp->HasBufferedWaveAttack());
 
-	// 1. 清空并关闭连段保留计时器
+	// 1. 清空并关闭连段保留计时器（关窗不消费预输入，缓存的输入继续等待本段的窗口期）
 	CombatComp->ClearWaveComboKeepTimer();
-	CombatComp->OnWaveComboWindowEnd();
+	CombatComp->OnWaveComboWindowEnd(false);
 	CombatComp->SetHasBufferedWaveAttack(false);
 
 	// 2. 获取当前执行的连招段数 (0 ~ 3)
@@ -143,14 +180,8 @@ void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		return;
 	}
 
-	// 6. 施加动态冷却时间：仅当执行到最后一段终结技时才施加（打满4段进大CD）
-	const bool bIsFinalStep = (CurrentExecutingIndex >= 3) || (AttackConfigs.Num() > 0 && CurrentExecutingIndex >= AttackConfigs.Num() - 1);
-	if (bIsFinalStep)
-	{
-		ApplyCooldown(Handle, ActorInfo, ActivationInfo);
-	}
-
-	// 7. 注入 Motion Warping 目标 (朝向转向与吸附突进)
+	// 6. 注入 Motion Warping 目标 (朝向转向与吸附突进)
+	// 注意：激活瞬间不施加任何冷却！冷却只在"连段链终结"时施加（终段打完 EndAbility / 保留窗口到期）。
 	if (bEnableCombatMotionWarping)
 	{
 		UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(
@@ -160,7 +191,7 @@ void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		);
 	}
 
-	// 8. 监听攻击命中事件 (由 UCAttackTraceWindow 发送，支持多段多目标扫掠)
+	// 7. 监听攻击命中事件 (由 UCAttackTraceWindow 发送，支持多段多目标扫掠)
 	WaitHitEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
 		this,
 		HitEventTag,
@@ -174,7 +205,7 @@ void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		WaitHitEventTask->ReadyForActivation();
 	}
 
-	// 9. 监听连招输入事件 (由 CombatComponent 发送，驱动在当前 GA 内平滑跳转下一段 Section)
+	// 8. 监听连招输入事件 (由 CombatComponent 发送，驱动在当前 GA 内平滑跳转下一段 Section)
 	WaitComboEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
 		this,
 		CTags::Input::WaveAttack,
@@ -188,7 +219,7 @@ void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		WaitComboEventTask->ReadyForActivation();
 	}
 
-	// 10. 监听剑气生成事件 (由 AnimNotify 发送 CTags::Event::Combat::SpawnSwordWave 触发)
+	// 9. 监听剑气生成事件 (由 AnimNotify 发送 CTags::Event::Combat::SpawnSwordWave 触发)
 	WaitSpawnSwordWaveTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
 		this,
 		CTags::Event::Combat::SpawnSwordWave,
@@ -202,7 +233,7 @@ void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		WaitSpawnSwordWaveTask->ReadyForActivation();
 	}
 
-	// 11. 播放本段攻击蒙太奇与 Section
+	// 10. 播放本段攻击蒙太奇与 Section
 	MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
 		this,
 		NAME_None,
@@ -242,6 +273,15 @@ void UCWaveAttack::JumpToNextStep()
 	UCCombatComponent* CombatComp = PlayerCharacter->GetCombatComponent();
 	if (!CombatComp) return;
 
+	// 终段防线：终结段已在执行时不再切段回卷（防止无限连段绕过大CD），
+	// 本次连段链到此终结；冷却将在蒙太奇正常播完的 EndAbility 中施加（中途被打断则不施加）
+	if (IsFinalStepIndex(CurrentExecutingIndex))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[%s] JumpToNextStep: BLOCKED - final step %d executing, chain ends here"),
+			*GetNameSafe(PlayerCharacter), CurrentExecutingIndex);
+		return;
+	}
+
 	// 第二道防线（防跳招）：仅当当前确实处于连招窗口时才允许切段。
 	// 过滤在窗口外到达的迟到的/重复的连招事件，防止快速连点时上一段尚未播完就被强制跳段。
 	if (!CombatComp->IsInWaveComboWindow())
@@ -253,7 +293,8 @@ void UCWaveAttack::JumpToNextStep()
 	UE_LOG(LogTemp, Warning, TEXT("[%s] JumpToNextStep: EXECUTING - InWindow=true, ComboIdx=%d, CurrentStep=%d"), *GetNameSafe(PlayerCharacter), CombatComp->GetWaveComboIndex(), CurrentExecutingIndex);
 
 	// 切段瞬间立即关闭当前连招窗口与清空预输入，避免连击在同1帧/短时间内重复触发下一段
-	CombatComp->OnWaveComboWindowEnd();
+	// （关窗不消费预输入：能走到这里说明输入已在处理中，不再需要缓存）
+	CombatComp->OnWaveComboWindowEnd(false);
 	CombatComp->SetHasBufferedWaveAttack(false);
 	CombatComp->ClearWaveComboKeepTimer();
 
@@ -297,14 +338,7 @@ void UCWaveAttack::JumpToNextStep()
 		return;
 	}
 
-	// 5. 施加动态冷却时间：仅当执行到最后一段终结技时才施加（打满4段进大CD）
-	const bool bIsFinalStep = (CurrentExecutingIndex >= 3) || (AttackConfigs.Num() > 0 && CurrentExecutingIndex >= AttackConfigs.Num() - 1);
-	if (bIsFinalStep)
-	{
-		ApplyCooldown(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo);
-	}
-
-	// 6. 更新下一段的 Motion Warping
+	// 5. 更新下一段的 Motion Warping
 	if (bEnableCombatMotionWarping)
 	{
 		UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(
@@ -314,7 +348,7 @@ void UCWaveAttack::JumpToNextStep()
 		);
 	}
 
-	// 7. 若当前正在播放同一个蒙太奇，直接 JumpToSection
+	// 6. 若当前正在播放同一个蒙太奇，直接 JumpToSection
 	UAnimInstance* AnimInstance = PlayerCharacter->GetMesh() ? PlayerCharacter->GetMesh()->GetAnimInstance() : nullptr;
 	if (AnimInstance && AnimInstance->Montage_IsPlaying(MontageToPlay) && !SectionToPlay.IsNone())
 	{
@@ -427,16 +461,28 @@ void UCWaveAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
 		WaitSpawnSwordWaveTask->EndTask();
 	}
 
-	// 无论正常结束还是被闪避/受击打断，只要技能结束，均启动 1.5s 连段保留计时器
-	// 玩家在保留时间内再次输入攻击，将从下一段连段开始执行！
+	// 连段链终结判定与冷却施加：
+	//  (a) 终结段正常播完（未被闪避/受击打断）→ 施加整体大CD（BaseCooldown + 终段 ExtraCooldown），链到此终结，不再开保留窗口；
+	//      此时若有预输入缓存，将在下方补发逻辑中被刚施加的 CD 正确拦截（不能白嫖第5段）。
+	//  (b) 其余结束方式（中途被闪避/受击打断等）→ 开启连段保留窗口（WaveComboKeepTime），
+	//      窗口内可无缝接下一段；窗口到期未续招时由 UCCombatComponent 回调 ApplyWindowExpiredCooldown 施加中断CD。
+	const bool bFinalChainCompleted = !bWasCancelled && IsFinalStepIndex(CurrentExecutingIndex);
+	if (bFinalChainCompleted)
+	{
+		ApplyChainCooldownByIndex(CurrentExecutingIndex);
+	}
+
 	if (ACPlayerCharacter* PC = Cast<ACPlayerCharacter>(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr))
 	{
 		if (UCCombatComponent* CombatComp = PC->GetCombatComponent())
 		{
-			// 退出窗口状态
-			CombatComp->OnWaveComboWindowEnd();
-			// 开启 1.5s 连段保留倒计时
-			CombatComp->StartWaveComboKeepTimer();
+			// 退出窗口状态（不消费预输入：播完后的补发统一走下方 Super::EndAbility 之后的全新激活流程）
+			CombatComp->OnWaveComboWindowEnd(false);
+			if (!bFinalChainCompleted)
+			{
+				// 开启连段保留倒计时，玩家在保留时间内再次输入攻击，将从下一段连段开始执行！
+				CombatComp->StartWaveComboKeepTimer();
+			}
 		}
 	}
 

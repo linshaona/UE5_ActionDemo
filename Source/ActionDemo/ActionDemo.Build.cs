@@ -25,9 +25,9 @@ public class ActionDemo : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[] {"AIModule", "AnimGraphRuntime", "AnimGraphRuntime" });
 
-		// Uncomment if you are using Slate UI
-		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
-		
+		// 联机对局 HUD（UCMatchOverlayWidget）在 C++ 中构建 UMG 控件树需要 Slate
+		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });
+
 		// Uncomment if you are using online features
 		// PrivateDependencyModuleNames.Add("OnlineSubsystem");
 

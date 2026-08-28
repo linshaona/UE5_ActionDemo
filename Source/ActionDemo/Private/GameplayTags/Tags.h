@@ -116,6 +116,14 @@ namespace CTags
 	{
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combat);
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(PreInput);
+		// 闪避取消窗口：攻击蒙太奇中由 UCCancelWindow ANS 在窗口期内赋予角色，
+		// 攻击进行中仅当存在此标签才允许闪避 (UCCombatComponent::DoDodge) 取消当前攻击
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Cancel);
+		// 移动取消窗口：攻击蒙太奇中由 UCMoveCancelWindow ANS 在窗口期内赋予角色，
+		// 攻击进行中输入移动 (ACPlayerCharacter::Move) 即取消当前攻击后摇并恢复自由移动。
+		// 注意：必须与 Cancel 保持兄弟层级——HasMatchingGameplayTag 为层级匹配，
+		// 若作为 Cancel 子标签会让闪避闸门在移动取消窗口内误通过
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(MoveCancel);
 	}
 
 	namespace Event

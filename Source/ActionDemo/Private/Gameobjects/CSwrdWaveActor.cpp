@@ -8,6 +8,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Damage/CCombatDamageLibrary.h"
 #include "Utils/CDebugActor.h"
+#include "Utils/CGameFunctionLibrary.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "AbilitySystemGlobals.h"
@@ -132,6 +133,10 @@ void ACSwrdWaveActor::OnBoxOverlap(UPrimitiveComponent* OverlappedComponent, AAc
 	AActor* SourceActor = DamageEffectParams.SourceActor.Get();
 	if (OtherActor == SourceActor || OtherActor == GetInstigator()) return;
 	if (SourceActor && OtherActor->IsAttachedTo(SourceActor)) return;
+
+	// 联机队伍过滤：剑气碰撞盒对 ECC_Pawn 同样 Overlap，协作模式下队友不可被计入命中
+	// （提前返回：不消耗穿透次数，也不给发起者错误地累积回能）
+	if (!UCGameFunctionLibrary::CanDamage(SourceActor, OtherActor)) return;
 
 	// 命中去重：如果本发剑气此前已经命中过该 Actor，跳过防止一发剑气多帧重复造成多次伤害
 	if (HitActors.Contains(OtherActor)) return;

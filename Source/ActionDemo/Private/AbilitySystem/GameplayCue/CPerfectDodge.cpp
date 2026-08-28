@@ -71,23 +71,32 @@ bool UCPerfectDodge::OnExecute_Implementation(AActor* MyTarget, const FGameplayC
 	const float TimeDilation = Parameters.RawMagnitude > 0.0f ? Parameters.RawMagnitude : 0.2f;
 	const float Duration = Parameters.NormalizedMagnitude > 0.0f ? Parameters.NormalizedMagnitude : 0.25f;
 
+	// 联机门控：全局时停只属于单机——联网后一人慢动作会冻结全场（监听服务器上更会拖慢整局权威模拟）。
+	// 网络对局中仅在「闪避者本机」做本地时停：服务端模拟与他人视角不受影响，只有闪避者自己看到世界变慢
 	if (UWorld* World = TargetCharacter->GetWorld())
 	{
-		UGameplayStatics::SetGlobalTimeDilation(World, TimeDilation);
+		const ENetMode NetMode = World->GetNetMode();
+		const bool bApplyTimeDilation = (NetMode == NM_Standalone)
+			|| (NetMode == NM_Client && TargetCharacter->IsLocallyControlled());
 
-		FTimerHandle DilationTimerHandle;
-		World->GetTimerManager().SetTimer(
-			DilationTimerHandle,
-			FTimerDelegate::CreateWeakLambda(TargetCharacter, [World]()
-			{
-				if (IsValid(World))
+		if (bApplyTimeDilation)
+		{
+			UGameplayStatics::SetGlobalTimeDilation(World, TimeDilation);
+
+			FTimerHandle DilationTimerHandle;
+			World->GetTimerManager().SetTimer(
+				DilationTimerHandle,
+				FTimerDelegate::CreateWeakLambda(TargetCharacter, [World]()
 				{
-					UGameplayStatics::SetGlobalTimeDilation(World, 1.0f);
-				}
-			}),
-			Duration,
-			false
-		);
+					if (IsValid(World))
+					{
+						UGameplayStatics::SetGlobalTimeDilation(World, 1.0f);
+					}
+				}),
+				Duration,
+				false
+			);
+		}
 	}
 
 	return true;

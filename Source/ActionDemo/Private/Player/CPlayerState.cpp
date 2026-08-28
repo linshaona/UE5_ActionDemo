@@ -5,8 +5,10 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystem/CAbilitySystemComponent.h"
+#include "AbilitySystem/CBaseAttributeSet.h"
 #include "AbilitySystem/CPlayerAttributeSet.h"
-#
+#include "GameplayTags/Tags.h"
+#include "Net/UnrealNetwork.h"
 
 ACPlayerState::ACPlayerState()
 {
@@ -25,5 +27,33 @@ ACPlayerState::ACPlayerState()
 UAbilitySystemComponent* ACPlayerState::GetAbilitySystemComponent() const
 {
 	return AbilitySystemComponent;
+}
+
+void ACPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(ACPlayerState, TeamId);
+}
+
+void ACPlayerState::ResetForRespawn()
+{
+	if (!HasAuthority() || !AbilitySystemComponent)
+	{
+		return;
+	}
+
+	// 清除死亡标签（GA_Dead 以 LooseTag 标记，跨 pawn 存活，需显式移除以解锁技能与输入）
+	AbilitySystemComponent->RemoveLooseGameplayTag(CTags::Status::Dead);
+
+	// 回满血（重生后的新 pawn PossessedBy 还会再走一次 InitializeAttributes 兜底）
+	if (UCBaseAttributeSet* BaseAS = Cast<UCBaseAttributeSet>(AttributeSet))
+	{
+		const float MaxHealth = BaseAS->GetMaxHealth();
+		if (MaxHealth > 0.0f)
+		{
+			AbilitySystemComponent->SetNumericAttributeBase(UCBaseAttributeSet::GetHealthAttribute(), MaxHealth);
+		}
+	}
 }
 

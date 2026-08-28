@@ -48,6 +48,13 @@ void ACBaseCharacter::GiveStartupAbilities()
 	{
 		if (Ability)
 		{
+			// 联机重生场景：玩家 ASC 挂在 PlayerState 上跨 pawn 存活，
+			// 二次 Possess（重生）时跳过已授予的技能，防止重复授予
+			if (GetAbilitySystemComponent()->FindAbilitySpecFromClass(Ability))
+			{
+				continue;
+			}
+
 			FGameplayAbilitySpec AbilitySpec = FGameplayAbilitySpec(Ability);
 			GetAbilitySystemComponent()->GiveAbility(AbilitySpec);
 			// UE_LOG(LogTemp, Display, TEXT("[%s] Granted Startup Ability: %s"), *GetName(), *Ability->GetName());

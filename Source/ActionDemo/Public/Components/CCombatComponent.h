@@ -97,6 +97,15 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Combat|Abilities")
 	void DoDodge();
 
+	/**
+	 * 移动取消：仅当处于移动取消窗口 (Window.MoveCancel，由 UCMoveCancelWindow ANS 赋予)
+	 * 且当前正在攻击 (Attacking / WaveAttacking / HeavyAttacking) 时，取消当前攻击 Ability
+	 * （蒙太奇随之停止），并清空预输入/连段缓存。由移动输入 (ACPlayerCharacter::Move) 调用。
+	 * @return 是否发生了取消
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Combat|Abilities")
+	bool TryMoveCancelAttack();
+
 	// -------------------------------------------------------------
 	// 4段连段攻击系统 (Wave Attack 4-Step Combo System)
 	// -------------------------------------------------------------
@@ -124,11 +133,14 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
 	void ClearWaveComboKeepTimer();
 
+	/** 连段保留窗口到期回调（玩家未续招）：通知 WaveAttack GA 按最后执行段施加中断冷却，然后归零连段索引 */
+	void OnWaveComboKeepExpired();
+
 	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
 	void OnWaveComboWindowBegin();
 
 	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
-	void OnWaveComboWindowEnd();
+	void OnWaveComboWindowEnd(bool bConsumeBufferedInput = true);
 
 	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
 	void TriggerWaveAttack();
@@ -215,7 +227,7 @@ protected:
 	int32 MaxWaveComboSteps = 4;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combat|WaveAttack")
-	float WaveComboKeepTime = 3.0f;
+	float WaveComboKeepTime = 2.0f;
 
 	FTimerHandle WaveComboTimerHandle;
 

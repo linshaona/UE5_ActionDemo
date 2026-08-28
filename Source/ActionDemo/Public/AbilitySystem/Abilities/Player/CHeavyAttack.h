@@ -14,6 +14,7 @@ class UAbilityTask_PlayMontageAndWait;
 class UAbilityTask_WaitGameplayEvent;
 class UAbilityTask_WaitDelay;
 class UGameplayEffect;
+struct FOnAttributeChangeData;
 
 /**
  * 蓄力重攻击技能 (高频 Periodic GE 充能 + 单蒙太奇 Section 跳转 + 独立伤害模块对接)
@@ -41,6 +42,7 @@ public:
 protected:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled) override;
+	virtual bool CheckCost(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, FGameplayTagContainer* OptionalRelevantTags = nullptr) const override;
 
 	// -------------------------------------------------------------
 	// 蒙太奇与 Section 配置
@@ -165,6 +167,9 @@ protected:
 	UFUNCTION()
 	void OnMaxChargeReached();
 
+	/** 监听体力属性变化的回调（蓄力期间体力耗尽 → 强制未蓄满出招，与冲刺的体力管理对齐） */
+	void OnStaminaChanged(const FOnAttributeChangeData& ChangeData);
+
 	UFUNCTION()
 	void OnMontageCompleted();
 
@@ -191,8 +196,14 @@ private:
 	bool bHasReleased = false;
 	bool bLastAttackFullyCharged = false;
 
+	/** 上一次松手瞬间的蓄力完成度 [0.0 ~ 1.0]（未蓄满出招的伤害倍率按此比例连续插值） */
+	float LastReleaseChargeRatio = 0.0f;
+
 	/** 记录激活期间施加的充能 GE Handle */
 	FActiveGameplayEffectHandle ChargingGEHandle;
+
+	/** 蓄力期间的体力属性变化监听句柄 */
+	FDelegateHandle StaminaChangedDelegateHandle;
 
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_PlayMontageAndWait> MontageTask;

@@ -11,6 +11,7 @@ class UAbilitySystemComponent;
 class APlayerController;
 class ACPlayerCharacter;
 class UMotionWarpingComponent;
+class ACGameState;
 
 FORCEINLINE APlayerController* ResolveOwningPlayerController(AActor* OwningPlayer)
 {
@@ -79,6 +80,20 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable)
 	static FVector GetActorCenterPoint(AActor* Actor);
+
+	/**
+	 * 联机队伍号：敌人恒为 1；玩家取 PlayerState 的 TeamId（协作全员 0，PvP 0/1）；无法判定返回 -1
+	 */
+	static int32 GetActorTeamId(const AActor* Actor);
+
+	/**
+	 * 联机伤害合法性判定（对局队伍过滤的统一入口）：
+	 * 单机/无对局状态 → 直接放行（保持单机现状）；
+	 * 协作模式 → 玩家不伤玩家（同队免疫），敌人与玩家互相可伤；
+	 * PvP → 仅跨队（不同 TeamId）可伤
+	 * @return false 时伤害链路应整体跳过（不掉血、不受击、不触发命中反馈）
+	 */
+	static bool CanDamage(const AActor* Source, const AActor* Target);
 
 	//UFUNCTION(BlueprintCallable)
 	static TArray<FTargetCandidate> GetValidTargetCandidates(AActor* OwningPlayer, float SearchRadius);

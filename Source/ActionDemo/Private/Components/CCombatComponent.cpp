@@ -8,6 +8,7 @@
 #include "Components/CCharacterMovementComponent.h"
 #include "GameplayTags/Tags.h"
 #include "Utils/CGameFunctionLibrary.h"
+#include "AbilitySystem/Abilities/Player/CWaveAttack.h"
 #include "Net/UnrealNetwork.h"
 
 // Sets default values for this component's properties
@@ -80,6 +81,14 @@ void UCCombatComponent::SwitchAttackMode(int32 NewMode)
 		return;
 	}
 
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		if (ASC->HasMatchingGameplayTag(CTags::Status::Dead))
+		{
+			return;
+		}
+	}
+
 	if (GetOwner() && GetOwner()->HasAuthority())
 	{
 		const int32 OldMode = CurAtkMode;
@@ -96,6 +105,14 @@ void UCCombatComponent::SwitchAttackMode(int32 NewMode)
 
 void UCCombatComponent::ServerSwitchAttackMode_Implementation(int32 NewMode)
 {
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		if (ASC->HasMatchingGameplayTag(CTags::Status::Dead))
+		{
+			return;
+		}
+	}
+
 	if (CurAtkMode != NewMode)
 	{
 		const int32 OldMode = CurAtkMode;
@@ -212,11 +229,6 @@ void UCCombatComponent::ServerHeavyAttackEnd_Implementation()
 
 void UCCombatComponent::DoDodge()
 {
-	// 闪避时清空预输入，避免闪避后继续触发之前的攻击预输入
-	ClearPreInput();
-	bHasBufferedWaveAttack = false;
-	bInWaveComboWindow = false;
-
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
 	if (!ASC)
 	{
@@ -224,8 +236,59 @@ void UCCombatComponent::DoDodge()
 		return;
 	}
 
+	// 取消窗口闸门：攻击进行中（普攻/重击/剑气连段）仅当攻击蒙太奇处于取消窗口
+	//（UCancelWindow ANS 赋予的 Window.Cancel 标签）时，闪避才能取消当前攻击；
+	// 窗口外的闪避输入直接忽略——不激活闪避、不消费预输入、不影响攻击状态
+	const bool bIsAttacking = ASC->HasMatchingGameplayTag(CTags::Action::State::Attacking)
+		|| ASC->HasMatchingGameplayTag(CTags::Action::State::WaveAttacking)
+		|| ASC->HasMatchingGameplayTag(CTags::Action::State::HeavyAttacking);
+	if (bIsAttacking && !ASC->HasMatchingGameplayTag(CTags::Window::Cancel))
+	{
+		UE_LOG(LogTemp, Verbose, TEXT("[%s] DoDodge ignored: attacking & outside cancel window"), *GetNameSafe(GetOwner()));
+		return;
+	}
+
+	// 闪避时清空预输入，避免闪避后继续触发之前的攻击预输入
+	ClearPreInput();
+	bHasBufferedWaveAttack = false;
+	bInWaveComboWindow = false;
+
 	FGameplayTagContainer DodgeTags(CTags::Input::Dodge);
 	ASC->TryActivateAbilitiesByTag(DodgeTags);
+}
+
+bool UCCombatComponent::TryMoveCancelAttack()
+{
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	if (!ASC)
+	{
+		return false;
+	}
+
+	// 移动取消闸门：仅在移动取消窗口（UCMoveCancelWindow ANS 赋予的 Window.MoveCancel 标签，
+	// 与闪避取消的 Window.Cancel 为兄弟标签互不通用）且正在攻击时生效
+	const bool bIsAttacking = ASC->HasMatchingGameplayTag(CTags::Action::State::Attacking)
+		|| ASC->HasMatchingGameplayTag(CTags::Action::State::WaveAttacking)
+		|| ASC->HasMatchingGameplayTag(CTags::Action::State::HeavyAttacking);
+	if (!bIsAttacking || !ASC->HasMatchingGameplayTag(CTags::Window::MoveCancel))
+	{
+		return false;
+	}
+
+	// 与闪避取消对齐：取消攻击时清空预输入与连段缓存，避免取消后残留旧输入接出旧招
+	ClearPreInput();
+	bHasBufferedWaveAttack = false;
+	bInWaveComboWindow = false;
+
+	// 取消当前攻击 Ability（CancelAbilities 按资产标签匹配，攻击能力的资产标签已包含对应状态标签），
+	// 被取消能力的蒙太奇由 PlayMontageAndWait (bStopWhenAbilityEnds) 自动停止
+	FGameplayTagContainer AttackTags;
+	AttackTags.AddTag(CTags::Action::State::Attacking);
+	AttackTags.AddTag(CTags::Action::State::WaveAttacking);
+	AttackTags.AddTag(CTags::Action::State::HeavyAttacking);
+	ASC->CancelAbilities(&AttackTags);
+
+	return true;
 }
 
 void UCCombatComponent::OnWaveAttackInput()
@@ -327,11 +390,34 @@ void UCCombatComponent::StartWaveComboKeepTimer()
 		World->GetTimerManager().SetTimer(
 			WaveComboTimerHandle,
 			this,
-			&UCCombatComponent::ResetWaveCombo,
+			&UCCombatComponent::OnWaveComboKeepExpired,
 			WaveComboKeepTime,
 			false
 		);
 	}
+}
+
+void UCCombatComponent::OnWaveComboKeepExpired()
+{
+	// 连段保留窗口到期未续招 → 连段链终结：让 WaveAttack GA 按最后执行的段施加中断冷却，再归零连段索引
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		// 不能用 FindAbilitySpecFromClass(UCWaveAttack::StaticClass())：它是精确类匹配，
+		// 实际授予的是蓝图子类（GA_WaveAttack_C）时永远查不到 → 这里用 IsA 遍历匹配
+		for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
+		{
+			if (Spec.Ability && Spec.Ability->IsA(UCWaveAttack::StaticClass()))
+			{
+				if (UCWaveAttack* WaveAbility = Cast<UCWaveAttack>(Spec.GetPrimaryInstance()))
+				{
+					WaveAbility->ApplyWindowExpiredCooldown();
+				}
+				break;
+			}
+		}
+	}
+
+	ResetWaveCombo();
 }
 
 void UCCombatComponent::ClearWaveComboKeepTimer()
@@ -349,18 +435,28 @@ void UCCombatComponent::OnWaveComboWindowBegin()
 	OnWaveComboWindowChanged.Broadcast(true);
 }
 
-void UCCombatComponent::OnWaveComboWindowEnd()
+void UCCombatComponent::OnWaveComboWindowEnd(bool bConsumeBufferedInput)
 {
-	UE_LOG(LogTemp, Warning, TEXT("[%s] OnWaveComboWindowEnd: InWindow %d->false, Buffered=%d, ComboIdx=%d"), *GetNameSafe(GetOwner()), bInWaveComboWindow, bHasBufferedWaveAttack, WaveComboIndex);
-	bInWaveComboWindow = false;
-	OnWaveComboWindowChanged.Broadcast(false);
+	UE_LOG(LogTemp, Warning, TEXT("[%s] OnWaveComboWindowEnd: InWindow %d->false, Buffered=%d, ComboIdx=%d, Consume=%d"),
+		*GetNameSafe(GetOwner()), bInWaveComboWindow, bHasBufferedWaveAttack, WaveComboIndex, bConsumeBufferedInput);
 
-	if (bHasBufferedWaveAttack)
+	// 若有关闭瞬间的预输入：趁窗口仍开启先触发切段（JumpToNextStep 的防跳招防线要求 IsInWaveComboWindow），
+	// 再关窗口；若先关窗再触发，这次输入会被防线静默拦截，造成丢输入
+	if (bConsumeBufferedInput && bInWaveComboWindow && bHasBufferedWaveAttack)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[%s] OnWaveComboWindowEnd: Consuming buffered input, calling TriggerWaveAttack"), *GetNameSafe(GetOwner()));
 		bHasBufferedWaveAttack = false;
 		TriggerWaveAttack();
+
+		// 上面的切段链路（JumpToNextStep 内部）会回调本函数关窗，已关则无需重复收尾
+		if (!bInWaveComboWindow)
+		{
+			return;
+		}
 	}
+
+	bInWaveComboWindow = false;
+	OnWaveComboWindowChanged.Broadcast(false);
 }
 
 bool UCCombatComponent::GetWaveComboKeepRemainingTime(float& OutTimeRemaining, float& OutTotalDuration) const
