@@ -27,6 +27,7 @@ struct FOnAttributeChangeData;
  *
  * 机制说明：
  *  - 激活 Ability -> 施加 Infinite + Period=0.05s 的充能 GE (ChargingStateGEClass)，平滑累加 ChargeEnergy 能量。
+ *  - 蓄力期间施加持续消耗体力的 GE (StaminaCostGEClass，与冲刺同款：激活时施加，出招/结束时移除)。
  *  - 监听松手 (ReleaseEventTag) 或 满蓄超时 -> 立即移除充能 GE，跳转至出招 Section (End_Normal / End)。
  *  - 挥刀扫掠 (UCAttackTraceWindow) -> 触发 OnAttackHit，通过 UCCombatDamageLibrary 对接统一伤害中枢。
  *  - 出招蒙太奇完全播放完毕 (OnMontageCompleted) -> 正式 EndAbility。
@@ -99,6 +100,10 @@ protected:
 	/** 攻击释放后用于扣除/清空能量的 GameplayEffect (未配置时自动在 C++ 中重置属性为 0) */
 	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Config")
 	TSubclassOf<UGameplayEffect> ConsumeEnergyGEClass;
+
+	/** 蓄力期间持续消耗体力的 GameplayEffect（与冲刺同款：Infinite 周期 GE，激活时施加，出招/结束时移除） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HeavyAttack|Config")
+	TSubclassOf<UGameplayEffect> StaminaCostGEClass;
 
 	// -------------------------------------------------------------
 	// 伤害计算与打击预留接口
@@ -189,6 +194,9 @@ private:
 	/** 移除蓄力充能 GE */
 	void RemoveChargingGE();
 
+	/** 移除蓄力扣体力 GE（与冲刺的 CostGEHandle 移除同款） */
+	void RemoveStaminaCostGE();
+
 	float InitialEnergy = 0.0f;
 	float EffectiveMaxEnergy = 100.0f;
 	float EffectiveGainRate = 50.0f;
@@ -201,6 +209,9 @@ private:
 
 	/** 记录激活期间施加的充能 GE Handle */
 	FActiveGameplayEffectHandle ChargingGEHandle;
+
+	/** 记录激活期间施加的扣体力 GE Handle */
+	FActiveGameplayEffectHandle StaminaCostGEHandle;
 
 	/** 蓄力期间的体力属性变化监听句柄 */
 	FDelegateHandle StaminaChangedDelegateHandle;

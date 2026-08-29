@@ -123,7 +123,19 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 			}
 		}
 
-		// 5. 监听体力属性变化：蓄力期间体力耗尽 → 强制未蓄满出招（与冲刺的体力管理对齐）
+		// 5. 蓄力期间持续消耗体力 (与冲刺同款：Infinite 周期 GE，出招/结束时移除)
+		if (StaminaCostGEClass)
+		{
+			FGameplayEffectContextHandle ContextHandle = ASC->MakeEffectContext();
+			ContextHandle.AddSourceObject(this);
+			FGameplayEffectSpecHandle StaminaSpec = ASC->MakeOutgoingSpec(StaminaCostGEClass, GetAbilityLevel(), ContextHandle);
+			if (StaminaSpec.IsValid())
+			{
+				StaminaCostGEHandle = ASC->ApplyGameplayEffectSpecToSelf(*StaminaSpec.Data.Get());
+			}
+		}
+
+		// 6. 监听体力属性变化：蓄力期间体力耗尽 → 强制未蓄满出招（与冲刺的体力管理对齐）
 		StaminaChangedDelegateHandle = ASC->GetGameplayAttributeValueChangeDelegate(
 			UCPlayerAttributeSet::GetStaminaAttribute()
 		).AddUObject(this, &UCHeavyAttack::OnStaminaChanged);
@@ -136,7 +148,7 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	// UE_LOG(LogTemp, Log, TEXT("[%s] HeavyAttack Started. InitialEnergy: %.1f, MaxEnergy: %.1f, TimeToFull: %.2f s"),
 		//*GetNameSafe(PlayerCharacter), InitialEnergy, EffectiveMaxEnergy, TimeToFullCharge);
 
-	// 5. 播放单蒙太奇 (Start -> 自动进入 Loop 循环)
+	// 6. 播放单蒙太奇 (Start -> 自动进入 Loop 循环)
 	MontageTask = UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(
 		this,
 		NAME_None,
@@ -156,7 +168,7 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	MontageTask->OnBlendOut.AddDynamic(this, &ThisClass::OnMontageBlendOut);
 	MontageTask->ReadyForActivation();
 
-	// 6. 监听松键 GameplayEvent 事件 (替代原有的 WaitInputRelease)
+	// 7. 监听松键 GameplayEvent 事件 (替代原有的 WaitInputRelease)
 	WaitReleaseEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(this, ReleaseEventTag);
 	if (WaitReleaseEventTask)
 	{
@@ -164,7 +176,7 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		WaitReleaseEventTask->ReadyForActivation();
 	}
 
-	// 7. 监听攻击命中事件 (由 UCAttackTraceWindow 发送，支持多段伤害)
+	// 8. 监听攻击命中事件 (由 UCAttackTraceWindow 发送，支持多段伤害)
 	WaitHitEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
 		this,
 		HitEventTag,
@@ -178,7 +190,7 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		WaitHitEventTask->ReadyForActivation();
 	}
 
-	// 8. 监听满蓄力超时自动触发出招
+	// 9. 监听满蓄力超时自动触发出招
 	if (TimeToFullCharge > 0.0f)
 	{
 		MaxChargeDelayTask = UAbilityTask_WaitDelay::WaitDelay(this, TimeToFullCharge);
@@ -204,6 +216,18 @@ void UCHeavyAttack::RemoveChargingGE()
 			ASC->RemoveActiveGameplayEffect(ChargingGEHandle);
 		}
 		ChargingGEHandle.Invalidate();
+	}
+}
+
+void UCHeavyAttack::RemoveStaminaCostGE()
+{
+	if (StaminaCostGEHandle.IsValid())
+	{
+		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+		{
+			ASC->RemoveActiveGameplayEffect(StaminaCostGEHandle);
+		}
+		StaminaCostGEHandle.Invalidate();
 	}
 }
 
@@ -292,8 +316,9 @@ void UCHeavyAttack::ReleaseAttack(bool bIsFullyCharged)
 	bHasReleased = true;
 	bLastAttackFullyCharged = bIsFullyCharged;
 
-	// 1. 立即移除持续充能 GE（停止充能）
+	// 1. 立即移除持续充能与扣体力 GE（停止充能与消耗）
 	RemoveChargingGE();
+	RemoveStaminaCostGE();
 
 	if (WaitReleaseEventTask) WaitReleaseEventTask->EndTask();
 	if (MaxChargeDelayTask) MaxChargeDelayTask->EndTask();
@@ -369,8 +394,9 @@ void UCHeavyAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
                                bool bReplicateEndAbility,
                                bool bWasCancelled)
 {
-	// 确保充能 GE 一定被清理
+	// 确保充能与扣体力 GE 一定被清理
 	RemoveChargingGE();
+	RemoveStaminaCostGE();
 
 	// 解除体力属性监听
 	if (StaminaChangedDelegateHandle.IsValid() && ActorInfo && ActorInfo->AbilitySystemComponent.IsValid())

@@ -110,6 +110,10 @@ void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 {
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 
+	// 本次激活尚未执行任何段：先清掉上次执行残留的段索引，
+	// 防止提交阶段失败直接 EndAbility 时按残留的终段索引误施加终段大CD
+	CurrentExecutingIndex = -1;
+
 	if (!CommitAbility(Handle, ActorInfo, ActivationInfo))
 	{
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
@@ -462,12 +466,15 @@ void UCWaveAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
 	}
 
 	// 连段链终结判定与冷却施加：
-	//  (a) 终结段正常播完（未被闪避/受击打断）→ 施加整体大CD（BaseCooldown + 终段 ExtraCooldown），链到此终结，不再开保留窗口；
-	//      此时若有预输入缓存，将在下方补发逻辑中被刚施加的 CD 正确拦截（不能白嫖第5段）。
-	//  (b) 其余结束方式（中途被闪避/受击打断等）→ 开启连段保留窗口（WaveComboKeepTime），
+	//  (a) 终结段已执行（无论后摇正常播完，还是被闪避/移动取消提前打断）→ 连段链到此终结：
+	//      立即施加整体大CD（BaseCooldown + 终段 ExtraCooldown），且不再开启保留窗口。
+	//      终段取消若仍开保留窗口，玩家可"取消后摇 → 窗口内免费再开一套新连段"绕过大CD
+	//      （AdvanceWaveComboIndex 已回卷索引，窗口内续招会直接从第一段开始且不付任何CD）。
+	//      此时若有预输入缓存，将被刚施加的 CD 正确拦截（不能白嫖第5段）。
+	//  (b) 非终段被闪避/受击/移动取消打断 → 开启连段保留窗口（WaveComboKeepTime），
 	//      窗口内可无缝接下一段；窗口到期未续招时由 UCCombatComponent 回调 ApplyWindowExpiredCooldown 施加中断CD。
-	const bool bFinalChainCompleted = !bWasCancelled && IsFinalStepIndex(CurrentExecutingIndex);
-	if (bFinalChainCompleted)
+	const bool bFinalChainTerminated = IsFinalStepIndex(CurrentExecutingIndex);
+	if (bFinalChainTerminated)
 	{
 		ApplyChainCooldownByIndex(CurrentExecutingIndex);
 	}
@@ -478,7 +485,7 @@ void UCWaveAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
 		{
 			// 退出窗口状态（不消费预输入：播完后的补发统一走下方 Super::EndAbility 之后的全新激活流程）
 			CombatComp->OnWaveComboWindowEnd(false);
-			if (!bFinalChainCompleted)
+			if (!bFinalChainTerminated)
 			{
 				// 开启连段保留倒计时，玩家在保留时间内再次输入攻击，将从下一段连段开始执行！
 				CombatComp->StartWaveComboKeepTimer();

@@ -4,6 +4,9 @@
 
 #include "CoreMinimal.h"
 
+/** 局域网联机默认端口（多个 cpp 共用，inline 定义在头文件，避免 Unity Build 下匿名命名空间重定义） */
+inline constexpr int32 CDefaultNetPort = 7777;
+
 class UWorld;
 
 /**

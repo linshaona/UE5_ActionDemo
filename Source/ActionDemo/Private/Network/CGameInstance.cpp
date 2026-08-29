@@ -6,12 +6,12 @@
 #include "Engine/NetDriver.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "Network/CNetCommands.h"
 #include "TimerManager.h"
 #include "UObject/UObjectGlobals.h"
 
 namespace
 {
-	constexpr int32 CDefaultNetPort = 7777;
 	constexpr float CJoinTimeoutSeconds = 10.0f;
 }
 

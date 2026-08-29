@@ -4,11 +4,10 @@
 
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Network/CNetCommands.h"
 
 namespace
 {
-	constexpr int32 CDefaultNetPort = 7777;
-
 	// 跳关/进对局前必须恢复游戏输入模式：NativeConstruct 设置的 InputModeUIOnly 会在 GameViewportClient
 	// 上置 bIgnoreInput=true，而 GameViewportClient 跨 OpenLevel/ClientTravel 存活，
 	// 不复位则进入对局后完全无法控制

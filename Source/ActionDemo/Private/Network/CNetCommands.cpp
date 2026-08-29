@@ -13,7 +13,6 @@ namespace
 {
 	// 复用默认地图（联机模式经由 ?game= 指定 GameMode 类，不改单机默认 BP_Gamemode）
 	const FString CLevelPath = TEXT("/Game/ActionDemo/Maps/Level0");
-	constexpr int32 CDefaultNetPort = 7777;
 
 	DEFINE_LOG_CATEGORY_STATIC(LogCNet, Log, All);
 }
