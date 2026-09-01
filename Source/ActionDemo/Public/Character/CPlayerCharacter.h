@@ -20,6 +20,11 @@ struct FInputActionValue;
 class UAnimMontage;
 class UGameplayEffect;
 
+/** 本地玩家死亡（RespawnCountdown：建议的重生倒计时秒数，仅提示用） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPlayerDied, float, RespawnCountdown);
+/** 本地玩家重生（新 pawn BeginPlay 时广播） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPlayerRespawned);
+
 UCLASS()
 class ACTIONDEMO_API ACPlayerCharacter : public ACBaseCharacter
 {
@@ -37,6 +42,9 @@ public:
 protected:
 	// Called when the game starts or when spawned
 	virtual void BeginPlay() override;
+
+	/** 死亡清理：自动取消锁定（隐藏标记、停止镜头追踪并同步服务端） */
+	virtual void OnDied() override;
 
 private:
 	//CustomComponents
@@ -276,6 +284,28 @@ public:
 	/** 完美闪避镜头拉近：仅本地控制端生效（由 UCPerfectDodge Cue 触发），拉近后自动回弹 */
 	UFUNCTION(BlueprintCallable, Category = "Camera|PerfectDodge")
 	void PlayPerfectDodgeCameraZoom();
+
+	// ---- 死亡/重生对外接口 ----
+
+	/** 本地玩家死亡广播（RespawnCountdown 为建议倒计时秒数；UI 可驱动死亡界面与倒计时显示） */
+	UPROPERTY(BlueprintAssignable, Category = "Death")
+	FOnPlayerDied OnPlayerDied;
+
+	/** 本地玩家重生广播（新 pawn BeginPlay 时触发，死亡 UI 借此隐藏） */
+	UPROPERTY(BlueprintAssignable, Category = "Death")
+	FOnPlayerRespawned OnPlayerRespawned;
+
+	/** 单人模式死亡后的复活倒计时秒数（多人对局使用 GameMode 的 RespawnDelay） */
+	UPROPERTY(EditDefaultsOnly, Category = "Death")
+	float SingleRespawnDelay{5.0f};
+
+	/** 复活起身蒙太奇（原地复活退出布娃娃后播放；为空则直接恢复站立姿态） */
+	UPROPERTY(EditDefaultsOnly, Category = "Death")
+	TObjectPtr<UAnimMontage> GetupMontage;
+
+	/** 复活请求（仅单人模式）：清除死亡状态并立即重生；多人对局由服务器按 RespawnDelay 自动重生 */
+	UFUNCTION(BlueprintCallable, Category = "Death")
+	void RequestRespawn();
 
 	/** Returns CameraBoom subobject **/
 	FORCEINLINE class USpringArmComponent* GetCameraBoom() const { return CameraBoom; }

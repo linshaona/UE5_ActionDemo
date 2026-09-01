@@ -86,6 +86,12 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Match")
 	float RespawnDelay = 3.0f;
 
+public:
+	/** 重生延时访问器（死亡 UI 倒计时提示用） */
+	UFUNCTION(BlueprintPure, Category = "Match")
+	float GetRespawnDelay() const { return RespawnDelay; }
+
+protected:
 	/** 满员后自动开局（PvP 满 2 人即开；协作默认由房主手动 BeginMatch，等人到齐） */
 	UPROPERTY(EditDefaultsOnly, Category = "Match")
 	bool bAutoBeginWhenFull = false;

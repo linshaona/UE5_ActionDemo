@@ -53,6 +53,17 @@ UAttributeSet* ACBaseEnemyCharacter::GetAttributeSet() const
 	return AttributeSet;
 }
 
+void ACBaseEnemyCharacter::OnDied()
+{
+	Super::OnDied();
+
+	// 尸体定时销毁（服务端权威，Destroy 复制到各端），防止布娃娃尸体无限堆积
+	if (HasAuthority() && CorpseLifeSpan > 0.0f)
+	{
+		SetLifeSpan(CorpseLifeSpan);
+	}
+}
+
 void ACBaseEnemyCharacter::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);

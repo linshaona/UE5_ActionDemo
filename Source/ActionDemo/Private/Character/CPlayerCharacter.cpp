@@ -14,6 +14,8 @@
 #include "Animation/AnimInstance.h"
 #include "Components/CMotionWarpingComponent.h"
 #include "Player/CPlayerState.h"
+#include "Games/CGameMode.h"
+#include "Network/CMatchGameMode.h"
 #include "AbilitySystemComponent.h"
 #include "GameplayTags/Tags.h"
 #include "Utils/CGameFunctionLibrary.h"
@@ -194,6 +196,9 @@ void ACPlayerCharacter::BeginPlay()
 		CameraBaseArmLength = CameraBoom->TargetArmLength;
 		CameraZoomTargetLength = CameraBaseArmLength;
 	}
+
+	// 重生广播：死亡 UI 借此隐藏（初次进局的广播无害，界面本来就不在死亡态）
+	OnPlayerRespawned.Broadcast();
 }
 
 void ACPlayerCharacter::HandleASCInitialized(UAbilitySystemComponent* ASC, UAttributeSet* AS)
@@ -252,6 +257,70 @@ void ACPlayerCharacter::EndPerfectDodgeCameraZoom()
 {
 	// 回弹目标恢复为基础臂长，由 Tick 插值平滑拉回
 	CameraZoomTargetLength = CameraBaseArmLength;
+}
+
+void ACPlayerCharacter::OnDied()
+{
+	Super::OnDied();
+
+	// 死亡自动取消锁定：OnHealthChanged 各端都会触发，只有本地控制端处理（避免模拟代理发 RPC）
+	if (IsLocallyControlled() && LockedComp && LockedComp->GetLocked())
+	{
+		LockedComp->HandleLocked(false);
+	}
+
+	// 死亡 UI 倒计时秒数：多人对局用 GameMode 的 RespawnDelay（服务器会自动重生），单人用本地配置
+	if (IsLocallyControlled())
+	{
+		float RespawnCountdown = SingleRespawnDelay;
+		if (const ACMatchGameMode* GM = GetWorld()->GetAuthGameMode<ACMatchGameMode>())
+		{
+			RespawnCountdown = GM->GetRespawnDelay();
+		}
+		OnPlayerDied.Broadcast(RespawnCountdown);
+	}
+}
+
+void ACPlayerCharacter::RequestRespawn()
+{
+	// 目前仅支持单人模式：多人对局由 ACMatchGameMode 按延迟自动重生（销毁旧 pawn 并重建）
+	if (GetNetMode() != NM_Standalone)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[RequestRespawn] 多人模式不支持手动复活（由服务器自动重生）"));
+		return;
+	}
+
+	if (GetAlive() || !HasAuthority()) return;
+
+	// 清除死亡状态（Dead 标签、回满血，血量回满经 OnHealthChanged 自动置回存活）
+	if (ACPlayerState* CPS = Cast<ACPlayerState>(GetPlayerState()))
+	{
+		CPS->ResetForRespawn();
+	}
+
+	// 传送到出生点（按 GameMode 的 FindPlayerStart 规则；死亡时胶囊无碰撞，传送不会被阻挡）
+	if (UWorld* World = GetWorld())
+	{
+		if (AGameModeBase* GM = World->GetAuthGameMode())
+		{
+			if (AActor* StartSpot = GM->FindPlayerStart(Cast<APlayerController>(GetController())))
+			{
+				TeleportTo(StartSpot->GetActorLocation(), StartSpot->GetActorRotation(), false, true);
+			}
+		}
+	}
+
+	// 从布娃娃恢复并播放起身蒙太奇（原地复活改为出生点复活，相机随 pawn 传送）
+	// 注意：GetupMontage 资源的 BlendIn 必须设为 0——默认 0.15s 会从 AnimBP 的站立 Idle
+	// 混合进躺姿，表现为"先站起来一下再播起身动画"的闪帧
+	RecoverFromRagdoll();
+	if (GetupMontage)
+	{
+		PlayAnimMontage(GetupMontage);
+	}
+
+	// 复活广播：死亡 UI 借此隐藏（原地复活不创建新 pawn，不会触发 BeginPlay 里的广播）
+	OnPlayerRespawned.Broadcast();
 }
 
 // Called every frame

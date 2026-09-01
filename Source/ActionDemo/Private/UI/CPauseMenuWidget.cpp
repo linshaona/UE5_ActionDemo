@@ -5,24 +5,6 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
-#include "Kismet/KismetSystemLibrary.h"
-
-UCPauseMenuWidget::UCPauseMenuWidget(const FObjectInitializer& ObjectInitializer)
-	: Super(ObjectInitializer)
-{
-	SetIsFocusable(true);
-}
-
-bool UCPauseMenuWidget::IsMultiplayerSession() const
-{
-	if (const UWorld* World = GetWorld())
-	{
-		// 正在作为客户端连接，或者作为监听服务器且连接数大于1
-		const ENetMode NetMode = World->GetNetMode();
-		return NetMode == NM_Client || NetMode == NM_ListenServer || NetMode == NM_DedicatedServer;
-	}
-	return false;
-}
 
 void UCPauseMenuWidget::NativeConstruct()
 {
@@ -34,15 +16,8 @@ void UCPauseMenuWidget::NativeConstruct()
 		UGameplayStatics::SetGamePaused(GetWorld(), true);
 	}
 
-	// 捕获输入并显示鼠标
-	if (APlayerController* PC = GetOwningPlayer())
-	{
-		FInputModeGameAndUI InputMode;
-		InputMode.SetWidgetToFocus(TakeWidget());
-		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-		PC->SetInputMode(InputMode);
-		PC->bShowMouseCursor = true;
-	}
+	// 捕获输入并显示鼠标（GameAndUI：死亡/暂停时保留视角）
+	ApplyGameAndUIInputMode();
 }
 
 void UCPauseMenuWidget::NativeDestruct()
@@ -65,12 +40,7 @@ void UCPauseMenuWidget::ResumeGame()
 	}
 
 	// 恢复游戏输入模式并隐藏鼠标光标
-	if (APlayerController* PC = GetOwningPlayer())
-	{
-		FInputModeGameOnly InputMode;
-		PC->SetInputMode(InputMode);
-		PC->bShowMouseCursor = false;
-	}
+	RestoreGameInputMode();
 
 	// 从父级移除销毁界面
 	RemoveFromParent();
@@ -83,6 +53,9 @@ void UCPauseMenuWidget::RestartLevel()
 	{
 		UGameplayStatics::SetGamePaused(GetWorld(), false);
 	}
+
+	// 恢复游戏输入后重开当前关卡（UI 输入态不复位会导致重开后无法控制，见基类注释）
+	RestoreGameInputMode();
 
 	if (UWorld* World = GetWorld())
 	{
@@ -99,27 +72,5 @@ void UCPauseMenuWidget::ReturnToMainMenu(const FString& MainMenuMapPath)
 		UGameplayStatics::SetGamePaused(GetWorld(), false);
 	}
 
-	APlayerController* PC = GetOwningPlayer();
-	if (!PC)
-	{
-		PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
-	}
-
-	if (PC)
-	{
-		// 客户端断开连接或单人模式统一使用 ClientTravel 加载主菜单地图
-		PC->ClientTravel(MainMenuMapPath, TRAVEL_Absolute);
-	}
-	else if (UWorld* World = GetWorld())
-	{
-		UGameplayStatics::OpenLevel(World, FName(*MainMenuMapPath), true);
-	}
-}
-
-void UCPauseMenuWidget::QuitGame()
-{
-	if (APlayerController* PC = GetOwningPlayer())
-	{
-		UKismetSystemLibrary::QuitGame(GetWorld(), PC, EQuitPreference::Quit, false);
-	}
+	ReturnToTitle(MainMenuMapPath);
 }

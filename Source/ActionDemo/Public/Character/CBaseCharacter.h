@@ -43,6 +43,9 @@ protected:
 	
 	void OnHealthChanged(const FOnAttributeChangeData& AttributeChangeData);
 
+	/** 血量归零瞬间的本地钩子（服务端与各客户端各触发一次）：供子类做死亡清理/表现 */
+	virtual void OnDied() {}
+
 	/** 将 OnHealthChanged 绑定到 ASC 的 Health 属性变化委托上（在 InitAbilityActorInfo 之后调用） */
 	void BindHealthChangeListener();
 	
@@ -56,6 +59,9 @@ private:
 	/** 锁定标记（Screen 空间跟随头顶，默认隐藏；WidgetClass 可在各角色蓝图中换成 WBP 子类） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UWidgetComponent> LockOnWidget;
+
+	/** 进布娃娃时保存的 Mesh 相对变换，RecoverFromRagdoll 时还原死亡前姿态 */
+	FTransform RagdollSavedMeshTransform;
 
 	UPROPERTY(EditDefaultsOnly,Category = "Abilities")
 	TArray<TSubclassOf<UGameplayAbility>> StartupAbilities;
@@ -82,6 +88,9 @@ public:
 
 	/** 开启布娃娃物理并关闭胶囊体碰撞（死亡表现，各端可本地调用，由死亡 GameplayCue 触发） */
 	void EnableRagdollPhysics();
+
+	/** 从布娃娃恢复：还原碰撞/动画/移动状态与死亡前姿态（原地复活用，配合起身蒙太奇） */
+	void RecoverFromRagdoll();
 	
 protected:
 	

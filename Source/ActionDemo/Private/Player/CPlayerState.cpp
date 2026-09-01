@@ -44,7 +44,8 @@ void ACPlayerState::ResetForRespawn()
 	}
 
 	// 清除死亡标签（GA_Dead 以 LooseTag 标记，跨 pawn 存活，需显式移除以解锁技能与输入）
-	AbilitySystemComponent->RemoveLooseGameplayTag(CTags::Status::Dead);
+	// 带复制状态：服务端清零后随复制同步清掉各端的计数
+	AbilitySystemComponent->RemoveLooseGameplayTag(CTags::Status::Dead, 1, EGameplayTagReplicationState::TagAndCountToAll);
 
 	// 回满血（重生后的新 pawn PossessedBy 还会再走一次 InitializeAttributes 兜底）
 	if (UCBaseAttributeSet* BaseAS = Cast<UCBaseAttributeSet>(AttributeSet))

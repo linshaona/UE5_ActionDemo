@@ -121,7 +121,12 @@ void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeCha
 	// 这里只负责在各端维护本地存活标记，供表现层(GetAlive/OnRep_Alive)使用
 	if (AttributeChangeData.NewValue <= 0.0f)
 	{
-		SetAlive(false);
+		// 仅在存活→死亡的边沿触发一次
+		if (bAlive)
+		{
+			SetAlive(false);
+			OnDied();
+		}
 	}
 	else if (AttributeChangeData.OldValue <= 0.0f)
 	{
@@ -155,6 +160,12 @@ UAbilitySystemComponent* ACBaseCharacter::GetAbilitySystemComponent() const
 
 void ACBaseCharacter::EnableRagdollPhysics()
 {
+	// 保存 Mesh 相对变换，供 RecoverFromRagdoll 还原死亡前姿态
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		RagdollSavedMeshTransform = MeshComp->GetRelativeTransform();
+	}
+
 	// 关闭胶囊体碰撞
 	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
 	{
@@ -170,6 +181,34 @@ void ACBaseCharacter::EnableRagdollPhysics()
 		MeshComp->SetSimulatePhysics(true);
 		MeshComp->WakeAllRigidBodies();
 		MeshComp->bBlendPhysics = true;
+	}
+}
+
+void ACBaseCharacter::RecoverFromRagdoll()
+{
+	// 胶囊体恢复默认 Pawn Profile（还原死亡时被改成 Ignore 的所有通道）
+	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
+	{
+		Capsule->SetCollisionProfileName(TEXT("Pawn"));
+		Capsule->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+	}
+
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		// 关物理后 Mesh 会僵在物理姿态，重新挂回胶囊体并还原死亡前的相对变换
+		MeshComp->SetSimulatePhysics(false);
+		MeshComp->bBlendPhysics = false;
+		MeshComp->SetCollisionProfileName(TEXT("CharacterMesh"));
+		MeshComp->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
+		MeshComp->SetRelativeTransform(RagdollSavedMeshTransform);
+		MeshComp->SetAnimationMode(EAnimationMode::AnimationBlueprint);
+	}
+
+	// 恢复移动（死亡时被 DisableMovement 锁成 MOVE_None）
+	if (UCharacterMovementComponent* CMC = GetCharacterMovement())
+	{
+		CMC->SetMovementMode(MOVE_Walking);
+		CMC->Velocity = FVector::ZeroVector;
 	}
 }
 

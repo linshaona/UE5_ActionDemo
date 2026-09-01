@@ -41,4 +41,12 @@ private:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UCCombatComponent> CombatComp;
+
+protected:
+	/** 死亡后尸体留存时长（秒，服务端定时销毁；<=0 表示永久留存） */
+	UPROPERTY(EditDefaultsOnly, Category = "Death")
+	float CorpseLifeSpan{5.0f};
+
+	/** 死亡清理：服务端定时销毁布娃娃尸体，防止越死越多 */
+	virtual void OnDied() override;
 };

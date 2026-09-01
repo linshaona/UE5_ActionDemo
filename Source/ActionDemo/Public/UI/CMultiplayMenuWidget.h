@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Blueprint/UserWidget.h"
+#include "UI/CBaseMenuWidget.h"
 #include "Network/CGameInstance.h"
 #include "CMultiplayMenuWidget.generated.h"
 
@@ -12,16 +12,14 @@
  *
  * 职责：
  *  - 提供创建协作讨伐 Boss 房间（HostCoop）、创建 PvP 房间（HostPvP）、加入指定 IP 房间（JoinMatch）的底层网络接口
- *  - 自动设置 UI 模式与鼠标光标
+ *  - 打开时自动设置 UI 模式与鼠标光标（返回标题/退出等公共能力由 UCBaseMenuWidget 提供）
  */
 UCLASS()
-class ACTIONDEMO_API UCMultiplayMenuWidget : public UUserWidget
+class ACTIONDEMO_API UCMultiplayMenuWidget : public UCBaseMenuWidget
 {
 	GENERATED_BODY()
 
 public:
-	UCMultiplayMenuWidget(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
-
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 

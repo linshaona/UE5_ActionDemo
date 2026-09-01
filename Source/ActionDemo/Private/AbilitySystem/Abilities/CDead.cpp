@@ -73,10 +73,16 @@ void UCDead::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGam
 	*/
 
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	AActor* Avatar = GetAvatarActorFromActorInfo();
 	if (ASC)
 	{
-		// 赋予 Dead 标签
-		ASC->AddLooseGameplayTag(CTags::Status::Dead);
+		// Dead 标签只由服务端添加并显式复制：loose tag 默认(TagRepState=None)不复制，而 ServerInitiated
+		// 会在客户端镜像激活本能力，若客户端也本地加一份，ResetForRespawn 只清服务端，客户端计数
+		// 永久残留 → 重生后所有技能被 UCBaseAbility::CanActivateAbility 的死亡硬闸拦死
+		if (Avatar && Avatar->HasAuthority())
+		{
+			ASC->AddLooseGameplayTag(CTags::Status::Dead, 1, EGameplayTagReplicationState::TagAndCountToAll);
+		}
 
 		// 取消除本死亡技能外的所有执行中的技能
 		ASC->CancelAllAbilities(this);
@@ -87,7 +93,6 @@ void UCDead::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGam
 
 	// 2. 仅服务器派发死亡表现 GameplayCue：全端（服务器/Owning Client/模拟代理）各自本地执行蒙太奇与布娃娃
 	//    RawMagnitude 编码死亡类型：0=普通死亡, >=1=大击杀死亡；NormalizedMagnitude>0 表示蒙太奇结束后进布娃娃
-	AActor* Avatar = GetAvatarActorFromActorInfo();
 	if (ASC && Avatar && Avatar->HasAuthority())
 	{
 		// 大击杀结论由 UCBaseAttributeSet::TryTriggerDeath 判定（致死伤害阈值 或 重击及以上等级致死）
