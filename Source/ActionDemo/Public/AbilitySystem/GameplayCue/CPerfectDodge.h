@@ -7,7 +7,7 @@
 #include "CPerfectDodge.generated.h"
 
 /**
- * 完美闪避表现 GameplayCue Notify (全端同步跳转蒙太奇至 P_ Section，执行慢动作/顿帧与视听反馈)
+ * 完美闪避表现 GameplayCue Notify (全端同步跳转蒙太奇至 P_ Section，闪避者本机镜头拉近)
  * 响应标签: GameplayCue.Combat.PerfectDodge
  */
 UCLASS()

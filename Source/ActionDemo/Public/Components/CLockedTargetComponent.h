@@ -72,6 +72,19 @@ protected:
 	UPROPERTY(Replicated, BlueprintReadWrite, Category="Locked")
 	bool bEnableCameraTracking{false};
 
+	// ---- 自动解锁（目标死亡 / 超出范围 / 被遮挡）----
+
+	/** 目标持续无效超过该时长才解锁，防止瞬时遮挡、临界距离抖动导致误解锁 */
+	UPROPERTY(EditAnywhere, Category = "LockOn", meta = (ClampMin = "0.0"))
+	float BreakLockDelay{0.3f};
+
+	/** 是否启用视线遮挡检测（相机与目标之间被挡住时自动解锁） */
+	UPROPERTY(EditAnywhere, Category = "LockOn")
+	bool bEnableOcclusionCheck{true};
+
+	/** 目标持续无效的累计时长（宽限计时器） */
+	float LostTargetTime{0.0f};
+
 public:
 	UFUNCTION(BlueprintCallable, Category="Locked")
 	/**
@@ -124,6 +137,12 @@ public:
 protected:
 
 	AActor* GetBestSwitchTarget(FVector2D StickInput, float SearchRadius);
+
+	/** 每帧校验锁定目标：死亡 / 超出搜索半径 / 被遮挡，持续无效超过 BreakLockDelay 自动解锁 */
+	void ValidateLockedTarget(float DeltaTime);
+
+	/** 目标是否已死亡（Dead 标签或血量<=0；Dead 标签不会同步给锁定者的客户端，血量判定用于联机兜底） */
+	static bool IsTargetDead(const AActor* Target);
 
 
 

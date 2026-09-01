@@ -7,16 +7,18 @@
 #include "AttributeSet.h"
 #include "Damage/CDamageTypes.h"
 #include "GameFramework/Character.h"
+#include "Interfaces/CLockOnTargetInterface.h"
 #include "CBaseCharacter.generated.h"
 
 struct FOnAttributeChangeData;
 class UGameplayEffect;
 class UGameplayAbility;
 class UAbilitySystemComponent;
+class UWidgetComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FASCInitialized,UAbilitySystemComponent*,ASC,UAttributeSet*,AS);
 UCLASS()
-class ACTIONDEMO_API ACBaseCharacter : public ACharacter,public IAbilitySystemInterface
+class ACTIONDEMO_API ACBaseCharacter : public ACharacter,public IAbilitySystemInterface, public ICLockOnTargetInterface
 {
 	GENERATED_BODY()
 
@@ -50,7 +52,11 @@ private:
 	// 输入层守卫依赖该标记，初始必须为 true，防止属性初始化前的窗口期误拦输入
 	UPROPERTY(ReplicatedUsing = OnRep_Alive)
 	bool bAlive{true};
-	
+
+	/** 锁定标记（Screen 空间跟随头顶，默认隐藏；WidgetClass 可在各角色蓝图中换成 WBP 子类） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UWidgetComponent> LockOnWidget;
+
 	UPROPERTY(EditDefaultsOnly,Category = "Abilities")
 	TArray<TSubclassOf<UGameplayAbility>> StartupAbilities;
 	
@@ -65,6 +71,14 @@ public:
 	void SetAlive(const bool&Value){bAlive=Value;}
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	virtual UAttributeSet* GetAttributeSet() const {return nullptr;};
+
+	/** 获取锁定标记组件（各角色蓝图可调整位置与 WidgetClass） */
+	UFUNCTION(BlueprintPure, Category="LockOn")
+	UWidgetComponent* GetLockOnWidget() const { return LockOnWidget; }
+
+	//~ ICLockOnTargetInterface：锁定标记显隐（仅锁定者本地调用，标记本身各客户端独立显示）
+	virtual void SetLockOnWidgetVisible(bool bVisible) override;
+	virtual bool IsLockOnWidgetVisible() const override;
 
 	/** 开启布娃娃物理并关闭胶囊体碰撞（死亡表现，各端可本地调用，由死亡 GameplayCue 触发） */
 	void EnableRagdollPhysics();

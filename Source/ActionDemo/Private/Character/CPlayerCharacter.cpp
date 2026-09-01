@@ -19,6 +19,7 @@
 #include "Utils/CGameFunctionLibrary.h"
 #include "Net/UnrealNetwork.h"
 #include "UI/CPlayerWidget.h"
+#include "Interfaces/CLockOnTargetInterface.h"
 #include "Blueprint/UserWidget.h"
 #include "Perception/AIPerceptionSystem.h"
 #include "Perception/AISense_Sight.h"
@@ -55,7 +56,7 @@ ACPlayerCharacter::ACPlayerCharacter(const FObjectInitializer& ObjectInitializer
 
 	CameraBoom->bEnableCameraLag = true;
 	CameraBoom->CameraLagSpeed = 10.0f;
-	
+
 	bReplicates = true;
 }
 
@@ -126,6 +127,15 @@ void ACPlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 		PlayerWidget->RemoveFromParent();
 	}
 	PlayerWidget = nullptr;
+
+	// 锁定标记显示在目标身上且仅本地可见，角色销毁/重生时兜底隐藏
+	if (IsValid(LockedComp) && IsValid(LockedComp->GetCurLockedTarget()))
+	{
+		if (ICLockOnTargetInterface* LockTarget = Cast<ICLockOnTargetInterface>(LockedComp->GetCurLockedTarget()))
+		{
+			LockTarget->SetLockOnWidgetVisible(false);
+		}
+	}
 }
 
 void ACPlayerCharacter::OnRep_PlayerState()
@@ -153,6 +163,18 @@ void ACPlayerCharacter::BeginPlay()
 	if (LockedComp)
 	{
 		LockedComp->OnLockStateChanged.AddDynamic(this, &ACPlayerCharacter::SetLockedMovement);
+
+		// 锁定标记只在本地控制端显示
+		if (IsLocallyControlled())
+		{
+			LockedComp->OnLockedTargetChanged.AddDynamic(this, &ACPlayerCharacter::HandleLockedTargetChanged);
+
+			// 处理绑定前已经处于锁定状态的情况
+			if (LockedComp->GetCurLockedTarget())
+			{
+				HandleLockedTargetChanged(LockedComp->GetCurLockedTarget(), nullptr);
+			}
+		}
 	}
 
 	if (IsLocallyControlled())
@@ -164,6 +186,13 @@ void ACPlayerCharacter::BeginPlay()
 		{
 			HandleASCInitialized(GetAbilitySystemComponent(), GetAttributeSet());
 		}
+	}
+
+	// 完美闪避镜头拉近：记录蓝图配置的基础臂长作为回弹目标
+	if (CameraBoom)
+	{
+		CameraBaseArmLength = CameraBoom->TargetArmLength;
+		CameraZoomTargetLength = CameraBaseArmLength;
 	}
 }
 
@@ -190,6 +219,41 @@ void ACPlayerCharacter::HandleASCInitialized(UAbilitySystemComponent* ASC, UAttr
 	}
 }
 
+void ACPlayerCharacter::HandleLockedTargetChanged(AActor* NewTarget, AActor* OldTarget)
+{
+	if (!IsLocallyControlled()) return;
+
+	// 锁定标记挂在目标身上、各客户端本地显隐：只有锁定者自己能看到
+	// 敌人死亡/超范围/被遮挡的自动解锁广播 nullptr，会顺带隐藏旧目标的标记
+	if (ICLockOnTargetInterface* OldLockTarget = Cast<ICLockOnTargetInterface>(OldTarget))
+	{
+		OldLockTarget->SetLockOnWidgetVisible(false);
+	}
+	if (ICLockOnTargetInterface* NewLockTarget = Cast<ICLockOnTargetInterface>(NewTarget))
+	{
+		NewLockTarget->SetLockOnWidgetVisible(true);
+	}
+}
+
+void ACPlayerCharacter::PlayPerfectDodgeCameraZoom()
+{
+	// 相机属于本地视角，联机时其它端不响应（Cue 会在各端执行）
+	if (!IsLocallyControlled() || !CameraBoom) return;
+
+	// 与全局时停共用游戏时间：慢动作期间保持拉近，时停结束时自然开始回弹
+	CameraZoomTargetLength = PerfectDodgeZoomArmLength;
+	GetWorldTimerManager().SetTimer(
+		PerfectDodgeZoomTimerHandle,
+		this, &ACPlayerCharacter::EndPerfectDodgeCameraZoom,
+		PerfectDodgeZoomHoldTime, false);
+}
+
+void ACPlayerCharacter::EndPerfectDodgeCameraZoom()
+{
+	// 回弹目标恢复为基础臂长，由 Tick 插值平滑拉回
+	CameraZoomTargetLength = CameraBaseArmLength;
+}
+
 // Called every frame
 void ACPlayerCharacter::Tick(float DeltaTime)
 {
@@ -199,6 +263,13 @@ void ACPlayerCharacter::Tick(float DeltaTime)
 	if (MyMovementComponent)
 	{
 		bIsSprinting = MyMovementComponent->IsSprinting();
+	}
+
+	// 完美闪避镜头拉近/回弹：弹簧臂长向目标平滑插值
+	if (CameraBoom && !FMath::IsNearlyEqual(CameraBoom->TargetArmLength, CameraZoomTargetLength, 0.5f))
+	{
+		CameraBoom->TargetArmLength = FMath::FInterpTo(
+			CameraBoom->TargetArmLength, CameraZoomTargetLength, DeltaTime, CameraZoomInterpSpeed);
 	}
 
 	// 检测运动 -> 静止的瞬间（仅在锁定状态下检测并触发延迟转身对齐目标）

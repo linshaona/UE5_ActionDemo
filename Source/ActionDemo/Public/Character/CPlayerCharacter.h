@@ -152,6 +152,26 @@ protected:
 	FRotator TurnTargetRotation = FRotator::ZeroRotator;
 	bool bWasMoving = false; // 记录上一帧是否处于移动中
 
+	// ---- 完美闪避镜头拉近 ----
+	// 拉近后的弹簧臂长度
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|PerfectDodge", meta = (ClampMin = "50.0"))
+	float PerfectDodgeZoomArmLength{260.0f};
+
+	// 保持拉近的时长（游戏时间），到时开始平滑回弹
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|PerfectDodge", meta = (ClampMin = "0.05"))
+	float PerfectDodgeZoomHoldTime{0.5f};
+
+	// 臂长插值速度（拉近与回弹共用）
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|PerfectDodge", meta = (ClampMin = "1.0"))
+	float CameraZoomInterpSpeed{6.0f};
+
+	// 臂长插值目标与基础臂长（BeginPlay 时从 CameraBoom 记录，作为回弹目标）
+	float CameraZoomTargetLength{0.0f};
+	float CameraBaseArmLength{400.0f};
+	FTimerHandle PerfectDodgeZoomTimerHandle;
+
+	void EndPerfectDodgeCameraZoom();
+
 	// 保留给动画蓝图Property Access快速访问（与CMC状态同步）
 	UPROPERTY(BlueprintReadOnly, Category="Movement")
 	bool bIsSprinting = false;
@@ -253,6 +273,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoLocked(const bool Value);
 
+	/** 完美闪避镜头拉近：仅本地控制端生效（由 UCPerfectDodge Cue 触发），拉近后自动回弹 */
+	UFUNCTION(BlueprintCallable, Category = "Camera|PerfectDodge")
+	void PlayPerfectDodgeCameraZoom();
+
 	/** Returns CameraBoom subobject **/
 	FORCEINLINE class USpringArmComponent* GetCameraBoom() const { return CameraBoom; }
 
@@ -297,6 +321,10 @@ protected:
 	/** 生成的主 HUD UI 实例引用 */
 	UPROPERTY(BlueprintReadOnly, Category = "UI")
 	TObjectPtr<class UCPlayerWidget> PlayerWidget;
+
+	/** 响应锁定目标切换：本地驱动目标身上的锁定标记显隐（只有锁定者自己能看到） */
+	UFUNCTION()
+	void HandleLockedTargetChanged(AActor* NewTarget, AActor* OldTarget);
 
 	/** 响应 ASC 初始化并创建/绑定 UI */
 	UFUNCTION()

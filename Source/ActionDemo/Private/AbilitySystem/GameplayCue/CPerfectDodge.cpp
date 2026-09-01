@@ -2,11 +2,10 @@
 
 #include "AbilitySystem/GameplayCue/CPerfectDodge.h"
 
+#include "Character/CPlayerCharacter.h"
 #include "GameFramework/Character.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
-#include "Kismet/GameplayStatics.h"
-#include "TimerManager.h"
 #include "GameplayTags/Tags.h"
 
 UCPerfectDodge::UCPerfectDodge()
@@ -66,37 +65,10 @@ bool UCPerfectDodge::OnExecute_Implementation(AActor* MyTarget, const FGameplayC
 		}
 	}
 
-	// 5. 慢动作处理 (Time Dilation)
-	// RawMagnitude 传递慢动作倍率 (例如 0.2f), NormalizedMagnitude 传递持续真实时间 (例如 0.25f)
-	const float TimeDilation = Parameters.RawMagnitude > 0.0f ? Parameters.RawMagnitude : 0.2f;
-	const float Duration = Parameters.NormalizedMagnitude > 0.0f ? Parameters.NormalizedMagnitude : 0.25f;
-
-	// 联机门控：全局时停只属于单机——联网后一人慢动作会冻结全场（监听服务器上更会拖慢整局权威模拟）。
-	// 网络对局中仅在「闪避者本机」做本地时停：服务端模拟与他人视角不受影响，只有闪避者自己看到世界变慢
-	if (UWorld* World = TargetCharacter->GetWorld())
+	// 5. 镜头拉近表现：函数内部自带本地控制端门控，联机时只有闪避者自己推镜
+	if (ACPlayerCharacter* PlayerCharacter = Cast<ACPlayerCharacter>(TargetCharacter))
 	{
-		const ENetMode NetMode = World->GetNetMode();
-		const bool bApplyTimeDilation = (NetMode == NM_Standalone)
-			|| (NetMode == NM_Client && TargetCharacter->IsLocallyControlled());
-
-		if (bApplyTimeDilation)
-		{
-			UGameplayStatics::SetGlobalTimeDilation(World, TimeDilation);
-
-			FTimerHandle DilationTimerHandle;
-			World->GetTimerManager().SetTimer(
-				DilationTimerHandle,
-				FTimerDelegate::CreateWeakLambda(TargetCharacter, [World]()
-				{
-					if (IsValid(World))
-					{
-						UGameplayStatics::SetGlobalTimeDilation(World, 1.0f);
-					}
-				}),
-				Duration,
-				false
-			);
-		}
+		PlayerCharacter->PlayPerfectDodgeCameraZoom();
 	}
 
 	return true;

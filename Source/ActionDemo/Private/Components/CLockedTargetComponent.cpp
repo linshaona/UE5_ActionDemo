@@ -4,7 +4,11 @@
 #include "Components/CLockedTargetComponent.h"
 
 
+#include "AbilitySystem/CBaseAttributeSet.h"
+#include "AbilitySystemComponent.h"
+#include "Character/CBaseCharacter.h"
 #include "GameFramework/Character.h"
+#include "GameplayTags/Tags.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Net/UnrealNetwork.h"
 #include "Utils/CGameFunctionLibrary.h"
@@ -46,10 +50,85 @@ void UCLockedTargetComponent::TickComponent(float DeltaTime, ELevelTick TickType
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
+	// 校验与镜头追踪只在本地控制端执行（自动解锁经由 SetLockOn 内的 RPC 同步给服务端）
+	if (!bIsLocked || !OwnerCharacter || !OwnerCharacter->IsLocallyControlled()) return;
+
+	ValidateLockedTarget(DeltaTime);
+
 	if (bIsLocked && bEnableCameraTracking)
 	{
 		LookAtLockedTarget(DeltaTime);
 	}
+}
+
+void UCLockedTargetComponent::ValidateLockedTarget(float DeltaTime)
+{
+	AActor* Target = CurLockedTarget;
+	bool bTargetLost = !IsValid(Target);
+
+	if (!bTargetLost)
+	{
+		// 1. 死亡：Dead 标签或血量已归零
+		bTargetLost = IsTargetDead(Target);
+
+		// 2. 超出锁定搜索半径
+		if (!bTargetLost)
+		{
+			const float Dist = FVector::Dist(OwnerCharacter->GetActorLocation(), Target->GetActorLocation());
+			bTargetLost = Dist > LockedSearchRadius;
+		}
+
+		// 3. 被遮挡：相机到目标中心的可见性射线，判定口径与 GetValidTargetCandidates 的选目标遮挡检测一致
+		if (!bTargetLost && bEnableOcclusionCheck)
+		{
+			APlayerController* PC = ResolveOwningPlayerController(OwnerCharacter);
+			if (PC)
+			{
+				FVector CameraLoc;
+				FRotator CameraRot;
+				PC->GetPlayerViewPoint(CameraLoc, CameraRot);
+				const FVector TargetPoint = UCGameFunctionLibrary::GetActorCenterPoint(Target);
+
+				FCollisionQueryParams TraceParams(SCENE_QUERY_STAT(LockOnOcclusionTrace), true, OwnerCharacter);
+				FHitResult Hit;
+				if (GetWorld()->LineTraceSingleByChannel(Hit, CameraLoc, TargetPoint, ECC_Visibility, TraceParams))
+				{
+					// 打中目标本体或其附属物（武器等）仍算可见，打中其它物体才算被遮挡
+					AActor* HitActor = Hit.GetActor();
+					bTargetLost = HitActor && !HitActor->IsOwnedBy(Target);
+				}
+			}
+		}
+	}
+
+	if (!bTargetLost)
+	{
+		LostTargetTime = 0.0f;
+		return;
+	}
+
+	// 宽限期：目标只是短暂不可锁定（翻滚出界、转角遮挡一瞬间）不立即断锁，持续无效才取消锁定
+	LostTargetTime += DeltaTime;
+	if (LostTargetTime >= BreakLockDelay)
+	{
+		LostTargetTime = 0.0f;
+		SetLockOn(false);
+	}
+}
+
+bool UCLockedTargetComponent::IsTargetDead(const AActor* Target)
+{
+	const ACBaseCharacter* TargetChar = Cast<ACBaseCharacter>(Target);
+	if (!TargetChar) return false;
+
+	UAbilitySystemComponent* ASC = TargetChar->GetAbilitySystemComponent();
+	if (!ASC) return false;
+
+	// 服务端/宿主端直接读 Dead 标签；远端客户端拿不到该 loose tag，用复制过来的血量兜底
+	if (ASC->HasMatchingGameplayTag(CTags::Status::Dead)) return true;
+
+	const UCBaseAttributeSet* BaseSet = ASC->GetSet<UCBaseAttributeSet>();
+	return BaseSet && BaseSet->GetHealth() <= 0.0f;
 }
 
 
