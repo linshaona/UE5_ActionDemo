@@ -2,6 +2,7 @@
 
 #include "Network/CNetCommands.h"
 
+#include "Engine/EngineBaseTypes.h"
 #include "Engine/World.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
@@ -40,13 +41,23 @@ void FCNetCommands::HostAsGameMode(const FString& GameModeClassPath, UWorld* Wor
 	UE_LOG(LogCNet, Display, TEXT("[Net] 已开局：模式 GameMode = %s"), *GameModeClassPath);
 }
 
+void FCNetCommands::ApplyListenPort(int32 Port)
+{
+	const int32 ActualPort = Port > 0 ? Port : CDefaultNetPort;
+	FURL::UrlConfig.DefaultPort = FMath::Clamp(ActualPort, 1, 65535);
+	UE_LOG(LogCNet, Display, TEXT("[Net] 监听端口已设为 %d"), ActualPort);
+}
+
 void FCNetCommands::HostCoop(const TArray<FString>& Args, UWorld* World)
 {
+	// 可选参数：ActionDemo.HostCoop [端口]，缺省回落默认端口 7777
+	ApplyListenPort(Args.Num() > 0 ? FCString::Atoi(*Args[0]) : CDefaultNetPort);
 	HostAsGameMode(TEXT("/Script/ActionDemo.ACCoopMatchGameMode"), World);
 }
 
 void FCNetCommands::HostPvP(const TArray<FString>& Args, UWorld* World)
 {
+	ApplyListenPort(Args.Num() > 0 ? FCString::Atoi(*Args[0]) : CDefaultNetPort);
 	HostAsGameMode(TEXT("/Script/ActionDemo.ACPvPMatchGameMode"), World);
 }
 
@@ -64,11 +75,19 @@ void FCNetCommands::JoinHost(const TArray<FString>& Args, UWorld* World)
 		return;
 	}
 
-	// 未带参默认本机（方便同机双开测试）；允许直接带端口 "ip:port"
+	// 未带参默认本机（方便同机双开测试）；支持 "ip:port" 一体或 "ip port" 两参数
+	// （此前只读 Args[0]，"ip port" 的端口被静默丢弃、总连默认端口）
 	FString Address = Args.Num() > 0 ? Args[0] : TEXT("127.0.0.1");
 	if (!Address.Contains(TEXT(":")))
 	{
-		Address = FString::Printf(TEXT("%s:%d"), *Address, CDefaultNetPort);
+		if (Args.Num() > 1 && !Args[1].IsEmpty())
+		{
+			Address = FString::Printf(TEXT("%s:%s"), *Address, *Args[1]);
+		}
+		else
+		{
+			Address = FString::Printf(TEXT("%s:%d"), *Address, CDefaultNetPort);
+		}
 	}
 
 	UE_LOG(LogCNet, Display, TEXT("[Net] 正在连接 %s ..."), *Address);
@@ -120,17 +139,17 @@ namespace
 {
 	FAutoConsoleCommandWithWorldAndArgs GCmdHostCoop(
 		TEXT("ActionDemo.HostCoop"),
-		TEXT("以监听服务器开局协作讨伐 Boss 模式（最多 4 人）"),
+		TEXT("以监听服务器开局协作讨伐 Boss 模式（最多 4 人；可选端口：ActionDemo.HostCoop [端口]）"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&FCNetCommands::HostCoop));
 
 	FAutoConsoleCommandWithWorldAndArgs GCmdHostPvP(
 		TEXT("ActionDemo.HostPvP"),
-		TEXT("以监听服务器开局 PvP 1v1 模式（满 2 人自动进入倒计时）"),
+		TEXT("以监听服务器开局 PvP 1v1 模式（满 2 人自动进入倒计时；可选端口：ActionDemo.HostPvP [端口]）"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&FCNetCommands::HostPvP));
 
 	FAutoConsoleCommandWithWorldAndArgs GCmdJoin(
 		TEXT("ActionDemo.Join"),
-		TEXT("加入局域网房主：ActionDemo.Join <IP>[:端口]"),
+		TEXT("加入局域网房主：ActionDemo.Join <IP>[:端口] 或 ActionDemo.Join <IP> <端口>"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&FCNetCommands::JoinHost));
 
 	FAutoConsoleCommandWithWorldAndArgs GCmdBeginMatch(

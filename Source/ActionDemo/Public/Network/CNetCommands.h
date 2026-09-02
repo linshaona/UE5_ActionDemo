@@ -13,16 +13,25 @@ class UWorld;
  * 局域网联机控制台命令（Listen Server + 直接 IP 连接，无需任何在线插件）
  *
  * 按 ` 打开控制台输入：
- *   ActionDemo.HostCoop        —— 以监听服务器开局「协作讨伐 Boss」模式（最多 4 人，自己即房主）
- *   ActionDemo.HostPvP         —— 以监听服务器开局「PvP 1v1」模式（满 2 人自动进入倒计时）
- *   ActionDemo.Join <IP>       —— 客户端加入局域网房主（如：ActionDemo.Join 192.168.1.100，可带端口 ip:port）
- *   ActionDemo.BeginMatch      —— 房主手动开局（等待中 → 倒计时 → 生成 Boss；协作模式在队友到齐后执行）
- *   ActionDemo.RestartMatch    —— 房主以原模式重开本局（所有客户端跟随旅行）
- *   ActionDemo.StopHost        —— 房主结束联机回单机 Level0（客户端被断开）
+ *   ActionDemo.HostCoop [端口]  —— 以监听服务器开局「协作讨伐 Boss」模式（最多 4 人，自己即房主；缺省端口 7777）
+ *   ActionDemo.HostPvP [端口]   —— 以监听服务器开局「PvP 1v1」模式（满 2 人自动进入倒计时；缺省端口 7777）
+ *   ActionDemo.Join <IP>[:端口] —— 客户端加入局域网房主（支持 "ip:port" 一体或 "ip port" 两参数，缺省端口 7777）
+ *   ActionDemo.BeginMatch       —— 房主手动开局（等待中 → 倒计时 → 生成 Boss；协作模式在队友到齐后执行）
+ *   ActionDemo.RestartMatch     —— 房主以原模式重开本局（所有客户端跟随旅行）
+ *   ActionDemo.StopHost         —— 房主结束联机回单机 Level0（客户端被断开）
  */
 class ACTIONDEMO_API FCNetCommands
 {
 public:
+	/**
+	 * 覆写进程默认监听端口
+	 *
+	 * UE 不消费 URL 的 ?port= 选项（FURL 只从 ini [URL] Port / 命令行 -port= 取默认端口），
+	 * 监听端口在 IpNetDriver 绑定 socket 时直接取 FURL::UrlConfig.DefaultPort，
+	 * 因此开局（?listen）前必须先调用本接口，自定义端口才会真正生效。
+	 * Port <= 0 时回落默认端口 7777。
+	 */
+	static void ApplyListenPort(int32 Port);
 	// UE5.8 命令委托签名：void(const TArray<FString>& Args, UWorld* World)
 	static void HostCoop(const TArray<FString>& Args, UWorld* World);
 	static void HostPvP(const TArray<FString>& Args, UWorld* World);

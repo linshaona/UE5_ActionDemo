@@ -39,6 +39,8 @@ void UCGameInstance::Shutdown()
 bool UCGameInstance::JoinMatch(const FString& ServerAddress)
 {
 	APlayerController* PC = GetFirstLocalPlayerController();
+	UE_LOG(LogTemp, Display, TEXT("[MultiMenu] GameInstance::JoinMatch 收到地址: '%s'，本地 PC: %s"),
+		*ServerAddress, *GetNameSafe(PC));
 	if (!PC)
 	{
 		return false;
