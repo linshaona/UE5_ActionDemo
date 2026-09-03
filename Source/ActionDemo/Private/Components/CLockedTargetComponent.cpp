@@ -53,7 +53,13 @@ void UCLockedTargetComponent::TickComponent(float DeltaTime, ELevelTick TickType
 	// 校验与镜头追踪只在本地控制端执行（自动解锁经由 SetLockOn 内的 RPC 同步给服务端）
 	if (!bIsLocked || !OwnerCharacter || !OwnerCharacter->IsLocallyControlled()) return;
 
-	ValidateLockedTarget(DeltaTime);
+	// 降低物理射线频率至约 15Hz，累积计时传入以保证 BreakLockDelay 宽限期统计精准
+	TargetValidationTimer += DeltaTime;
+	if (TargetValidationTimer >= TargetValidationInterval)
+	{
+		ValidateLockedTarget(TargetValidationTimer);
+		TargetValidationTimer = 0.0f;
+	}
 
 	if (bIsLocked && bEnableCameraTracking)
 	{
@@ -209,6 +215,8 @@ void UCLockedTargetComponent::SetLockOn(const bool Value)
 	// 客户端与服务端均立即更新本地状态（客户端预测/本地即时生效）
 	bIsLocked = Value;
 	CurLockedTarget = NewTarget;
+	TargetValidationTimer = 0.0f;
+	LostTargetTime = 0.0f;
 	bEnableCameraTracking = Value;
 	OnLockStateChanged.Broadcast(bIsLocked);
 	if (OldTarget != CurLockedTarget)

@@ -14,7 +14,8 @@
 // Sets default values for this component's properties
 UCCombatComponent::UCCombatComponent()
 {
-	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.bCanEverTick = false;
+	PrimaryComponentTick.bStartWithTickEnabled = false;
 	SetIsReplicatedByDefault(true);
 }
 
@@ -22,13 +23,6 @@ UCCombatComponent::UCCombatComponent()
 void UCCombatComponent::BeginPlay()
 {
 	Super::BeginPlay();
-}
-
-// Called every frame
-void UCCombatComponent::TickComponent(float DeltaTime, ELevelTick TickType,
-                                      FActorComponentTickFunction* ThisTickFunction)
-{
-	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 }
 
 void UCCombatComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -505,3 +499,92 @@ bool UCCombatComponent::TryConsumePreInput()
 
 	return true;
 }
+
+void UCCombatComponent::InvalidateWeaponCache()
+{
+	CachedWeaponActor.Reset();
+	CachedWeaponSocketComponent.Reset();
+	CachedAttachedActors.Reset();
+}
+
+const TArray<TWeakObjectPtr<AActor>>& UCCombatComponent::GetOrCacheAttachedActors()
+{
+	if (CachedAttachedActors.Num() > 0)
+	{
+		bool bAllValid = true;
+		for (const TWeakObjectPtr<AActor>& ActorPtr : CachedAttachedActors)
+		{
+			if (!ActorPtr.IsValid())
+			{
+				bAllValid = false;
+				break;
+			}
+		}
+		if (bAllValid)
+		{
+			return CachedAttachedActors;
+		}
+	}
+
+	CachedAttachedActors.Reset();
+	if (AActor* OwnerActor = GetOwner())
+	{
+		TArray<AActor*> Attached;
+		OwnerActor->GetAttachedActors(Attached);
+		CachedAttachedActors.Reserve(Attached.Num());
+		for (AActor* Actor : Attached)
+		{
+			if (Actor) CachedAttachedActors.Add(Actor);
+		}
+	}
+	return CachedAttachedActors;
+}
+
+USceneComponent* UCCombatComponent::ResolveAndCacheWeaponSocketComponent(TSubclassOf<AActor> WeaponClass, FName SocketStart, FName SocketEnd)
+{
+	if (CachedWeaponSocketComponent.IsValid() && CachedWeaponActor.IsValid())
+	{
+		if (!WeaponClass || CachedWeaponActor->IsA(WeaponClass))
+		{
+			USceneComponent* Comp = CachedWeaponSocketComponent.Get();
+			if (Comp && Comp->DoesSocketExist(SocketStart) && Comp->DoesSocketExist(SocketEnd))
+			{
+				return Comp;
+			}
+		}
+	}
+
+	GetOrCacheAttachedActors();
+
+	for (const TWeakObjectPtr<AActor>& ActorPtr : CachedAttachedActors)
+	{
+		AActor* AttachedActor = ActorPtr.Get();
+		if (AttachedActor && (!WeaponClass || AttachedActor->IsA(WeaponClass)))
+		{
+			if (USceneComponent* Root = AttachedActor->GetRootComponent())
+			{
+				if (Root->DoesSocketExist(SocketStart) && Root->DoesSocketExist(SocketEnd))
+				{
+					CachedWeaponActor = AttachedActor;
+					CachedWeaponSocketComponent = Root;
+					return Root;
+				}
+			}
+
+			TInlineComponentArray<USceneComponent*, 8> ChildComponents;
+			AttachedActor->GetComponents(ChildComponents);
+			for (USceneComponent* Comp : ChildComponents)
+			{
+				if (Comp && Comp->DoesSocketExist(SocketStart) && Comp->DoesSocketExist(SocketEnd))
+				{
+					CachedWeaponActor = AttachedActor;
+					CachedWeaponSocketComponent = Comp;
+					return Comp;
+				}
+			}
+		}
+	}
+
+	return nullptr;
+}
+

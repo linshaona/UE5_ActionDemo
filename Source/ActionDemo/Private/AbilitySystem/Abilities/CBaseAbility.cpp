@@ -7,6 +7,8 @@
 #include "AbilitySystemComponent.h"
 #include "GameplayAbilities/Private/Tests/GameplayCueTests.h"
 #include "Utils/UCustomDefinition.h"
+#include "Components/CCombatComponent.h"
+#include "GameplayTags/Tags.h"
 
 UCBaseAbility::UCBaseAbility()
 {
@@ -34,3 +36,24 @@ bool UCBaseAbility::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, 
 
 	return Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags);
 }
+
+void UCBaseAbility::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
+{
+	if (ActorInfo && ActorInfo->AvatarActor.IsValid())
+	{
+		AActor* Avatar = ActorInfo->AvatarActor.Get();
+		if (UCCombatComponent* CombatComp = Avatar->FindComponentByClass<UCCombatComponent>())
+		{
+			CombatComp->ResetWeaponTraceState();
+			CombatComp->ClearPreInput();
+		}
+
+		if (UAbilitySystemComponent* ASC = ActorInfo->AbilitySystemComponent.Get())
+		{
+			ASC->RemoveGameplayCue(CTags::GameplayCue::Combat::WeaponTrail);
+		}
+	}
+
+	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+}
+

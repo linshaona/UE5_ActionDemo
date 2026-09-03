@@ -71,10 +71,10 @@ protected:
 
 private:
 	/** 计算当前帧沿刀刃分布的所有采样点 */
-	void CalculateCurrentSamplePoints(USkeletalMeshComponent* MeshComp, TArray<FVector>& OutPoints) const;
+	void CalculateCurrentSamplePoints(USkeletalMeshComponent* MeshComp, UCCombatComponent* CombatComp, TArray<FVector>& OutPoints) const;
 
 	/** 辅助定位目标武器并获取起点与终点的世界坐标 */
-	bool ResolveWeaponSockets(USkeletalMeshComponent* MeshComp, FVector& OutStart, FVector& OutEnd) const;
+	bool ResolveWeaponSockets(USkeletalMeshComponent* MeshComp, UCCombatComponent* CombatComp, FVector& OutStart, FVector& OutEnd) const;
 
 	/** 检查给定的组件是否匹配当前配置的 Start 与 End 插槽 */
 	bool TryGetSocketsFromComponent(const USceneComponent* Comp, FVector& OutStart, FVector& OutEnd) const;

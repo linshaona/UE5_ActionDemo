@@ -37,8 +37,11 @@ void UCAttackTraceWindow::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSeq
 	FWeaponTraceState& TraceState = CombatComp->GetWeaponTraceState();
 	TraceState.Reset();
 
+	// 缓存当前挂载对象供扫掠排除（避免每帧重复调用 GetAttachedActors）
+	TraceState.CachedIgnoredActors = CombatComp->GetOrCacheAttachedActors();
+
 	// 2. 采集第一帧的采样点坐标
-	CalculateCurrentSamplePoints(MeshComp, TraceState.LastFrameSamplePoints);
+	CalculateCurrentSamplePoints(MeshComp, CombatComp, TraceState.LastFrameSamplePoints);
 
 	// 3. 第一帧立即执行一次检测（应对起手瞬击）
 	PerformTrace(MeshComp, CombatComp);
@@ -103,52 +106,28 @@ bool UCAttackTraceWindow::TryGetSocketsFromComponent(const USceneComponent* Comp
 	return false;
 }
 
-bool UCAttackTraceWindow::ResolveWeaponSockets(USkeletalMeshComponent* MeshComp, FVector& OutStart, FVector& OutEnd) const
+bool UCAttackTraceWindow::ResolveWeaponSockets(USkeletalMeshComponent* MeshComp, UCCombatComponent* CombatComp, FVector& OutStart, FVector& OutEnd) const
 {
-	if (!MeshComp || !WeaponClass) return false;
-
-	AActor* OwnerActor = MeshComp->GetOwner();
-	if (!OwnerActor) return false;
-
-	// 从角色身上挂载的 Actor 中查找指定的武器蓝图/Actor
-	TArray<AActor*> AttachedActors;
-	OwnerActor->GetAttachedActors(AttachedActors);
-
-	for (AActor* AttachedActor : AttachedActors)
+	if (!MeshComp || !CombatComp) return false;
+	USceneComponent* SocketComp = CombatComp->ResolveAndCacheWeaponSocketComponent(WeaponClass, SocketStart, SocketEnd);
+	if (SocketComp)
 	{
-		if (AttachedActor && AttachedActor->IsA(WeaponClass))
-		{
-			// 1. 检查武器 RootComponent 插槽
-			if (TryGetSocketsFromComponent(AttachedActor->GetRootComponent(), OutStart, OutEnd))
-			{
-				return true;
-			}
-
-			// 2. 检查武器下的子组件（如 WeaponMesh 等）
-			TInlineComponentArray<USceneComponent*, 8> ChildComponents;
-			AttachedActor->GetComponents(ChildComponents);
-			for (USceneComponent* Comp : ChildComponents)
-			{
-				if (TryGetSocketsFromComponent(Comp, OutStart, OutEnd))
-				{
-					return true;
-				}
-			}
-		}
+		OutStart = SocketComp->GetSocketLocation(SocketStart);
+		OutEnd = SocketComp->GetSocketLocation(SocketEnd);
+		return true;
 	}
-
 	return false;
 }
 
-void UCAttackTraceWindow::CalculateCurrentSamplePoints(USkeletalMeshComponent* MeshComp, TArray<FVector>& OutPoints) const
+void UCAttackTraceWindow::CalculateCurrentSamplePoints(USkeletalMeshComponent* MeshComp, UCCombatComponent* CombatComp, TArray<FVector>& OutPoints) const
 {
 	OutPoints.Reset();
-	if (!MeshComp) return;
+	if (!MeshComp || !CombatComp) return;
 
 	FVector StartLoc = FVector::ZeroVector;
 	FVector EndLoc = FVector::ZeroVector;
 
-	if (!ResolveWeaponSockets(MeshComp, StartLoc, EndLoc))
+	if (!ResolveWeaponSockets(MeshComp, CombatComp, StartLoc, EndLoc))
 	{
 		return;
 	}
@@ -180,7 +159,7 @@ void UCAttackTraceWindow::PerformTrace(USkeletalMeshComponent* MeshComp, UCComba
 
 	// 计算当前帧采样点
 	TArray<FVector> CurrentSamplePoints;
-	CalculateCurrentSamplePoints(MeshComp, CurrentSamplePoints);
+	CalculateCurrentSamplePoints(MeshComp, CombatComp, CurrentSamplePoints);
 
 	if (CurrentSamplePoints.IsEmpty()) return;
 
@@ -196,10 +175,14 @@ void UCAttackTraceWindow::PerformTrace(USkeletalMeshComponent* MeshComp, UCComba
 	FCollisionQueryParams QueryParams;
 	QueryParams.AddIgnoredActor(OwnerActor);
 
-	// 忽略角色身上所有挂载的 Actor（如武器 BP_Sword 等），防止武器自身触发攻击判定
-	TArray<AActor*> AttachedActors;
-	OwnerActor->GetAttachedActors(AttachedActors);
-	QueryParams.AddIgnoredActors(AttachedActors);
+	// 复用窗口开始时缓存的挂载 Actor 列表，避免每帧重复分配与查找
+	for (const TWeakObjectPtr<AActor>& IgnoredActor : TraceState.CachedIgnoredActors)
+	{
+		if (AActor* Act = IgnoredActor.Get())
+		{
+			QueryParams.AddIgnoredActor(Act);
+		}
+	}
 
 	QueryParams.bTraceComplex = false;
 	QueryParams.bReturnPhysicalMaterial = true;

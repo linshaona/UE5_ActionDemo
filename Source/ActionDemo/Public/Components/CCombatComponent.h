@@ -28,11 +28,16 @@ struct FWeaponTraceState
 	UPROPERTY()
 	TArray<TWeakObjectPtr<AActor>> HitActors;
 
+	/** 当前窗口内缓存的忽略 Actor 列表（避免每帧重复调用 GetAttachedActors） */
+	UPROPERTY()
+	TArray<TWeakObjectPtr<AActor>> CachedIgnoredActors;
+
 	/** 重置状态 */
 	void Reset()
 	{
 		LastFrameSamplePoints.Reset();
 		HitActors.Reset();
+		CachedIgnoredActors.Reset();
 	}
 };
 
@@ -52,10 +57,6 @@ protected:
 	virtual void BeginPlay() override;
 
 public:
-	// Called every frame
-	virtual void TickComponent(float DeltaTime, ELevelTick TickType,
-	                           FActorComponentTickFunction* ThisTickFunction) override;
-
 	// AbilitySystemComponent 获取辅助函数
 	UFUNCTION(BlueprintPure, Category = "Combat|GAS")
 	UAbilitySystemComponent* GetAbilitySystemComponent() const;
@@ -194,6 +195,16 @@ public:
 	/** 获取当前角色独享的扫掠状态（供 ANS 调用） */
 	FWeaponTraceState& GetWeaponTraceState() { return WeaponTraceState; }
 
+	/** 获取或解析武器插槽宿主组件（带有效性缓存，避免每帧循环 GetAttachedActors 与 GetComponents） */
+	USceneComponent* ResolveAndCacheWeaponSocketComponent(TSubclassOf<AActor> WeaponClass, FName SocketStart, FName SocketEnd);
+
+	/** 获取或刷新挂载 Actor 缓存列表（用于扫掠忽略自身武器） */
+	const TArray<TWeakObjectPtr<AActor>>& GetOrCacheAttachedActors();
+
+	/** 主动使武器与挂载缓存失效（换武器/卸装时调用） */
+	UFUNCTION(BlueprintCallable, Category = "Combat|Trace")
+	void InvalidateWeaponCache();
+
 	/** 重置扫掠状态（攻击窗口开始/结束时调用） */
 	UFUNCTION(BlueprintCallable, Category = "Combat|Trace")
 	void ResetWeaponTraceState() { WeaponTraceState.Reset(); }
@@ -246,4 +257,13 @@ protected:
 	/** 该角色独享的扫掠上下文状态 */
 	UPROPERTY()
 	FWeaponTraceState WeaponTraceState;
+
+	UPROPERTY(Transient)
+	TWeakObjectPtr<AActor> CachedWeaponActor;
+
+	UPROPERTY(Transient)
+	TWeakObjectPtr<USceneComponent> CachedWeaponSocketComponent;
+
+	UPROPERTY(Transient)
+	TArray<TWeakObjectPtr<AActor>> CachedAttachedActors;
 };

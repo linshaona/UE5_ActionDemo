@@ -82,6 +82,13 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "LockOn")
 	bool bEnableOcclusionCheck{true};
 
+	/** 目标有效性/遮挡射线检测的频率间隔（秒），默认约 15Hz (0.066s) */
+	UPROPERTY(EditAnywhere, Category = "LockOn|Performance", meta = (ClampMin = "0.02", ClampMax = "0.2"))
+	float TargetValidationInterval{0.066f};
+
+	/** 遮挡校验累积计时器 */
+	float TargetValidationTimer{0.0f};
+
 	/** 目标持续无效的累计时长（宽限计时器） */
 	float LostTargetTime{0.0f};
 
