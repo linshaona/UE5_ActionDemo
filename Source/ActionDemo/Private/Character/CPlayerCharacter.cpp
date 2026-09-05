@@ -13,9 +13,9 @@
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimInstance.h"
 #include "Components/CMotionWarpingComponent.h"
+#include "Settings/CGameUserSettings.h"
 #include "Player/CPlayerState.h"
 #include "Games/CGameMode.h"
-#include "Network/CMatchGameMode.h"
 #include "AbilitySystemComponent.h"
 #include "GameplayTags/Tags.h"
 #include "Utils/CGameFunctionLibrary.h"
@@ -269,24 +269,20 @@ void ACPlayerCharacter::OnDied()
 		LockedComp->HandleLocked(false);
 	}
 
-	// 死亡 UI 倒计时秒数：多人对局用 GameMode 的 RespawnDelay（服务器会自动重生），单人用本地配置
+	// 死亡 UI 倒计时秒数：单人才有复活倒计时；多人不复活（倒下保持到对局结束），传 0 表示无倒计时
 	if (IsLocallyControlled())
 	{
-		float RespawnCountdown = SingleRespawnDelay;
-		if (const ACMatchGameMode* GM = GetWorld()->GetAuthGameMode<ACMatchGameMode>())
-		{
-			RespawnCountdown = GM->GetRespawnDelay();
-		}
+		const float RespawnCountdown = (GetNetMode() == NM_Standalone) ? SingleRespawnDelay : 0.0f;
 		OnPlayerDied.Broadcast(RespawnCountdown);
 	}
 }
 
 void ACPlayerCharacter::RequestRespawn()
 {
-	// 目前仅支持单人模式：多人对局由 ACMatchGameMode 按延迟自动重生（销毁旧 pawn 并重建）
+	// 仅支持单人模式：多人不复活（倒下保持到对局结束）
 	if (GetNetMode() != NM_Standalone)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[RequestRespawn] 多人模式不支持手动复活（由服务器自动重生）"));
+		UE_LOG(LogTemp, Warning, TEXT("[RequestRespawn] 多人模式不支持复活（倒下保持到对局结束）"));
 		return;
 	}
 
@@ -371,11 +367,11 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 		// Moving
 		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ThisClass::Move);
-		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Completed, this, &ThisClass::MoveEnd); // for gamepad
-		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ThisClass::Look);
+	EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Completed, this, &ThisClass::MoveEnd); // for gamepad
+	EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ThisClass::LookMouse);
 
-		// Looking
-		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ThisClass::Look);
+	// Looking
+	EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ThisClass::LookGamepad);
 
 		// Dodge & Sprint （keyboard）
 		EnhancedInputComponent->BindAction(DodgeOrSprintAction, ETriggerEvent::Started, this, &ThisClass::DashKeyPressed);
@@ -467,10 +463,16 @@ void ACPlayerCharacter::MoveEnd()
 	}
 }
 
-void ACPlayerCharacter::Look(const FInputActionValue& Value)
+void ACPlayerCharacter::LookMouse(const FInputActionValue& Value)
 {
-	FVector2D LookAxisVector = Value.Get<FVector2D>();
-	DoLook(LookAxisVector.X, LookAxisVector.Y);
+	const FVector2D LookAxisVector = Value.Get<FVector2D>();
+	DoLook(LookAxisVector.X, LookAxisVector.Y, /*bMouseInput*/ true);
+}
+
+void ACPlayerCharacter::LookGamepad(const FInputActionValue& Value)
+{
+	const FVector2D LookAxisVector = Value.Get<FVector2D>();
+	DoLook(LookAxisVector.X, LookAxisVector.Y, /*bMouseInput*/ false);
 }
 
 void ACPlayerCharacter::SprintStart(const FInputActionValue& Value)
@@ -503,12 +505,18 @@ void ACPlayerCharacter::DoMove(float Right, float Forward)
 	}
 }
 
-void ACPlayerCharacter::DoLook(float Yaw, float Pitch)
+void ACPlayerCharacter::DoLook(float Yaw, float Pitch, bool bMouseInput)
 {
 	if (GetController() != nullptr && (!LockedComp || !LockedComp->GetLocked()))
 	{
-		AddControllerYawInput(Yaw);
-		AddControllerPitchInput(Pitch);
+		// 每次现取设置单例，玩家在设置界面点应用后无需重进关卡即生效
+		const UCGameUserSettings* Settings = UCGameUserSettings::GetActionDemoSettings();
+		const float Sensitivity = Settings
+			? FMath::Clamp(bMouseInput ? Settings->MouseSensitivity : Settings->GamepadLookSensitivity, 0.1f, 3.0f)
+			: 1.0f;
+
+		AddControllerYawInput(Yaw * Sensitivity);
+		AddControllerPitchInput(Pitch * Sensitivity);
 	}
 }
 

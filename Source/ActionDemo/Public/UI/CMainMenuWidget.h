@@ -21,7 +21,11 @@ class ACTIONDEMO_API UCMainMenuWidget : public UCBaseMenuWidget
 public:
 	virtual void NativeConstruct() override;
 
-	/** 开始单人游戏 */
+	/** 开始单人游戏。地图解析顺序：入参 MapPath → DefaultSinglePlayerMap 属性，均未配置打 UE_LOG Warning（地图路径在 WBP 子类中配置，不在 C++ 硬编码） */
 	UFUNCTION(BlueprintCallable, Category = "MainMenu")
-	void StartSinglePlayer(const FString& MapPath = TEXT("/Game/ActionDemo/Maps/Level0"));
+	void StartSinglePlayer(const FString& MapPath = TEXT(""));
+
+	/** 单人模式默认进入的地图路径：在 WBP_MainMenu 的类默认值中配置 */
+	UPROPERTY(EditDefaultsOnly, Category = "MainMenu")
+	FString DefaultSinglePlayerMap;
 };

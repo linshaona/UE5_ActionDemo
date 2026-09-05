@@ -195,8 +195,11 @@ protected:
 	void Move(const FInputActionValue& Value);
 	void MoveEnd();
 
-	/** Called for looking input */
-	void Look(const FInputActionValue& Value);
+	/** Called for mouse look input */
+	void LookMouse(const FInputActionValue& Value);
+
+	/** Called for gamepad look input */
+	void LookGamepad(const FInputActionValue& Value);
 
 	void SprintStart(const FInputActionValue& Value);
 	void SprintEnd(const FInputActionValue& Value);
@@ -249,9 +252,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoMove(float Right, float Forward);
 
-	/** Handles look inputs from either controls or UI interfaces */
+	/** Handles look inputs from either controls or UI interfaces (bMouseInput 选择鼠标/手柄灵敏度) */
 	UFUNCTION(BlueprintCallable, Category="Input")
-	virtual void DoLook(float Yaw, float Pitch);
+	virtual void DoLook(float Yaw, float Pitch, bool bMouseInput = false);
 
 
 
@@ -295,7 +298,7 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Death")
 	FOnPlayerRespawned OnPlayerRespawned;
 
-	/** 单人模式死亡后的复活倒计时秒数（多人对局使用 GameMode 的 RespawnDelay） */
+	/** 单人模式死亡后的复活倒计时秒数（多人不复活，无倒计时） */
 	UPROPERTY(EditDefaultsOnly, Category = "Death")
 	float SingleRespawnDelay{5.0f};
 
@@ -303,7 +306,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Death")
 	TObjectPtr<UAnimMontage> GetupMontage;
 
-	/** 复活请求（仅单人模式）：清除死亡状态并立即重生；多人对局由服务器按 RespawnDelay 自动重生 */
+	/** 复活请求（仅单人模式）：清除死亡状态并立即重生；多人不复活（倒下保持到对局结束） */
 	UFUNCTION(BlueprintCallable, Category = "Death")
 	void RequestRespawn();
 

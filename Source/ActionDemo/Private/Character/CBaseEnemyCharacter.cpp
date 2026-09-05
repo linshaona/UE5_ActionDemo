@@ -36,7 +36,9 @@ ACBaseEnemyCharacter::ACBaseEnemyCharacter()
 
 	AbilitySystemComponent = CreateDefaultSubobject<UCAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 	AbilitySystemComponent->SetIsReplicated(true);
-	AbilitySystemComponent->SetReplicationMode(EGameplayEffectReplicationMode::Minimal);
+	// Full：AI 敌人不属于任何客户端（无 Owner 连接），Minimal/Mixed 只会把 GE/属性同步给 owning client，
+	// 远端客户端将拿不到敌人血量与 Dead 标签（HUD 血条、锁定死亡判定失效）；Full 对全端复制完整信息
+	AbilitySystemComponent->SetReplicationMode(EGameplayEffectReplicationMode::Full);
 
 	AttributeSet = CreateDefaultSubobject<UCBaseAttributeSet>("AttributeSet");//这里后面换成敌人的attributeset
 

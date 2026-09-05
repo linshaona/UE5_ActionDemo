@@ -68,6 +68,10 @@ public:
 	UPROPERTY(config, EditAnywhere, BlueprintReadWrite, Category = "ActionDemo|Settings|Controls", meta = (ClampMin = "0.1", ClampMax = "3.0"))
 	float MouseSensitivity{1.0f};
 
+	/** 手柄右摇杆视角灵敏度 (0.1 ~ 3.0，默认 1.0) */
+	UPROPERTY(config, EditAnywhere, BlueprintReadWrite, Category = "ActionDemo|Settings|Controls", meta = (ClampMin = "0.1", ClampMax = "3.0"))
+	float GamepadLookSensitivity{1.0f};
+
 	/** 目标锁定镜头平滑旋转插值速度 (1.0 ~ 10.0，默认 3.0) */
 	UPROPERTY(config, EditAnywhere, BlueprintReadWrite, Category = "ActionDemo|Settings|CombatCamera", meta = (ClampMin = "1.0", ClampMax = "10.0"))
 	float LockOnTurnInterpSpeed{3.0f};

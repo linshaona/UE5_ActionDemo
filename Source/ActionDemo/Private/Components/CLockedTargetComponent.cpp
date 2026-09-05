@@ -11,6 +11,7 @@
 #include "GameplayTags/Tags.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Net/UnrealNetwork.h"
+#include "Settings/CGameUserSettings.h"
 #include "Utils/CGameFunctionLibrary.h"
 
 
@@ -34,6 +35,28 @@ void UCLockedTargetComponent::BeginPlay()
 
 	OwnerCharacter = Cast<ACharacter>(GetOwner());
 
+	// 锁定镜头参数以玩家本地设置为准（三个参数都只在本地控制端使用，不参与复制）；
+	// 监听设置应用广播，保证对局中改设置点应用后立即生效
+	SyncFromUserSettings();
+	if (UCGameUserSettings* Settings = UCGameUserSettings::GetActionDemoSettings())
+	{
+		Settings->OnSettingsApplied.AddDynamic(this, &UCLockedTargetComponent::HandleSettingsApplied);
+	}
+}
+
+void UCLockedTargetComponent::HandleSettingsApplied()
+{
+	SyncFromUserSettings();
+}
+
+void UCLockedTargetComponent::SyncFromUserSettings()
+{
+	if (const UCGameUserSettings* Settings = UCGameUserSettings::GetActionDemoSettings())
+	{
+		TurnInterpSpeed = FMath::Clamp(Settings->LockOnTurnInterpSpeed, 1.0f, 10.0f);
+		LockedPitchOffset = Settings->LockedPitchOffset;
+		bEnableOcclusionCheck = Settings->bEnableLockOnOcclusionCheck;
+	}
 }
 
 void UCLockedTargetComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

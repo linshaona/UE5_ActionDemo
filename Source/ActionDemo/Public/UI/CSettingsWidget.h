@@ -7,6 +7,7 @@
 #include "CSettingsWidget.generated.h"
 
 class UCGameUserSettings;
+class SWidget;
 
 /**
  * 设置菜单 UI 控件基类
@@ -23,6 +24,24 @@ public:
 
 protected:
 	virtual void NativeConstruct() override;
+	virtual void NativeDestruct() override;
+
+	/** 打开设置界面前所处的输入模式，关闭时据此还原，避免玩家被留在 UIOnly 中卡死 */
+	enum class EPreviousInputMode : uint8
+	{
+		Unknown,    // 未捕获（如无 PlayerController），此时未改动过输入模式，关闭时不做还原
+		UIOnly,     // 纯菜单页（主菜单等）中打开
+		GameAndUI,  // 暂停/死亡菜单等浮于游戏上时打开
+		GameOnly    // 游戏进行中直接打开
+	};
+
+	EPreviousInputMode PreviousInputMode = EPreviousInputMode::Unknown;
+
+	/** 打开前持有键盘焦点的控件（父菜单的按钮），关闭后把焦点还给它 */
+	TSharedPtr<SWidget> PreviousFocusedWidget;
+
+	/** 按 PreviousInputMode 还原打开前的输入模式；只生效一次，执行后重置为 Unknown */
+	void RestorePreviousInputMode();
 
 	/** 缓存的自定义用户设置单例 */
 	UPROPERTY(BlueprintReadOnly, Category = "Settings")
@@ -85,6 +104,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Settings|Controls")
 	void SetMouseSensitivity(float InSensitivity);
 
+	/** 设置手柄右摇杆视角灵敏度 (0.1 ~ 3.0) */
+	UFUNCTION(BlueprintCallable, Category = "Settings|Controls")
+	void SetGamepadSensitivity(float InSensitivity);
+
 	/** 设置锁定平滑转向速度 (1.0 ~ 10.0) */
 	UFUNCTION(BlueprintCallable, Category = "Settings|CombatCamera")
 	void SetLockOnTurnSpeed(float InSpeed);
@@ -130,6 +153,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Settings|Query")
 	float GetCurrentMouseSensitivity() const;
+
+	UFUNCTION(BlueprintPure, Category = "Settings|Query")
+	float GetCurrentGamepadSensitivity() const;
 
 	UFUNCTION(BlueprintPure, Category = "Settings|Query")
 	float GetCurrentLockOnTurnSpeed() const;

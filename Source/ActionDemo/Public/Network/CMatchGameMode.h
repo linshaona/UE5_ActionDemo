@@ -18,7 +18,8 @@ class ACPlayerState;
  *  - 使用 ACGameState 承载对局状态（模式/阶段/倒计时/Boss/胜者），复制给所有客户端
  *  - PreLogin 限制最大人数；PostLogin 分配队伍号（ACPlayerState::TeamId）
  *  - 开局流程：BeginMatch（控制台命令或满员自动）→ 倒计时 → StartCombat（子类生成 Boss 等）
- *  - 死亡响应（Status.Dead 标签监听）：协作 = 延时重生 + 全灭判负；PvP = 存活方获胜
+ *  - 死亡响应（Status.Dead 标签监听）：多人不复活，倒下即入旁观（ASpectatorPawn 自由飞行）；协作全灭判负，PvP 延迟判胜负
+ *  - 房主重新挑战（RestartMatch）：ServerTravel 重开本局，全员重连后自动倒计时开局（?AutoBegin=N）
  *  - 出生点：优先选择带队伍标签的 PlayerStart（缺省回落引擎默认选择）
  *
  * 控制台入口见 Network/CNetCommands.h
@@ -32,6 +33,7 @@ public:
 	ACMatchGameMode();
 
 	virtual void InitGameState() override;
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
 	virtual void PostLogin(APlayerController* NewPlayer) override;
 	virtual void Logout(AController* Exiting) override;
@@ -40,6 +42,10 @@ public:
 	/** 房主开局：等待中 → 倒计时（满员自动或 ActionDemo.BeginMatch） */
 	UFUNCTION(BlueprintCallable, Category = "Match")
 	virtual void BeginMatch();
+
+	/** 房主重新挑战：以当前模式 ServerTravel 重开本局（客户端自动跟随）；全员重连后自动倒计时开局（仅服务器有效） */
+	UFUNCTION(BlueprintCallable, Category = "Match")
+	void RestartMatch();
 
 protected:
 	// -------------------------------------------------------------------
@@ -64,11 +70,11 @@ protected:
 	// -------------------------------------------------------------------
 	// 死亡与重生
 	// -------------------------------------------------------------------
-	/** 玩家死亡（Status.Dead 标签出现）时的模式差异处理，子类覆写（默认什么都不做） */
+	/** 玩家死亡（Status.Dead 标签出现）时的模式差异处理，子类覆写（默认什么都不做）；多人不复活，倒下保持到对局结束 */
 	virtual void HandlePlayerDeath(ACPlayerState* DeadPlayer) {}
 
-	/** 服务端延时重生：倒计时结束清除死亡状态并 RestartPlayer（销毁旧 pawn、按出生点重生成） */
-	void ScheduleRespawn(APlayerController* PC);
+	/** 玩家倒下后转入旁观：StartSpectatingOnly（unpossess 尸体 → 在当前镜头位置生成旁观 Pawn）；已在旁观则跳过 */
+	void MakePlayerSpectate(ACPlayerState* DeadPlayer);
 
 	/** 全体玩家是否均已死亡（依据各 PlayerState ASC 的 Status.Dead 标签） */
 	bool AreAllPlayersDead() const;
@@ -78,18 +84,21 @@ protected:
 	// -------------------------------------------------------------------
 	// 对局配置
 	// -------------------------------------------------------------------
+	/** 对局玩家 Pawn 类：外观/动画/输入映射配置在 BP 资产上，须在蓝图子类（BP_CoopMatchGameMode / BP_PvPMatchGameMode 等）的类默认值中配置；未配置回落 C++ 类并打警告 */
+	UPROPERTY(EditDefaultsOnly, Category = "Match|Classes")
+	TSubclassOf<APawn> MatchPawnClass;
+
+	/** 对局 PlayerController 类：Enhanced Input 映射配置在 BP 资产上，须在蓝图子类的类默认值中配置；未配置回落 C++ 类并打警告 */
+	UPROPERTY(EditDefaultsOnly, Category = "Match|Classes")
+	TSubclassOf<APlayerController> MatchPlayerControllerClass;
+
 	/** 开局倒计时时长（秒） */
 	UPROPERTY(EditDefaultsOnly, Category = "Match")
 	float CountdownDuration = 5.0f;
 
-	/** 重生延时（秒） */
+	/** 重新挑战后等待全员重连的兜底超时（秒）：到点按当前在线人数直接开局，防止有人没连回卡死 */
 	UPROPERTY(EditDefaultsOnly, Category = "Match")
-	float RespawnDelay = 3.0f;
-
-public:
-	/** 重生延时访问器（死亡 UI 倒计时提示用） */
-	UFUNCTION(BlueprintPure, Category = "Match")
-	float GetRespawnDelay() const { return RespawnDelay; }
+	float AutoBeginWaitTimeout = 10.0f;
 
 protected:
 	/** 满员后自动开局（PvP 满 2 人即开；协作默认由房主手动 BeginMatch，等人到齐） */
@@ -101,15 +110,22 @@ private:
 	void RegisterDeathListener(APlayerController* PC);
 	void UpdateCountdown();
 
-	/** 以下两个由 lambda 转发调用（UE5.8 委托不接受 payload 绑定） */
+	/** 把蓝图子类配置的 MatchPawnClass / MatchPlayerControllerClass 应用到框架默认类；未配置回落 C++ 原生类并打警告（InitGame 中调用） */
+	void ApplyConfiguredClasses();
+
+	/** 由 lambda 转发调用（UE5.8 委托不接受 payload 绑定） */
 	void HandleDeadTagChanged(TWeakObjectPtr<ACPlayerState> DeadPlayerPS, const FGameplayTag Tag, int32 NewCount);
-	void ExecuteRespawn(TWeakObjectPtr<APlayerController> PCWeak);
 
 	/** 各玩家的死亡标签监听句柄（Logout 时解绑） */
 	TMap<TObjectKey<APlayerController>, FDelegateHandle> DeathDelegateHandles;
 
-	/** 待重生定时器（玩家倒下未重生期间） */
-	TMap<TObjectKey<APlayerController>, FTimerHandle> PendingRespawnTimers;
-
 	FTimerHandle CountdownTimerHandle;
+
+	// -------------------------------------------------------------------
+	// 重新挑战的自动开局（?AutoBegin=N 旅行选项）
+	// -------------------------------------------------------------------
+	/** 期望重连人数（>0 表示本次是重新挑战旅行，全员重连即自动倒计时开局） */
+	int32 ExpectedAutoBeginPlayers = 0;
+
+	FTimerHandle AutoBeginTimeoutTimerHandle;
 };

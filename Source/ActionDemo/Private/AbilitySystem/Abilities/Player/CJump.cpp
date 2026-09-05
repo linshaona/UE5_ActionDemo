@@ -37,14 +37,20 @@ void UCJump::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGam
 	Char->LandedDelegate.AddDynamic(this, &ThisClass::OnLanded);
 }
 
-void UCJump::OnLanded(const FHitResult& Hit)
+void UCJump::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
-	ACPlayerCharacter* Char = Cast<ACPlayerCharacter>(GetAvatarActorFromActorInfo());
-	if (Char)
+	// 无论正常落地还是被取消，结束时统一清理 LandedDelegate 绑定
+	if (ACPlayerCharacter* Char = Cast<ACPlayerCharacter>(GetAvatarActorFromActorInfo()))
 	{
 		Char->LandedDelegate.RemoveDynamic(this, &ThisClass::OnLanded);
 	}
 
+	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+}
+
+void UCJump::OnLanded(const FHitResult& Hit)
+{
 	EndAbility(GetCurrentAbilitySpecHandle(), CurrentActorInfo,
 		CurrentActivationInfo, true, false);
 }

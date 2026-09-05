@@ -52,6 +52,15 @@ void UCBaseMenuWidget::RestoreGameInputMode()
 
 void UCBaseMenuWidget::ReturnToTitle(const FString& MainMenuMapPath)
 {
+	// 地图解析：显式入参优先，其次本控件类默认值中配置的 DefaultMainMenuMap；均未配置打警告并跳过
+	const FString ResolvedMapPath = !MainMenuMapPath.IsEmpty() ? MainMenuMapPath : DefaultMainMenuMap;
+	if (ResolvedMapPath.IsEmpty())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[UCBaseMenuWidget] %s 返回标题失败：未指定主菜单地图（请在 WBP 类默认值中配置 DefaultMainMenuMap，或在调用时传入地图路径）"),
+			*GetClass()->GetName());
+		return;
+	}
+
 	APlayerController* PC = GetOwningPlayer();
 	if (!PC && GetWorld())
 	{
@@ -61,11 +70,11 @@ void UCBaseMenuWidget::ReturnToTitle(const FString& MainMenuMapPath)
 	if (PC)
 	{
 		// 客户端断开连接或单人模式统一使用 ClientTravel 加载主菜单地图
-		PC->ClientTravel(MainMenuMapPath, TRAVEL_Absolute);
+		PC->ClientTravel(ResolvedMapPath, TRAVEL_Absolute);
 	}
 	else if (UWorld* World = GetWorld())
 	{
-		UGameplayStatics::OpenLevel(World, FName(*MainMenuMapPath), true);
+		UGameplayStatics::OpenLevel(World, FName(*ResolvedMapPath), true);
 	}
 }
 

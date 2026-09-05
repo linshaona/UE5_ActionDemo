@@ -8,7 +8,6 @@
 #include "GameFramework/PlayerStart.h"
 #include "GameplayTags/Tags.h"
 #include "Player/CPlayerState.h"
-#include "UObject/ConstructorHelpers.h"
 
 namespace
 {
@@ -17,17 +16,7 @@ namespace
 
 ACCoopMatchGameMode::ACCoopMatchGameMode()
 {
-	// 默认复用现有敌人 BP 当 Boss（零资产依赖即可联机试玩）；做出正式 Boss BP 后在此替换
-	static ConstructorHelpers::FClassFinder<ACBaseEnemyCharacter> BossClassFinder(TEXT("/Game/ActionDemo/Character/Enemy/BP_NormalEnemy"));
-	if (BossClassFinder.Succeeded())
-	{
-		BossClass = BossClassFinder.Class;
-	}
-	else
-	{
-		BossClass = ACBossEnemy::StaticClass();
-		UE_LOG(LogTemp, Warning, TEXT("[ACCoopMatchGameMode] 未找到 BP_NormalEnemy，Boss 回落 C++ ACBossEnemy"));
-	}
+	// BossClass 不在 C++ 中用路径引用，改由蓝图子类的类默认值配置（可继续用 BP_NormalEnemy，或替换为正式 BP_BossEnemy）
 }
 
 void ACCoopMatchGameMode::StartCombat()
@@ -39,21 +28,26 @@ void ACCoopMatchGameMode::StartCombat()
 
 void ACCoopMatchGameMode::HandlePlayerDeath(ACPlayerState* DeadPlayer)
 {
-	// 全队同时倒地 → 讨伐失败；否则 3 秒后重生
+	// 倒下即入旁观（不复活，保持到对局结束）
+	MakePlayerSpectate(DeadPlayer);
+
+	// 全队同时倒地 → 讨伐失败
 	if (AreAllPlayersDead())
 	{
 		FinishMatch(EMatchPhase::CoopDefeat);
-		return;
-	}
-
-	if (APlayerController* PC = Cast<APlayerController>(DeadPlayer ? DeadPlayer->GetOwner() : nullptr))
-	{
-		ScheduleRespawn(PC);
 	}
 }
 
 ACBaseEnemyCharacter* ACCoopMatchGameMode::SpawnBoss()
 {
+	// Boss 类必须在蓝图子类的类默认值中配置；未配置回落 C++ ACBossEnemy 并打警告
+	if (!BossClass)
+	{
+		BossClass = ACBossEnemy::StaticClass();
+		UE_LOG(LogTemp, Warning, TEXT("[ACCoopMatchGameMode] %s 未配置 BossClass（Match|Boss），回落 C++ ACBossEnemy（无外观配置）；请在蓝图子类的类默认值中指定"),
+			*GetClass()->GetName());
+	}
+
 	if (!HasAuthority() || !BossClass)
 	{
 		return nullptr;

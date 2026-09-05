@@ -8,37 +8,50 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Network/ACCoopMatchGameMode.h"
+#include "Network/ACPvPMatchGameMode.h"
 #include "Network/CMatchGameMode.h"
 
 namespace
 {
-	// 复用默认地图（联机模式经由 ?game= 指定 GameMode 类，不改单机默认 BP_Gamemode）
-	const FString CLevelPath = TEXT("/Game/ActionDemo/Maps/Level0");
-
 	DEFINE_LOG_CATEGORY_STATIC(LogCNet, Log, All);
+
+	/** 取当前世界的地图包路径（剥离 PIE 前缀），用于不需要指定地图的旅行（RestartMatch / StopHost / 已是服务器时的原地旅行） */
+	FString GetCurrentMapPath(const UWorld* World)
+	{
+		if (!World)
+		{
+			return FString();
+		}
+		return UWorld::RemovePIEPrefix(World->GetOutermost()->GetName());
+	}
 }
 
-void FCNetCommands::HostAsGameMode(const FString& GameModeClassPath, UWorld* World)
+void FCNetCommands::HostAsGameMode(const UClass* GameModeClass, const FString& MapPath, UWorld* World)
 {
-	if (!World)
+	if (!World || !GameModeClass)
 	{
 		return;
 	}
 
+	// 旅行地图：优先调用方显式指定的地图；缺省回落当前地图（已是服务器原地旅行时保持原地图）
+	const FString TargetMap = !MapPath.IsEmpty() ? MapPath : GetCurrentMapPath(World);
+
 	if (World->GetAuthGameMode())
 	{
 		// 已是服务器：以监听方式原地进行对局旅行
-		const FString Options = FString::Printf(TEXT("%s?listen?game=%s"), *CLevelPath, *GameModeClassPath);
+		const FString Options = FString::Printf(TEXT("%s?listen?game=%s"), *TargetMap, *GameModeClass->GetPathName());
 		World->ServerTravel(Options, false);
 	}
 	else
 	{
 		// 单机/客户端：直接以 listen 选项打开地图，本机升格为监听服务器
-		const FString Options = FString::Printf(TEXT("?listen?game=%s"), *GameModeClassPath);
-		UGameplayStatics::OpenLevel(World, FName(*CLevelPath), true, Options);
+		// OpenLevel 会自动在 Options 前补 "?"，这里不要再带（否则 URL 出现 "??" 与空 option）
+		const FString Options = FString::Printf(TEXT("listen?game=%s"), *GameModeClass->GetPathName());
+		UGameplayStatics::OpenLevel(World, FName(*TargetMap), true, Options);
 	}
 
-	UE_LOG(LogCNet, Display, TEXT("[Net] 已开局：模式 GameMode = %s"), *GameModeClassPath);
+	UE_LOG(LogCNet, Display, TEXT("[Net] 已开局：地图 %s | GameMode %s"), *TargetMap, *GameModeClass->GetName());
 }
 
 void FCNetCommands::ApplyListenPort(int32 Port)
@@ -50,15 +63,43 @@ void FCNetCommands::ApplyListenPort(int32 Port)
 
 void FCNetCommands::HostCoop(const TArray<FString>& Args, UWorld* World)
 {
-	// 可选参数：ActionDemo.HostCoop [端口]，缺省回落默认端口 7777
-	ApplyListenPort(Args.Num() > 0 ? FCString::Atoi(*Args[0]) : CDefaultNetPort);
-	HostAsGameMode(TEXT("/Script/ActionDemo.ACCoopMatchGameMode"), World);
+	// 用法：ActionDemo.HostCoop <地图路径> [端口]；地图不在 C++ 中硬编码，缺省回落当前地图并打警告
+	FString MapPath;
+	int32 Port = CDefaultNetPort;
+	if (Args.Num() >= 1 && !Args[0].IsEmpty())
+	{
+		MapPath = Args[0];
+		if (Args.Num() >= 2)
+		{
+			Port = FCString::Atoi(*Args[1]);
+		}
+	}
+	else
+	{
+		UE_LOG(LogCNet, Warning, TEXT("[Net] HostCoop 未指定地图，回落当前地图（用法：ActionDemo.HostCoop <地图路径> [端口]，例 /Game/ActionDemo/Maps/Level0）"));
+	}
+	ApplyListenPort(Port);
+	HostAsGameMode(ACCoopMatchGameMode::StaticClass(), MapPath, World);
 }
 
 void FCNetCommands::HostPvP(const TArray<FString>& Args, UWorld* World)
 {
-	ApplyListenPort(Args.Num() > 0 ? FCString::Atoi(*Args[0]) : CDefaultNetPort);
-	HostAsGameMode(TEXT("/Script/ActionDemo.ACPvPMatchGameMode"), World);
+	FString MapPath;
+	int32 Port = CDefaultNetPort;
+	if (Args.Num() >= 1 && !Args[0].IsEmpty())
+	{
+		MapPath = Args[0];
+		if (Args.Num() >= 2)
+		{
+			Port = FCString::Atoi(*Args[1]);
+		}
+	}
+	else
+	{
+		UE_LOG(LogCNet, Warning, TEXT("[Net] HostPvP 未指定地图，回落当前地图（用法：ActionDemo.HostPvP <地图路径> [端口]，例 /Game/ActionDemo/Maps/Level0）"));
+	}
+	ApplyListenPort(Port);
+	HostAsGameMode(ACPvPMatchGameMode::StaticClass(), MapPath, World);
 }
 
 void FCNetCommands::JoinHost(const TArray<FString>& Args, UWorld* World)
@@ -115,9 +156,10 @@ void FCNetCommands::RestartMatch(const TArray<FString>& Args, UWorld* World)
 		return;
 	}
 
-	// 以当前对局的 GameMode 类重新旅行（客户端自动跟随）
+	// 以当前对局的 GameMode 类与当前地图重新旅行（客户端自动跟随），不在 C++ 中硬编码地图路径
+	const FString CurrentMapPath = GetCurrentMapPath(World);
 	const FString GameModePath = GameMode->GetClass()->GetPathName();
-	const FString Options = FString::Printf(TEXT("%s?listen?game=%s"), *CLevelPath, *GameModePath);
+	const FString Options = FString::Printf(TEXT("%s?listen?game=%s"), *CurrentMapPath, *GameModePath);
 	World->ServerTravel(Options, false);
 	UE_LOG(LogCNet, Display, TEXT("[Net] 重开对局：%s"), *GameModePath);
 }
@@ -130,8 +172,8 @@ void FCNetCommands::StopHost(const TArray<FString>& Args, UWorld* World)
 		return;
 	}
 
-	// 旅行到不带 ?listen 的地图：关闭网络会话回到单机（连接中的客户端会被断开）
-	World->ServerTravel(CLevelPath, false);
+	// 旅行到不带 ?listen 的当前地图：关闭网络会话回到单机（连接中的客户端会被断开）
+	World->ServerTravel(GetCurrentMapPath(World), false);
 	UE_LOG(LogCNet, Display, TEXT("[Net] 已结束联机，回到单机"));
 }
 

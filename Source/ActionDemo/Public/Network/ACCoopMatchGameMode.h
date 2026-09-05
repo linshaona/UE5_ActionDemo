@@ -32,7 +32,7 @@ protected:
 	/** 生成 Boss（幂等：一局只生成一次），并按参战人数缩放属性 */
 	virtual ACBaseEnemyCharacter* SpawnBoss();
 
-	/** Boss 类（默认复用 BP_NormalEnemy；后续做出 BP_BossEnemy 可在蓝图子类中替换） */
+	/** Boss 类：必须在蓝图子类的类默认值中配置（如 BP_NormalEnemy 或后续 BP_BossEnemy）；未配置时回落 C++ ACBossEnemy 并打警告 */
 	UPROPERTY(EditDefaultsOnly, Category = "Match|Boss")
 	TSubclassOf<ACBaseEnemyCharacter> BossClass;
 

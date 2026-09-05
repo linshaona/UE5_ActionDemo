@@ -30,6 +30,13 @@ protected:
 	// Called when the game starts
 	virtual void BeginPlay() override;
 
+	/** 从玩家本地用户设置同步锁定镜头参数（BeginPlay 与设置应用广播时调用，会覆盖蓝图默认值） */
+	void SyncFromUserSettings();
+
+	/** UCGameUserSettings::OnSettingsApplied 回调：对局中改设置点应用后立即生效 */
+	UFUNCTION()
+	void HandleSettingsApplied();
+
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 public:
 	// Called every frame

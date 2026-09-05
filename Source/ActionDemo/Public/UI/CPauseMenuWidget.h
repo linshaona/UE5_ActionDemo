@@ -31,7 +31,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "PauseMenu")
 	void RestartLevel();
 
-	/** 返回主菜单地图（基类 ReturnToTitle 的旧名兼容包装，已有 WBP 连线不受影响） */
+	/** 返回主菜单地图（基类 ReturnToTitle 的旧名兼容包装，已有 WBP 连线不受影响）。地图解析顺序：入参 → 基类 DefaultMainMenuMap 属性，均未配置打 UE_LOG Warning */
 	UFUNCTION(BlueprintCallable, Category = "PauseMenu")
-	void ReturnToMainMenu(const FString& MainMenuMapPath = TEXT("/Game/ActionDemo/Maps/L_MainMenu"));
+	void ReturnToMainMenu(const FString& MainMenuMapPath = TEXT(""));
 };

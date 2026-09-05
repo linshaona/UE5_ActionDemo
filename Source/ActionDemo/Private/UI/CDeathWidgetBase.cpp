@@ -2,13 +2,25 @@
 
 #include "UI/CDeathWidgetBase.h"
 
+#include "AbilitySystemComponent.h"
 #include "Character/CPlayerCharacter.h"
+#include "GameplayTags/Tags.h"
+#include "Player/CPlayerState.h"
 
 void UCDeathWidgetBase::NativeConstruct()
 {
 	Super::NativeConstruct();
 
 	RefreshCharacterBinding();
+	RefreshDeadTagBinding();
+}
+
+void UCDeathWidgetBase::NativeDestruct()
+{
+	UnbindDeadTag();
+	UnbindFromCharacter();
+
+	Super::NativeDestruct();
 }
 
 void UCDeathWidgetBase::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -17,6 +29,8 @@ void UCDeathWidgetBase::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 
 	// 联机重生会创建新 pawn：检测变化重绑，保证下一轮死亡事件仍能收到
 	RefreshCharacterBinding();
+	// PlayerState 复制到位/换引用时重绑 Status.Dead 标签监听
+	RefreshDeadTagBinding();
 
 	// 复活倒计时
 	if (!bCountdownFinished)
@@ -32,6 +46,11 @@ void UCDeathWidgetBase::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 			BP_OnRespawnCountdownFinished();
 		}
 	}
+}
+
+ACPlayerState* UCDeathWidgetBase::GetOwnerPlayerState() const
+{
+	return Cast<ACPlayerState>(GetOwningPlayer() ? GetOwningPlayer()->PlayerState : nullptr);
 }
 
 void UCDeathWidgetBase::RefreshCharacterBinding()
@@ -64,8 +83,85 @@ void UCDeathWidgetBase::UnbindFromCharacter()
 	BoundCharacter = nullptr;
 }
 
+void UCDeathWidgetBase::RefreshDeadTagBinding()
+{
+	ACPlayerState* PS = GetOwnerPlayerState();
+	if (PS == BoundPlayerState)
+	{
+		return;
+	}
+
+	UnbindDeadTag();
+	BoundPlayerState = PS;
+
+	if (UAbilitySystemComponent* ASC = PS ? PS->GetAbilitySystemComponent() : nullptr)
+	{
+		DeadTagDelegateHandle = ASC->RegisterGameplayTagEvent(CTags::Status::Dead, EGameplayTagEventType::NewOrRemoved)
+			.AddUObject(this, &UCDeathWidgetBase::HandleDeadTagChanged);
+
+		// 补偿：绑定前标签已复制到位的情况（如 HUD 创建晚于死亡、客户端在死亡后才完成加载）
+		const int32 InitialCount = ASC->GetTagCount(CTags::Status::Dead);
+		if (InitialCount > 0)
+		{
+			HandleDeadTagChanged(CTags::Status::Dead, InitialCount);
+		}
+	}
+}
+
+void UCDeathWidgetBase::UnbindDeadTag()
+{
+	if (BoundPlayerState)
+	{
+		if (UAbilitySystemComponent* ASC = BoundPlayerState->GetAbilitySystemComponent())
+		{
+			if (DeadTagDelegateHandle.IsValid())
+			{
+				ASC->RegisterGameplayTagEvent(CTags::Status::Dead, EGameplayTagEventType::NewOrRemoved)
+					.Remove(DeadTagDelegateHandle);
+				DeadTagDelegateHandle.Reset();
+			}
+		}
+	}
+	BoundPlayerState = nullptr;
+}
+
+void UCDeathWidgetBase::HandleDeadTagChanged(const FGameplayTag Tag, int32 NewCount)
+{
+	if (NewCount > 0)
+	{
+		// 联机客户端的死亡主路径：服务器 GA_Dead 加 Status.Dead（TagAndCountToAll 显式复制），
+		// 边沿可靠，不依赖 Health 属性与 UnPossess 的复制先后。倒计时取值与 pawn 广播路径一致：
+		// 单人才有复活倒计时；多人不复活，传 0 表示无倒计时
+		const ENetMode NetMode = GetWorld() ? GetWorld()->GetNetMode() : NM_Client;
+		if (NetMode != NM_Standalone)
+		{
+			HandleDeathStarted(0.0f);
+			return;
+		}
+
+		// 单人：优先读 pawn 上配置的 SingleRespawnDelay；pawn 不可用时按类默认值兜底
+		const ACPlayerCharacter* Char = Cast<ACPlayerCharacter>(GetOwningPlayerPawn());
+		HandlePlayerDied(Char ? Char->SingleRespawnDelay
+			: ACPlayerCharacter::StaticClass()->GetDefaultObject<ACPlayerCharacter>()->SingleRespawnDelay);
+	}
+	else
+	{
+		// 标签被清除 = 服务器判定复活（ResetForRespawn）：走统一收口隐藏
+		HandlePlayerRespawned();
+	}
+}
+
 void UCDeathWidgetBase::HandlePlayerDied(float RespawnCountdown)
 {
+	// 双触发路径去重（Status.Dead 复制标签 + pawn OnPlayerDied 委托）：
+	// 两者在监听服务器上同帧先后到达，先到的一次已启动表现，后到的直接忽略。
+	// 标志放在本汇总口而不是 HandleDeathStarted：后者会被多人子类整体覆写（不调 Super）
+	if (bDeathUIActive)
+	{
+		return;
+	}
+	bDeathUIActive = true;
+
 	HandleDeathStarted(RespawnCountdown);
 }
 
@@ -87,6 +183,12 @@ void UCDeathWidgetBase::HandleDeathStarted(float RespawnCountdown)
 
 void UCDeathWidgetBase::HandleDeathEnded()
 {
+	if (!bDeathUIActive)
+	{
+		return;
+	}
+	bDeathUIActive = false;
+
 	bCountdownFinished = true;
 	CountdownRemaining = 0.0f;
 	CountdownTotal = 0.0f;

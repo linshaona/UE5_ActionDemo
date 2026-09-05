@@ -7,6 +7,8 @@
 #include "EnhancedInputSubsystems.h"
 #include "InputActionValue.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/SpectatorPawn.h"
 #include "Network/CGameState.h"
 #include "UI/CMatchOverlayWidget.h"
 #include "Blueprint/UserWidget.h"
@@ -18,7 +20,24 @@ void ACPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 
+	ApplySpectatorPawnClass();
 	TryEnsureMatchOverlay();
+}
+
+void ACPlayerController::ApplySpectatorPawnClass()
+{
+	// 旁观 Pawn 的 IA 资产配置在 BP 子类上：把本地配置的类同步给 GameMode 的 SpectatorClass
+	//（仅服务器端 GameMode 存在需要它；未配置则保持 CMatchGameMode 的 C++ 兜底类）
+	if (!HasAuthority() || !SpectatorPawnClass)
+	{
+		return;
+	}
+
+	if (AGameModeBase* GM = GetWorld() ? GetWorld()->GetAuthGameMode() : nullptr)
+	{
+		GM->SpectatorClass = SpectatorPawnClass;
+		UE_LOG(LogTemp, Display, TEXT("[Spectate] GameMode SpectatorClass 已替换为 %s"), *SpectatorPawnClass->GetName());
+	}
 }
 
 void ACPlayerController::Tick(float DeltaTime)

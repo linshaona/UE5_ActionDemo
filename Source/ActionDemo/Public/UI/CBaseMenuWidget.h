@@ -36,9 +36,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void RestoreGameInputMode();
 
-	/** 返回标题（主菜单地图；客户端断开连接与单人统一 ClientTravel） */
+	/** 返回标题（主菜单地图；客户端断开连接与单人统一 ClientTravel）。地图解析顺序：入参 MainMenuMapPath → DefaultMainMenuMap 属性，均未配置打 UE_LOG Warning */
 	UFUNCTION(BlueprintCallable, Category = "Menu")
-	void ReturnToTitle(const FString& MainMenuMapPath = TEXT("/Game/ActionDemo/Maps/L_MainMenu"));
+	void ReturnToTitle(const FString& MainMenuMapPath = TEXT(""));
 
 	/** 退出游戏客户端 */
 	UFUNCTION(BlueprintCallable, Category = "Menu")
@@ -53,6 +53,10 @@ public:
 	void OpenSettings();
 
 protected:
+	/** 默认主菜单地图路径：在菜单 WBP 子类（WBP_MainMenu / WBP_PauseMenu 等）的类默认值中配置；入参未显式指定地图时使用 */
+	UPROPERTY(EditDefaultsOnly, Category = "Menu")
+	FString DefaultMainMenuMap;
+
 	/** 蓝图事件：点击设置 */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Menu", meta = (DisplayName = "On Open Settings"))
 	void BP_OnOpenSettings();

@@ -2,41 +2,29 @@
 
 #include "Network/CMatchGameMode.h"
 
+#include "AbilitySystemComponent.h"
+#include "Character/CPlayerCharacter.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
 #include "GameplayTags/Tags.h"
-#include "AbilitySystemComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "Player/CPlayerController.h"
+#include "Player/CSpectatorPawn.h"
 #include "Player/CPlayerState.h"
 #include "TimerManager.h"
-#include "UObject/ConstructorHelpers.h"
 
 ACMatchGameMode::ACMatchGameMode()
 {
-	// 对局统一使用 C++ 框架类；Pawn / PlayerController 使用项目 BP 资产（网格体、动画与输入映射配置在 BP 上）
+	// 对局统一使用 C++ 框架类；Pawn / PlayerController 的 BP 资产（网格体、动画与输入映射配置）
+	// 不在 C++ 中用路径引用，改由蓝图子类的类默认值配置（MatchPawnClass / MatchPlayerControllerClass），见 ApplyConfiguredClasses
 	GameStateClass = ACGameState::StaticClass();
 	PlayerStateClass = ACPlayerState::StaticClass();
 
-	static ConstructorHelpers::FClassFinder<APawn> PlayerPawnFinder(TEXT("/Game/ActionDemo/Character/Player/BP_PlayerCharacter"));
-	if (PlayerPawnFinder.Succeeded())
-	{
-		DefaultPawnClass = PlayerPawnFinder.Class;
-	}
-	else
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[ACMatchGameMode] 未找到 BP_PlayerCharacter，回落 C++ ACPlayerCharacter（无外观与输入配置，将无法正常游玩）"));
-	}
-
-	static ConstructorHelpers::FClassFinder<APlayerController> PlayerControllerFinder(TEXT("/Game/ActionDemo/Games/BP_PlayerController"));
-	if (PlayerControllerFinder.Succeeded())
-	{
-		PlayerControllerClass = PlayerControllerFinder.Class;
-	}
-	else
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[ACMatchGameMode] 未找到 BP_PlayerController，回落 C++ 类（输入映射为空，将无法正常游玩）"));
-	}
+	// 旁观者 Pawn：EI 适配的自由飞行相机（多人不复活，倒下即入旁观）
+	SpectatorClass = ACSpectatorPawn::StaticClass();
 }
 
 void ACMatchGameMode::InitGameState()
@@ -46,6 +34,37 @@ void ACMatchGameMode::InitGameState()
 	if (ACGameState* MatchGS = Cast<ACGameState>(GameState))
 	{
 		MatchGS->SetMatchMode(GetMatchMode());
+	}
+}
+
+void ACMatchGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+
+	// 应用蓝图子类配置的 Pawn / PlayerController 类（替代旧版 ConstructorHelpers 硬编码路径）
+	ApplyConfiguredClasses();
+
+	// 重新挑战旅行带 ?AutoBegin=N：期望 N 人全部重连后自动倒计时开局
+	const FString AutoBeginOption = UGameplayStatics::ParseOption(Options, TEXT("AutoBegin"));
+	ExpectedAutoBeginPlayers = AutoBeginOption == TEXT("") ? 0 : FCString::Atoi(*AutoBeginOption);
+	if (ExpectedAutoBeginPlayers > 0)
+	{
+		UE_LOG(LogTemp, Display, TEXT("[Match] 重新挑战开局：等待 %d 人重连（%.0f 秒兜底）"),
+			ExpectedAutoBeginPlayers, AutoBeginWaitTimeout);
+
+		// 兜底：有人没连回来时到点照样开局，避免卡死在等待阶段
+		GetWorld()->GetTimerManager().SetTimer(
+			AutoBeginTimeoutTimerHandle,
+			FTimerDelegate::CreateWeakLambda(this, [this]()
+			{
+				if (GetMatchState() && GetMatchState()->GetMatchPhase() == EMatchPhase::WaitingForPlayers)
+				{
+					UE_LOG(LogTemp, Warning, TEXT("[Match] 自动开局等待超时，按当前在线人数开局"));
+					BeginMatch();
+				}
+			}),
+			AutoBeginWaitTimeout,
+			false);
 	}
 }
 
@@ -75,14 +94,23 @@ void ACMatchGameMode::PostLogin(APlayerController* NewPlayer)
 	// 3. 监听死亡：PlayerState ASC 上 Status.Dead 标签出现即视为倒下
 	RegisterDeathListener(NewPlayer);
 
-	// 4. 满员自动开局（PvP）
-	if (bAutoBeginWhenFull)
+	// 4. 满员自动开局（PvP）或重新挑战全员重连后自动开局
+	if (bAutoBeginWhenFull
+		|| (ExpectedAutoBeginPlayers > 0 && GetNumPlayers() >= ExpectedAutoBeginPlayers))
 	{
 		if (const ACGameState* MatchGS = GetMatchState();
-			MatchGS && MatchGS->GetMatchPhase() == EMatchPhase::WaitingForPlayers
-			&& GetNumPlayers() >= GetMatchMaxPlayers())
+			MatchGS && MatchGS->GetMatchPhase() == EMatchPhase::WaitingForPlayers)
 		{
-			BeginMatch();
+			if (GetNumPlayers() >= GetMatchMaxPlayers())
+			{
+				BeginMatch();
+			}
+			else if (ExpectedAutoBeginPlayers > 0 && GetNumPlayers() >= ExpectedAutoBeginPlayers)
+			{
+				// 重连人数到齐（允许比满员少，中途退出的人不再等待）
+				GetWorld()->GetTimerManager().ClearTimer(AutoBeginTimeoutTimerHandle);
+				BeginMatch();
+			}
 		}
 	}
 }
@@ -110,13 +138,6 @@ void ACMatchGameMode::Logout(AController* Exiting)
 		}
 	}
 	DeathDelegateHandles.Remove(PC);
-
-	// 取消待重生
-	if (FTimerHandle* Timer = PendingRespawnTimers.Find(PC))
-	{
-		GetWorld()->GetTimerManager().ClearTimer(*Timer);
-	}
-	PendingRespawnTimers.Remove(PC);
 
 	// PvP 对局中一方退出：剩余玩家直接获胜
 	if (const ACGameState* MatchGS = GetMatchState();
@@ -238,76 +259,71 @@ void ACMatchGameMode::FinishMatch(EMatchPhase ResultPhase, APlayerState* Winner)
 	}
 
 	GetWorld()->GetTimerManager().ClearTimer(CountdownTimerHandle);
-	for (auto& Pair : PendingRespawnTimers)
-	{
-		GetWorld()->GetTimerManager().ClearTimer(Pair.Value);
-	}
-	PendingRespawnTimers.Empty();
 
 	MatchGS->SetWinnerPlayerState(Winner);
 	MatchGS->SetMatchPhase(ResultPhase);
 	UE_LOG(LogTemp, Display, TEXT("[Match] 对局结束：%d"), static_cast<int32>(ResultPhase));
 }
 
-// -------------------------------------------------------------------
-// 死亡与重生
-// -------------------------------------------------------------------
-
-void ACMatchGameMode::ScheduleRespawn(APlayerController* PC)
+void ACMatchGameMode::RestartMatch()
 {
-	if (!HasAuthority() || !PC)
+	if (!HasAuthority())
 	{
 		return;
 	}
 
-	// 防重：玩家倒下到重生期间只挂一个定时器
-	if (PendingRespawnTimers.Contains(PC))
-	{
-		return;
-	}
-
-	TWeakObjectPtr<APlayerController> PCWeak(PC);
-	FTimerHandle Handle;
-	GetWorld()->GetTimerManager().SetTimer(
-		Handle,
-		FTimerDelegate::CreateWeakLambda(this, [this, PCWeak]()
-		{
-			ExecuteRespawn(PCWeak);
-		}),
-		RespawnDelay,
-		false);
-	PendingRespawnTimers.Add(PC, Handle);
+	// 与 FCNetCommands::RestartMatch 同一旅行方式，追加 ?AutoBegin=N 让全员重连后自动倒计时开局
+	// 地图取当前世界的包名（剥离 PIE 前缀），不再在 C++ 中硬编码地图路径
+	const FString CurrentMapPath = UWorld::RemovePIEPrefix(GetWorld()->GetOutermost()->GetName());
+	const FString Options = FString::Printf(TEXT("%s?listen?game=%s?AutoBegin=%d"),
+		*CurrentMapPath, *GetClass()->GetPathName(), GetNumPlayers());
+	GetWorld()->ServerTravel(Options, false);
+	UE_LOG(LogTemp, Display, TEXT("[Match] 重新挑战：%s"), *Options);
 }
 
-void ACMatchGameMode::ExecuteRespawn(TWeakObjectPtr<APlayerController> PCWeak)
+void ACMatchGameMode::ApplyConfiguredClasses()
 {
-	APlayerController* PC = PCWeak.Get();
-	if (PC)
+	// Pawn 类：优先蓝图子类配置；未配置回落 C++ 原生类并打警告（原生类无外观与输入配置，仅供流程跑通）
+	if (MatchPawnClass)
 	{
-		PendingRespawnTimers.Remove(PC);
+		DefaultPawnClass = MatchPawnClass;
+	}
+	else
+	{
+		DefaultPawnClass = ACPlayerCharacter::StaticClass();
+		UE_LOG(LogTemp, Warning, TEXT("[ACMatchGameMode] %s 未配置 MatchPawnClass（Match|Classes），回落 C++ ACPlayerCharacter（无外观与输入配置，将无法正常游玩）；请在蓝图子类的类默认值中指定"),
+			*GetClass()->GetName());
 	}
 
-	if (!PC || !HasAuthority())
+	// PlayerController 类：同上
+	if (MatchPlayerControllerClass)
+	{
+		PlayerControllerClass = MatchPlayerControllerClass;
+	}
+	else
+	{
+		PlayerControllerClass = ACPlayerController::StaticClass();
+		UE_LOG(LogTemp, Warning, TEXT("[ACMatchGameMode] %s 未配置 MatchPlayerControllerClass（Match|Classes），回落 C++ ACPlayerController（输入映射为空，将无法正常游玩）；请在蓝图子类的类默认值中指定"),
+			*GetClass()->GetName());
+	}
+}
+
+// -------------------------------------------------------------------
+// 死亡与旁观
+// -------------------------------------------------------------------
+// 多人模式不复活：玩家倒下即转入旁观，保持到对局结束（由子类 HandlePlayerDeath 决定后续流程）
+
+void ACMatchGameMode::MakePlayerSpectate(ACPlayerState* DeadPlayer)
+{
+	APlayerController* PC = Cast<APlayerController>(DeadPlayer ? DeadPlayer->GetOwner() : nullptr);
+	if (!HasAuthority() || !PC || PC->IsInState(NAME_Spectating))
 	{
 		return;
 	}
 
-	// 对局已出结果：不再重生
-	if (const ACGameState* MatchGS = GetMatchState();
-		MatchGS && MatchGS->GetMatchPhase() != EMatchPhase::InProgress)
-	{
-		return;
-	}
-
-	// 清除死亡状态：ASC 挂在 PlayerState 上跨 pawn 存活，Status.Dead 必须显式清除
-	if (ACPlayerState* PS = PC->GetPlayerState<ACPlayerState>())
-	{
-		PS->ResetForRespawn();
-	}
-
-	// RestartPlayer 会销毁旧 pawn 并按 ChoosePlayerStart 重新生成（新 pawn 的 PossessedBy 重新初始化 GAS）
-	RestartPlayer(PC);
-	UE_LOG(LogTemp, Display, TEXT("[Match] 玩家 %s 已重生"), *GetNameSafe(PC));
+	// StartSpectatingOnly：unpossess 尸体布娃娃 → 引擎在当前镜头位置生成旁观 Pawn 并 possess → 全端同步 Spectating 状态
+	PC->StartSpectatingOnly();
+	UE_LOG(LogTemp, Display, TEXT("[Match] 玩家 %s 进入旁观"), *GetNameSafe(PC));
 }
 
 bool ACMatchGameMode::AreAllPlayersDead() const
