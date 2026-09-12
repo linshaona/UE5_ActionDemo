@@ -69,6 +69,7 @@ void UCDeathWidgetBase::RefreshCharacterBinding()
 void UCDeathWidgetBase::BindToCharacter(ACPlayerCharacter* NewCharacter)
 {
 	BoundCharacter = NewCharacter;
+	BoundCharacterClass = NewCharacter->GetClass();
 	NewCharacter->OnPlayerDied.AddDynamic(this, &UCDeathWidgetBase::HandlePlayerDied);
 	NewCharacter->OnPlayerRespawned.AddDynamic(this, &UCDeathWidgetBase::HandlePlayerRespawned);
 }
@@ -139,10 +140,22 @@ void UCDeathWidgetBase::HandleDeadTagChanged(const FGameplayTag Tag, int32 NewCo
 			return;
 		}
 
-		// 单人：优先读 pawn 上配置的 SingleRespawnDelay；pawn 不可用时按类默认值兜底
+		// 单人：优先读 pawn 上配置的 SingleRespawnDelay（角色蓝图类默认值）；pawn 已不可用时按最后绑定的
+		// pawn 类默认值兜底（同一份蓝图配置），不再引用 C++ 裸类
 		const ACPlayerCharacter* Char = Cast<ACPlayerCharacter>(GetOwningPlayerPawn());
-		HandlePlayerDied(Char ? Char->SingleRespawnDelay
-			: ACPlayerCharacter::StaticClass()->GetDefaultObject<ACPlayerCharacter>()->SingleRespawnDelay);
+		if (Char)
+		{
+			HandlePlayerDied(Char->SingleRespawnDelay);
+		}
+		else if (BoundCharacterClass)
+		{
+			HandlePlayerDied(BoundCharacterClass->GetDefaultObject<ACPlayerCharacter>()->SingleRespawnDelay);
+		}
+		else
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[UCDeathWidgetBase] 从未绑定玩家 pawn，无法读取 SingleRespawnDelay，按无倒计时处理"));
+			HandlePlayerDied(0.0f);
+		}
 	}
 	else
 	{

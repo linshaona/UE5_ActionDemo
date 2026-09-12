@@ -16,7 +16,7 @@ namespace
 
 ACCoopMatchGameMode::ACCoopMatchGameMode()
 {
-	// BossClass 不在 C++ 中用路径引用，改由蓝图子类的类默认值配置（可继续用 BP_NormalEnemy，或替换为正式 BP_BossEnemy）
+	// BossClass 由蓝图子类在类默认值中配置（Match|Boss 分类），C++ 不指定具体类，未配置时开局报错
 }
 
 void ACCoopMatchGameMode::StartCombat()
@@ -40,12 +40,12 @@ void ACCoopMatchGameMode::HandlePlayerDeath(ACPlayerState* DeadPlayer)
 
 ACBaseEnemyCharacter* ACCoopMatchGameMode::SpawnBoss()
 {
-	// Boss 类必须在蓝图子类的类默认值中配置；未配置回落 C++ ACBossEnemy 并打警告
+	// Boss 类只认蓝图子类的类默认值配置（Match|Boss 分类），不再回落 C++ 裸类；缺配置直接报错拒生成
 	if (!BossClass)
 	{
-		BossClass = ACBossEnemy::StaticClass();
-		UE_LOG(LogTemp, Warning, TEXT("[ACCoopMatchGameMode] %s 未配置 BossClass（Match|Boss），回落 C++ ACBossEnemy（无外观配置）；请在蓝图子类的类默认值中指定"),
+		UE_LOG(LogTemp, Error, TEXT("[ACCoopMatchGameMode] %s 未配置 BossClass（Match|Boss），无法生成 Boss；请在蓝图子类的类默认值中指定（如 BP_NormalEnemy）"),
 			*GetClass()->GetName());
+		return nullptr;
 	}
 
 	if (!HasAuthority() || !BossClass)

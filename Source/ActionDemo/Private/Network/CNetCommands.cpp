@@ -8,8 +8,7 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
-#include "Network/ACCoopMatchGameMode.h"
-#include "Network/ACPvPMatchGameMode.h"
+#include "Network/CGameInstance.h"
 #include "Network/CMatchGameMode.h"
 
 namespace
@@ -24,6 +23,30 @@ namespace
 			return FString();
 		}
 		return UWorld::RemovePIEPrefix(World->GetOutermost()->GetName());
+	}
+}
+
+namespace
+{
+	/** 取 BP_GameInstance 上配置的对局 GameMode 类（蓝图类默认值赋值，C++ 不持有类路径）；未配置时报错并返回空 */
+	UClass* GetConfiguredMatchGameModeClass(const UWorld* World, const bool bCoop)
+	{
+		const UCGameInstance* GameInstance = World ? Cast<UCGameInstance>(World->GetGameInstance()) : nullptr;
+		if (!GameInstance)
+		{
+			UE_LOG(LogCNet, Error, TEXT("[Net] Host 失败：找不到 UCGameInstance（确认 DefaultEngine.ini 的 GameInstanceClass 已注册 BP_GameInstance）"));
+			return nullptr;
+		}
+
+		const TCHAR* ConfigPropertyName = bCoop ? TEXT("CoopMatchGameModeClass") : TEXT("PvPMatchGameModeClass");
+		const TSubclassOf<AGameModeBase>& ConfiguredClass = bCoop ? GameInstance->CoopMatchGameModeClass : GameInstance->PvPMatchGameModeClass;
+		if (!ConfiguredClass)
+		{
+			UE_LOG(LogCNet, Error, TEXT("[Net] Host 失败：BP_GameInstance 未配置 %s（Match 分类），请在编辑器类默认值中指定对局 GameMode（协作填 BP_CoopMatchGameMode，PvP 填 BP_PvPMatchGameMode）"),
+				ConfigPropertyName);
+			return nullptr;
+		}
+		return ConfiguredClass;
 	}
 }
 
@@ -61,45 +84,64 @@ void FCNetCommands::ApplyListenPort(int32 Port)
 	UE_LOG(LogCNet, Display, TEXT("[Net] 监听端口已设为 %d"), ActualPort);
 }
 
+namespace
+{
+	/** 解析 Host 命令参数：Args[0] 可选地图、Args[1] 可选端口；地图缺省回落 BP_GameInstance 的 DefaultMatchMap，再缺省回落当前地图并打警告 */
+	FString ResolveHostMapPath(const TArray<FString>& Args, UWorld* World, int32& OutPort)
+	{
+		FString MapPath;
+		OutPort = CDefaultNetPort;
+		if (Args.Num() >= 1 && !Args[0].IsEmpty())
+		{
+			MapPath = Args[0];
+			if (Args.Num() >= 2)
+			{
+				OutPort = FCString::Atoi(*Args[1]);
+			}
+		}
+		if (MapPath.IsEmpty() && World)
+		{
+			if (const UCGameInstance* GameInstance = Cast<UCGameInstance>(World->GetGameInstance()))
+			{
+				MapPath = GameInstance->DefaultMatchMap;
+			}
+		}
+		if (MapPath.IsEmpty())
+		{
+			MapPath = GetCurrentMapPath(World);
+			UE_LOG(LogCNet, Warning, TEXT("[Net] 未指定地图且 BP_GameInstance 未配置 DefaultMatchMap（Match 分类），回落当前地图 %s"), *MapPath);
+		}
+		return MapPath;
+	}
+}
+
 void FCNetCommands::HostCoop(const TArray<FString>& Args, UWorld* World)
 {
-	// 用法：ActionDemo.HostCoop <地图路径> [端口]；地图不在 C++ 中硬编码，缺省回落当前地图并打警告
-	FString MapPath;
-	int32 Port = CDefaultNetPort;
-	if (Args.Num() >= 1 && !Args[0].IsEmpty())
+	// 用法：ActionDemo.HostCoop [地图路径] [端口]；GameMode 类与缺省地图读 BP_GameInstance 类默认值，C++ 不持有任何路径
+	UClass* GameModeClass = GetConfiguredMatchGameModeClass(World, true);
+	if (!GameModeClass)
 	{
-		MapPath = Args[0];
-		if (Args.Num() >= 2)
-		{
-			Port = FCString::Atoi(*Args[1]);
-		}
+		return;
 	}
-	else
-	{
-		UE_LOG(LogCNet, Warning, TEXT("[Net] HostCoop 未指定地图，回落当前地图（用法：ActionDemo.HostCoop <地图路径> [端口]，例 /Game/ActionDemo/Maps/Level0）"));
-	}
+
+	int32 Port;
+	const FString MapPath = ResolveHostMapPath(Args, World, Port);
 	ApplyListenPort(Port);
-	HostAsGameMode(ACCoopMatchGameMode::StaticClass(), MapPath, World);
+	HostAsGameMode(GameModeClass, MapPath, World);
 }
 
 void FCNetCommands::HostPvP(const TArray<FString>& Args, UWorld* World)
 {
-	FString MapPath;
-	int32 Port = CDefaultNetPort;
-	if (Args.Num() >= 1 && !Args[0].IsEmpty())
+	UClass* GameModeClass = GetConfiguredMatchGameModeClass(World, false);
+	if (!GameModeClass)
 	{
-		MapPath = Args[0];
-		if (Args.Num() >= 2)
-		{
-			Port = FCString::Atoi(*Args[1]);
-		}
+		return;
 	}
-	else
-	{
-		UE_LOG(LogCNet, Warning, TEXT("[Net] HostPvP 未指定地图，回落当前地图（用法：ActionDemo.HostPvP <地图路径> [端口]，例 /Game/ActionDemo/Maps/Level0）"));
-	}
+
+	int32 Port;
+	const FString MapPath = ResolveHostMapPath(Args, World, Port);
 	ApplyListenPort(Port);
-	HostAsGameMode(ACPvPMatchGameMode::StaticClass(), MapPath, World);
+	HostAsGameMode(GameModeClass, MapPath, World);
 }
 
 void FCNetCommands::JoinHost(const TArray<FString>& Args, UWorld* World)

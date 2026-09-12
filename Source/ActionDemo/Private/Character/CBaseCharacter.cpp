@@ -12,7 +12,6 @@
 #include "MaterialStatsCommon.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Net/UnrealNetwork.h"
-#include "UI/CLockOnReticleWidget.h"
 
 
 /*// Sets default values
@@ -33,13 +32,12 @@ ACBaseCharacter::ACBaseCharacter(const FObjectInitializer& ObjectInitializer): S
 	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 
 	// 锁定标记：Screen 空间挂在头顶，默认隐藏，由锁定者本地控制显隐
-	//（放基类：敌人与 PvP 玩家目标都能显示；标记的显隐路径与位置均可通过蓝图调整）
+	//（放基类：敌人与 PvP 玩家目标都能显示；标记的显示内容（WidgetClass）与显隐路径均由各角色蓝图配置）
 	LockOnWidget = CreateDefaultSubobject<UWidgetComponent>(TEXT("LockOnWidget"));
 	LockOnWidget->SetupAttachment(GetCapsuleComponent());
 	LockOnWidget->SetRelativeLocation(FVector(0.0f, 0.0f, 110.0f));
 	LockOnWidget->SetWidgetSpace(EWidgetSpace::Screen);
 	LockOnWidget->SetDrawAtDesiredSize(true);
-	LockOnWidget->SetWidgetClass(UCLockOnReticleWidget::StaticClass());
 	LockOnWidget->SetVisibility(false);
 
 }

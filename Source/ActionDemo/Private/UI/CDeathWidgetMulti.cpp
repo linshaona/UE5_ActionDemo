@@ -34,13 +34,9 @@ void UCDeathWidgetMulti::NativeDestruct()
 
 void UCDeathWidgetMulti::EnterSpectate()
 {
-	// 旁观由服务器在死亡时自动转入；此处保留蓝图挂点做额外表现（音效/动画等）
-	BP_OnEnterSpectate();
-}
+	// 收起提示层并切回纯游戏输入：旁观自由飞行需要独占鼠标，GameAndUI 显示的光标会挡住飞行视角
+	SetVisibility(ESlateVisibility::Hidden);
 
-void UCDeathWidgetMulti::HandleDeathStarted(float RespawnCountdown)
-{
-	// 旁观飞行需要 Game 输入（WASD/鼠标/手柄），不能用基类的 GameAndUI（光标会挡住飞行视角）
 	if (APlayerController* PC = GetOwningPlayer())
 	{
 		FInputModeGameOnly GameMode;
@@ -48,7 +44,7 @@ void UCDeathWidgetMulti::HandleDeathStarted(float RespawnCountdown)
 		PC->bShowMouseCursor = false;
 	}
 
-	BP_OnDeathShown(RespawnCountdown);
+	BP_OnEnterSpectate();
 }
 
 void UCDeathWidgetMulti::HandleMatchPhaseChanged(EMatchPhase NewPhase)

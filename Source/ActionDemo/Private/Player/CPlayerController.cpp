@@ -8,6 +8,7 @@
 #include "InputActionValue.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/GameModeBase.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/SpectatorPawn.h"
 #include "Network/CGameState.h"
 #include "UI/CMatchOverlayWidget.h"
@@ -40,7 +41,15 @@ void ACPlayerController::ApplySpectatorPawnClass()
 	if (AGameModeBase* GM = GetWorld() ? GetWorld()->GetAuthGameMode() : nullptr)
 	{
 		GM->SpectatorClass = SpectatorPawnClass;
-		UE_LOG(LogTemp, Display, TEXT("[Spectate] GameMode SpectatorClass 已替换为 %s"), *SpectatorPawnClass->GetName());
+	}
+
+	// 引擎生成本地旁观 Pawn（APlayerController::SpawnSpectatorPawn）读的是 GameState->SpectatorClass，
+	// 该值在 GameMode::InitGameState 时从 GameMode 一次性拷贝，早于任何控制器出生——只改 GameMode 不生效。
+	// GameState 的该属性带复制（OnRep→ReceivedSpectatorClass 会让已旁观玩家重新生成），客户端同步拿到 BP 类
+	if (AGameStateBase* GS = GetWorld()->GetGameState<AGameStateBase>())
+	{
+		GS->SpectatorClass = SpectatorPawnClass;
+		UE_LOG(LogTemp, Display, TEXT("[Spectate] GameMode/GameState SpectatorClass 已替换为 %s"), *SpectatorPawnClass->GetName());
 	}
 }
 
@@ -67,7 +76,18 @@ void ACPlayerController::TryEnsureMatchOverlay()
 		return;
 	}
 
-	MatchOverlayWidget = CreateWidget<UCMatchOverlayWidget>(this, UCMatchOverlayWidget::StaticClass());
+	// HUD 控件类在 BP_PlayerController 类默认值中配置（与 PauseMenuWidgetClass 同源），C++ 不指定具体控件类
+	if (!MatchOverlayWidgetClass)
+	{
+		if (!bMatchOverlayClassWarned)
+		{
+			bMatchOverlayClassWarned = true;
+			UE_LOG(LogTemp, Warning, TEXT("[CPlayerController] 未配置 MatchOverlayWidgetClass（UI 分类），联机对局状态 HUD 不会显示；请在 BP_PlayerController 类默认值中指定"));
+		}
+		return;
+	}
+
+	MatchOverlayWidget = CreateWidget<UCMatchOverlayWidget>(this, MatchOverlayWidgetClass);
 	if (MatchOverlayWidget)
 	{
 		MatchOverlayWidget->AddToViewport(10);

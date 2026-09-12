@@ -3,7 +3,6 @@
 #include "Network/CMatchGameMode.h"
 
 #include "AbilitySystemComponent.h"
-#include "Character/CPlayerCharacter.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -11,20 +10,16 @@
 #include "GameFramework/PlayerStart.h"
 #include "GameplayTags/Tags.h"
 #include "Kismet/GameplayStatics.h"
-#include "Player/CPlayerController.h"
-#include "Player/CSpectatorPawn.h"
 #include "Player/CPlayerState.h"
 #include "TimerManager.h"
 
 ACMatchGameMode::ACMatchGameMode()
 {
-	// 对局统一使用 C++ 框架类；Pawn / PlayerController 的 BP 资产（网格体、动画与输入映射配置）
-	// 不在 C++ 中用路径引用，改由蓝图子类的类默认值配置（MatchPawnClass / MatchPlayerControllerClass），见 ApplyConfiguredClasses
+	// 框架类沿用 C++ 架构类（BP 子类可在编辑器覆盖）；Pawn / PlayerController / 旁观 Pawn 等
+	// 内容资产相关的类一律不在 C++ 中指定：Pawn/PC 由蓝图子类的类默认值配置（MatchPawnClass /
+	// MatchPlayerControllerClass，见 ApplyConfiguredClasses），SpectatorClass 在蓝图子类中直接指定
 	GameStateClass = ACGameState::StaticClass();
 	PlayerStateClass = ACPlayerState::StaticClass();
-
-	// 旁观者 Pawn：EI 适配的自由飞行相机（多人不复活，倒下即入旁观）
-	SpectatorClass = ACSpectatorPawn::StaticClass();
 }
 
 void ACMatchGameMode::InitGameState()
@@ -283,27 +278,25 @@ void ACMatchGameMode::RestartMatch()
 
 void ACMatchGameMode::ApplyConfiguredClasses()
 {
-	// Pawn 类：优先蓝图子类配置；未配置回落 C++ 原生类并打警告（原生类无外观与输入配置，仅供流程跑通）
+	// 只认蓝图子类的类默认值配置，不再回落 C++ 裸类（裸类无外观与输入配置，跑了也玩不了）；
+	// 缺配置直接报错，让配置问题在开局瞬间就暴露
 	if (MatchPawnClass)
 	{
 		DefaultPawnClass = MatchPawnClass;
 	}
 	else
 	{
-		DefaultPawnClass = ACPlayerCharacter::StaticClass();
-		UE_LOG(LogTemp, Warning, TEXT("[ACMatchGameMode] %s 未配置 MatchPawnClass（Match|Classes），回落 C++ ACPlayerCharacter（无外观与输入配置，将无法正常游玩）；请在蓝图子类的类默认值中指定"),
+		UE_LOG(LogTemp, Error, TEXT("[ACMatchGameMode] %s 未配置 MatchPawnClass（Match|Classes），玩家无法正常出生；请在蓝图子类的类默认值中指定（如 BP_PlayerCharacter）"),
 			*GetClass()->GetName());
 	}
 
-	// PlayerController 类：同上
 	if (MatchPlayerControllerClass)
 	{
 		PlayerControllerClass = MatchPlayerControllerClass;
 	}
 	else
 	{
-		PlayerControllerClass = ACPlayerController::StaticClass();
-		UE_LOG(LogTemp, Warning, TEXT("[ACMatchGameMode] %s 未配置 MatchPlayerControllerClass（Match|Classes），回落 C++ ACPlayerController（输入映射为空，将无法正常游玩）；请在蓝图子类的类默认值中指定"),
+		UE_LOG(LogTemp, Error, TEXT("[ACMatchGameMode] %s 未配置 MatchPlayerControllerClass（Match|Classes），输入映射为空无法游玩；请在蓝图子类的类默认值中指定（如 BP_PlayerController）"),
 			*GetClass()->GetName());
 	}
 }

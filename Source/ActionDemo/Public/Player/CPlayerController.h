@@ -35,6 +35,14 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<UCPauseMenuWidget> PauseMenuWidgetClass;
 
+	/** 联机对局 HUD 控件类（BP_PlayerController 中配置；未配置时联机对局无状态 HUD，仅警告一次） */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UCMatchOverlayWidget> MatchOverlayWidgetClass;
+
+	/** MatchOverlayWidgetClass 未配置时的警告只打一次（TryEnsureMatchOverlay 在 Tick 中反复尝试） */
+	UPROPERTY(Transient)
+	bool bMatchOverlayClassWarned{false};
+
 	/** 当前打开的暂停菜单；按钮/重按关闭后残留在viewport外，以 IsInViewport 判断打开态 */
 	UPROPERTY()
 	TObjectPtr<UCPauseMenuWidget> PauseMenuWidget;
@@ -55,6 +63,6 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category = "Spectating")
 	TSubclassOf<ASpectatorPawn> SpectatorPawnClass;
 
-	/** 本地配置了 BP 旁观类时同步给对局 GameMode 的 SpectatorClass（C++ GameMode 不指定资产路径，统一走蓝图配置） */
+	/** 本地配置了 BP 旁观类时同步给对局 GameMode/GameState 的 SpectatorClass（引擎生成旁观 Pawn 读 GameState 的那份，漏改会导致旁观 Pawn 缺 IA 配置无法移动） */
 	void ApplySpectatorPawnClass();
 };

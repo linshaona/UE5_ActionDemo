@@ -6,6 +6,8 @@
 #include "Engine/GameInstance.h"
 #include "CGameInstance.generated.h"
 
+class AGameModeBase;
+
 /** 加入房间结果：bSucceeded=false 时 Reason 为失败原因（引擎网络错误描述或加入超时） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnJoinRoomResult, bool, bSucceeded, const FString&, Reason);
 
@@ -34,6 +36,20 @@ public:
 	 */
 	UPROPERTY(EditDefaultsOnly, Category = "MultiplayMenu")
 	FString MainMenuMapPath;
+
+	// ---- 联机对局配置（均在 BP_GameInstance 的类默认值中赋值；C++ 不持有任何类路径，未配置时相关入口报错拒绝执行） ----
+
+	/** 协作对局 GameMode 类（填 BP_CoopMatchGameMode）：ActionDemo.HostCoop 命令开局用 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Match")
+	TSubclassOf<AGameModeBase> CoopMatchGameModeClass;
+
+	/** PvP 对局 GameMode 类（填 BP_PvPMatchGameMode）：ActionDemo.HostPvP 命令开局用 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Match")
+	TSubclassOf<AGameModeBase> PvPMatchGameModeClass;
+
+	/** 联机对局默认地图（如 /Game/ActionDemo/Maps/Level0）：Host 命令未显式传地图参数时使用 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Match")
+	FString DefaultMatchMap;
 
 	/** 加入指定地址的房间，支持 "IP" 或 "IP:端口"（缺省端口 7777）；返回是否成功发起，最终结果走 OnJoinRoomResult */
 	UFUNCTION(BlueprintCallable, Category = "MultiplayMenu")
