@@ -304,20 +304,9 @@ void ACMatchGameMode::ApplyConfiguredClasses()
 // -------------------------------------------------------------------
 // 死亡与旁观
 // -------------------------------------------------------------------
-// 多人模式不复活：玩家倒下即转入旁观，保持到对局结束（由子类 HandlePlayerDeath 决定后续流程）
-
-void ACMatchGameMode::MakePlayerSpectate(ACPlayerState* DeadPlayer)
-{
-	APlayerController* PC = Cast<APlayerController>(DeadPlayer ? DeadPlayer->GetOwner() : nullptr);
-	if (!HasAuthority() || !PC || PC->IsInState(NAME_Spectating))
-	{
-		return;
-	}
-
-	// StartSpectatingOnly：unpossess 尸体布娃娃 → 引擎在当前镜头位置生成旁观 Pawn 并 possess → 全端同步 Spectating 状态
-	PC->StartSpectatingOnly();
-	UE_LOG(LogTemp, Display, TEXT("[Match] 玩家 %s 进入旁观"), *GetNameSafe(PC));
-}
+// 多人模式不复活：倒下后是否转入旁观由玩家在死亡 UI 点 [进入旁观] 触发
+// （ACPlayerController::ServerEnterSpectate，服务器校验 Status.Dead 后 StartSpectatingOnly），
+// GameMode 不再自动旁观；全灭/判负判定只看 Status.Dead 标签，与是否已旁观无关
 
 bool ACMatchGameMode::AreAllPlayersDead() const
 {

@@ -28,9 +28,8 @@ void ACCoopMatchGameMode::StartCombat()
 
 void ACCoopMatchGameMode::HandlePlayerDeath(ACPlayerState* DeadPlayer)
 {
-	// 倒下即入旁观（不复活，保持到对局结束）
-	MakePlayerSpectate(DeadPlayer);
-
+	// 旁观不再自动进入：由死亡 UI 的 [进入旁观] 按钮请求（ACPlayerController::ServerEnterSpectate），
+	// 倒下后玩家可先停留在尸体视角；这里只负责全灭判定（只看 Status.Dead 标签，与是否已旁观无关）
 	// 全队同时倒地 → 讨伐失败
 	if (AreAllPlayersDead())
 	{

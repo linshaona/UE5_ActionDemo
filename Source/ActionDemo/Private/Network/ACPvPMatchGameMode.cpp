@@ -20,8 +20,8 @@ FName ACPvPMatchGameMode::GetSpawnPointTagForTeam(int32 TeamId) const
 
 void ACPvPMatchGameMode::HandlePlayerDeath(ACPlayerState* DeadPlayer)
 {
-	// 倒下即入旁观（不复活）；延迟判负让旁观有实际意义
-	MakePlayerSpectate(DeadPlayer);
+	// 旁观不再自动进入：由死亡 UI 的 [进入旁观] 按钮请求（同 Coop，见 ACPlayerController::ServerEnterSpectate）；
+	// 这里只负责延迟判负（旁观请求与判负先后无依赖）
 	SchedulePvpVerdict();
 }
 

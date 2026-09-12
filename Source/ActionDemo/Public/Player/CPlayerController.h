@@ -55,6 +55,11 @@ protected:
 	/** 暂停键（Esc）：未打开时呼出暂停菜单；已打开时再按一次恢复游戏 */
 	void HandlePauseInput();
 
+public:
+	/** 死亡 UI 的 [进入旁观] 按钮：客户端请求服务器开始旁观。服务器校验：已带 Status.Dead 标签的玩家才允许（未倒下/已在旁观则拒绝或忽略） */
+	UFUNCTION(Server, Reliable)
+	void ServerEnterSpectate();
+
 private:
 	/** 联机对局的极简状态 HUD：等 ACGameState 同步就绪后创建一次（仅联机对局，单机不创建） */
 	void TryEnsureMatchOverlay();

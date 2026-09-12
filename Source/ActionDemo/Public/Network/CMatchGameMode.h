@@ -73,9 +73,6 @@ protected:
 	/** 玩家死亡（Status.Dead 标签出现）时的模式差异处理，子类覆写（默认什么都不做）；多人不复活，倒下保持到对局结束 */
 	virtual void HandlePlayerDeath(ACPlayerState* DeadPlayer) {}
 
-	/** 玩家倒下后转入旁观：StartSpectatingOnly（unpossess 尸体 → 在当前镜头位置生成旁观 Pawn）；已在旁观则跳过 */
-	void MakePlayerSpectate(ACPlayerState* DeadPlayer);
-
 	/** 全体玩家是否均已死亡（依据各 PlayerState ASC 的 Status.Dead 标签） */
 	bool AreAllPlayersDead() const;
 

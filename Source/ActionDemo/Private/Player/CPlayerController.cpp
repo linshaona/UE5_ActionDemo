@@ -53,6 +53,36 @@ void ACPlayerController::ApplySpectatorPawnClass()
 	}
 }
 
+void ACPlayerController::ServerEnterSpectate_Implementation()
+{
+	// 已在旁观：按钮重复点击防护
+	if (IsInState(NAME_Spectating))
+	{
+		return;
+	}
+
+	// 只有已倒下的玩家可以进旁观（Status.Dead 挂在 PlayerState 的 ASC 上，服务器端权威校验）
+	const ACPlayerState* PS = GetPlayerState<ACPlayerState>();
+	const UAbilitySystemComponent* ASC = PS ? PS->GetAbilitySystemComponent() : nullptr;
+	if (!ASC || !ASC->HasMatchingGameplayTag(CTags::Status::Dead))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[CPlayerController] 拒绝旁观请求：%s 未处于倒下状态"), *GetNameSafe(this));
+		return;
+	}
+
+	// StartSpectatingOnly：unpossess 尸体布娃娃 → 引擎按 GameState.SpectatorClass（BeginPlay 已同步为 BP_SpectatorPawn）
+	// 在当前镜头位置生成旁观 Pawn 并 possess
+	StartSpectatingOnly();
+
+	// StartSpectatingOnly 只改服务器本地状态（AActor 的 StateName 不复制），不通知客户端：
+	// 不补 ClientGotoState 的话，房主能正常旁观而客户端永远停在 Playing 状态、没有旁观 Pawn 可控（不能移动/转视角）。
+	// 客户端收到后走同一套 BeginSpectatingState，用复制到本地的 GameState.SpectatorClass 生成本地旁观 Pawn
+	//（SpawnSpectatorPawn 内部 SetReplicates(false)，每端各一份）；房主端该 RPC 在本地直接执行，幂等无害
+	ClientGotoState(NAME_Spectating);
+
+	UE_LOG(LogTemp, Display, TEXT("[Match] 玩家 %s 进入旁观"), *GetNameSafe(this));
+}
+
 void ACPlayerController::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
