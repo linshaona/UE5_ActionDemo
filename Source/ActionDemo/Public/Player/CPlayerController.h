@@ -60,6 +60,11 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerEnterSpectate();
 
+	/** 服务器 → 本端：旁观起始位置（尸体位置）与朝向。SpawnSpectatorPawn 读的是本端 SpawnLocation（引擎不复制），
+	 *  不同步的话客户端旁观 Pawn 会生在初始出生点而不是死亡位置 */
+	UFUNCTION(Client, Reliable)
+	void ClientEnterSpectateAt(FVector_NetQuantize100 SpawnLoc, FRotator SpawnRot);
+
 private:
 	/** 联机对局的极简状态 HUD：等 ACGameState 同步就绪后创建一次（仅联机对局，单机不创建） */
 	void TryEnsureMatchOverlay();

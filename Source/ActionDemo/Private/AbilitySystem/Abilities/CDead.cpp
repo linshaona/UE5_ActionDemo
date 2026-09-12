@@ -1,4 +1,4 @@
-// make by linshao
+﻿// make by linshao
 
 #include "AbilitySystem/Abilities/CDead.h"
 #include "AbilitySystemComponent.h"
@@ -74,6 +74,9 @@ void UCDead::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGam
 
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
 	AActor* Avatar = GetAvatarActorFromActorInfo();
+	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] GA_Dead activated, avatar=%s"),
+		Avatar && Avatar->HasAuthority() ? TEXT("Server") : TEXT("Client"),
+		*GetNameSafe(Avatar));
 	if (ASC)
 	{
 		// Dead 标签只由服务端添加并显式复制：loose tag 默认(TagRepState=None)不复制，而 ServerInitiated

@@ -310,6 +310,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Death")
 	void RequestRespawn();
 
+	/** 服务器定点复活（区域检查点归队用）：死亡状态由 PlayerState::ResetForRespawn 先行清除，这里负责传送、退出布娃娃、起身与广播 */
+	void RespawnAtTransform(const FTransform& SpawnTransform);
+
 	/** Returns CameraBoom subobject **/
 	FORCEINLINE class USpringArmComponent* GetCameraBoom() const { return CameraBoom; }
 

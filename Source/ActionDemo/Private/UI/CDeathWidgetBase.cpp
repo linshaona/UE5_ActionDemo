@@ -1,4 +1,4 @@
-// make by linshao
+﻿// make by linshao
 
 #include "UI/CDeathWidgetBase.h"
 
@@ -31,6 +31,20 @@ void UCDeathWidgetBase::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 	RefreshCharacterBinding();
 	// PlayerState 复制到位/换引用时重绑 Status.Dead 标签监听
 	RefreshDeadTagBinding();
+
+	// 复活兜底（客户端）：死亡表现的隐藏路径个别端有竞态漏隐藏时，以复制过来的 bAlive 为准
+	// 强制收起死亡界面。旁观 Pawn 不是 ACPlayerCharacter（Cast 失败），不影响旁观中的死亡界面；
+	// 未复活的死者（bAlive=false）同样不受影响
+	if (bDeathUIActive)
+	{
+		const ACPlayerCharacter* OwnerCharacter = Cast<ACPlayerCharacter>(GetOwningPlayerPawn());
+		if (OwnerCharacter && OwnerCharacter->GetAlive())
+		{
+			UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] force-hide by replicated bAlive"),
+				GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
+			HandleDeathEnded();
+		}
+	}
 
 	// 复活倒计时
 	if (!bCountdownFinished)
@@ -128,6 +142,14 @@ void UCDeathWidgetBase::UnbindDeadTag()
 
 void UCDeathWidgetBase::HandleDeadTagChanged(const FGameplayTag Tag, int32 NewCount)
 {
+	// 各端状态机追踪：双开排查死亡界面滞留时，此处能直接看到客户端的标签边沿与收口路径
+	if (GetWorld())
+	{
+		UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] DeadTag=%d owner=%s"),
+			GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+			NewCount, *GetNameSafe(GetOwningPlayer()));
+	}
+
 	if (NewCount > 0)
 	{
 		// 联机客户端的死亡主路径：服务器 GA_Dead 加 Status.Dead（TagAndCountToAll 显式复制），
@@ -185,6 +207,8 @@ void UCDeathWidgetBase::HandlePlayerRespawned()
 
 void UCDeathWidgetBase::HandleDeathStarted(float RespawnCountdown)
 {
+	UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] HandleDeathStarted (show)"),
+		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
 	CountdownTotal = FMath::Max(RespawnCountdown, 0.0f);
 	CountdownRemaining = CountdownTotal;
 	bCountdownFinished = CountdownTotal <= 0.0f;
@@ -198,8 +222,10 @@ void UCDeathWidgetBase::HandleDeathEnded()
 {
 	if (!bDeathUIActive)
 	{
-		return;
+		return; // 已收起：幂等
 	}
+	UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] HandleDeathEnded (hide)"),
+		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
 	bDeathUIActive = false;
 
 	bCountdownFinished = true;

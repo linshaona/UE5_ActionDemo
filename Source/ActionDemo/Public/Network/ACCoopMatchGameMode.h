@@ -1,4 +1,4 @@
-// make by linshao
+﻿// make by linshao
 
 #pragma once
 
@@ -8,12 +8,16 @@
 
 class ACBaseEnemyCharacter;
 class ACBossEnemy;
+class ACCoopRegion;
 
 /**
- * 协作讨伐 Boss 对局（最多 4 人）
- *  - 全员同队（TeamId 0），玩家互伤免疫（见 UCGameFunctionLibrary::CanDamage）
- *  - BeginMatch 倒计时结束在 BossSpawn 标签出生点生成 Boss（缺省回落地图出生点偏移），血量按人数缩放
- *  - 玩家倒下 3 秒重生；全队同时倒地判失败；Boss 死亡判讨伐成功
+ * 协作讨伐 Boss 对局（最多 4 人）——多区域检查点制
+ *  - 关卡按序号摆放 ACCoopRegion（Boss 生成点 + 复活点 + 开战区）：
+ *      全员进入当前区域开战区 → 自动倒计时 → 生成该区域 Boss
+ *      Boss 被击杀 → 区域通关：死亡队友在本区域复活点归队（就近复活），推进到下一区域
+ *      全员倒下 → 区域失败：Team Failed 短暂提示后全队在本区域复活点重来，Boss 重置
+ *  - 最后一个区域通关 → CoopVictory（结算页仅房主显示）
+ *  - RestartMatch（旅行重开）保留为控制台调试后门
  */
 UCLASS()
 class ACTIONDEMO_API ACCoopMatchGameMode : public ACMatchGameMode
@@ -26,22 +30,44 @@ public:
 protected:
 	virtual EMatchMode GetMatchMode() const override { return EMatchMode::Coop; }
 	virtual int32 GetMatchMaxPlayers() const override { return 4; }
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
 	virtual void StartCombat() override;
 	virtual void HandlePlayerDeath(ACPlayerState* DeadPlayer) override;
 
-	/** 生成 Boss（幂等：一局只生成一次），并按参战人数缩放属性 */
 	virtual ACBaseEnemyCharacter* SpawnBoss();
 
-	/** Boss 类：必须在蓝图子类的类默认值中配置（如 BP_NormalEnemy 或后续 BP_BossEnemy）；未配置时回落 C++ ACBossEnemy 并打警告 */
 	UPROPERTY(EditDefaultsOnly, Category = "Match|Boss")
 	TSubclassOf<ACBaseEnemyCharacter> BossClass;
 
-	/** 每多一名玩家，Boss 血量提升的比例（N 人 = 基础 × (1 + (N-1) × 该值)） */
 	UPROPERTY(EditDefaultsOnly, Category = "Match|Boss")
 	float PerExtraPlayerHealthScale = 0.5f;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Match|Region")
+	float RegionFailResetDelay = 2.0f;
+
 private:
+	struct FCoopRegionInfo
+	{
+		FVector ArenaCenter = FVector::ZeroVector;
+		float ArenaRadius = 900.0f;
+		FTransform BossSpawn = FTransform::Identity;
+		FTransform ReviveSpawn = FTransform::Identity;
+		TSubclassOf<ACBaseEnemyCharacter> BossClass = nullptr;
+	};
+
+	void CacheRegions();
+	const FCoopRegionInfo* GetCurrentRegion() const;
+	void CheckArenaEnter();
+	void HandleRegionCleared();
+	void ResetCurrentRegion();
+	void ReviveDeadPlayersAt(const FTransform& SpawnTransform);
+	void DestroyCurrentBoss();
 	void HandleBossDeadTagChanged(TWeakObjectPtr<ACBaseEnemyCharacter> BossWeak, const FGameplayTag Tag, int32 NewCount);
 
+	TArray<FCoopRegionInfo> Regions;
+	int32 CurrentRegionIndex = 0;
+
+	FTimerHandle ArenaCheckTimerHandle;
+	FTimerHandle RegionResetTimerHandle;
 	FDelegateHandle BossDeadDelegateHandle;
 };

@@ -1,4 +1,4 @@
-// Fill out your copyright notice in the Description page of Project Settings.
+﻿// Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Character/CPlayerCharacter.h"
 
@@ -317,6 +317,36 @@ void ACPlayerCharacter::RequestRespawn()
 
 	// 复活广播：死亡 UI 借此隐藏（原地复活不创建新 pawn，不会触发 BeginPlay 里的广播）
 	OnPlayerRespawned.Broadcast();
+}
+
+void ACPlayerCharacter::RespawnAtTransform(const FTransform& SpawnTransform)
+{
+	if (!HasAuthority()) return;
+
+	// 属性重置必须经 GameplayEffect：GE 修改的属性才复制到各端；
+	// 直接 SetNumericAttributeBase 只改服务端本地——客户端的血量/存活状态永远收不到复活信息
+	//（InitializeAttributesEffect 在 BP_PlayerCharacter 类默认值中配置为 GE_InitAttribute）
+	ApplyInitializeAttributesEffect();
+
+	// 传送到检查点（死亡时胶囊无碰撞，传送不会被阻挡）
+	TeleportTo(SpawnTransform.GetLocation(), SpawnTransform.Rotator(), false, true);
+
+	// 从布娃娃恢复并播放起身蒙太奇（BlendIn 须为 0，否则站立 Idle 混进躺姿闪帧）
+	RecoverFromRagdoll();
+	if (GetupMontage)
+	{
+		PlayAnimMontage(GetupMontage);
+	}
+
+	// 复活广播：死亡 UI 借此隐藏（本地广播；客户端侧隐藏由标签清除 + OnRep_Alive 驱动）
+	OnPlayerRespawned.Broadcast();
+
+	// 复活后状态快照（B1/B2 验证）：位置、碰撞、移动模式
+	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] revived snapshot %s: pos=%s capsule=%s movemode=%d"),
+		*GetNameSafe(this),
+		*GetActorLocation().ToString(),
+		*GetCapsuleComponent()->GetCollisionProfileName().ToString(),
+		static_cast<int32>(GetCharacterMovement()->MovementMode));
 }
 
 // Called every frame

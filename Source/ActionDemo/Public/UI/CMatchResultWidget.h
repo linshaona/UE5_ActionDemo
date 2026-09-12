@@ -8,19 +8,18 @@
 #include "CMatchResultWidget.generated.h"
 
 /**
- * 对局结算界面（CoopVictory / CoopDefeat / PvpFinished 时仅房主显示）
- *
- * 重开/解散是房主的操作，客户端不显示任何结算 UI：出结果时客户端把死亡界面切走的输入收回
- * GameOnly（继续旁观飞行/尸体视角），如以后要做客户端结算文案，再在 IsHost 分支外补表现。
+ * 对局结果控件（两种用途，均由对局阶段广播驱动）：
+ *  - 区域失败（CoopDefeat，多区域制下的短暂提示态）：全员可见，不切输入模式，
+ *    GameMode 延迟把阶段拉回 WaitingForPlayers 时自动隐藏
+ *  - 最终结算（CoopVictory / PvpFinished）：仅房主显示（重开/解散是房主的操作），GameAndUI 显示鼠标；
+ *    客户端不显示，只把死亡界面切走的输入收回 GameOnly
  *
  * 由 UCPlayerWidget 在 Construct 时按 ResultWidgetClass（WBP_PlayerHUD 类默认值中配置，填
- * WBP_MatchResult）创建并叠加到 HUD 之上；本控件自管显隐：构造时隐藏，出结果阶段仅房主显示
- * 并接管输入（GameAndUI 显示鼠标）。
+ * WBP_MatchResult）创建并叠加到 HUD 之上；本控件自管显隐，其余阶段一律隐藏。
  *
- * 房主版面：结果标题 + [重新挑战]（ACMatchGameMode::RestartMatch）+ [返回标题]；
- * 返回标题统一走 UCBaseMenuWidget::ReturnToTitle：房主端等价 ServerTravel 回主菜单（断开所有客户端），
- * 客户端端即自己断线离开。文案由 BP_OnMatchResultShown 驱动（阶段/胜负，PvP 胜负可用
- * WinnerPlayerState 与本地 PlayerState 比对）。
+ * 房主结算版面：结果标题 + [重新挑战]（ACMatchGameMode::RestartMatch，控制台调试后门）+
+ * [返回标题]（UCBaseMenuWidget::ReturnToTitle，地图走 DefaultMainMenuMap）。
+ * 文案由 BP_OnMatchResultShown 驱动（阶段/是否房主/PvP 胜负）。
  */
 UCLASS()
 class ACTIONDEMO_API UCMatchResultWidget : public UCBaseMenuWidget

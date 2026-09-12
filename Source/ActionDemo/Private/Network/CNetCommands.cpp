@@ -2,14 +2,21 @@
 
 #include "Network/CNetCommands.h"
 
+#include "AbilitySystem/CBaseAttributeSet.h"
+#include "AbilitySystemComponent.h"
+#include "Abilities/GameplayAbilityTypes.h"
+#include "Character/CBaseEnemyCharacter.h"
 #include "Engine/EngineBaseTypes.h"
 #include "Engine/World.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
+#include "GameplayTags/Tags.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Network/CGameInstance.h"
+#include "Network/CGameState.h"
 #include "Network/CMatchGameMode.h"
+#include "Player/CPlayerState.h"
 
 namespace
 {
@@ -23,6 +30,32 @@ namespace
 			return FString();
 		}
 		return UWorld::RemovePIEPrefix(World->GetOutermost()->GetName());
+	}
+
+	/** 调试击杀：血量置 0 + 显式派发死亡事件，完整复刻致死一击的效果 */
+	void KillThroughHealthZero(UAbilitySystemComponent* ASC, const TCHAR* DebugName)
+	{
+		if (!ASC)
+		{
+			return;
+		}
+		if (ASC->HasMatchingGameplayTag(CTags::Status::Dead))
+		{
+			return; // 已死：不重复触发
+		}
+		// 血量置 0：OnHealthChanged 维护 bAlive 与死亡表现
+		ASC->SetNumericAttributeBase(UCBaseAttributeSet::GetHealthAttribute(), 0.0f);
+
+		// 关键：死亡派发在 AttributeSet::PostGameplayEffectExecute（仅伤害 GE 生效时走），
+		// 直写属性会绕过它 → GA_Dead 不激活、Status.Dead 不打标 → 区域系统全瞎。
+		// 这里显式派发与致死一击相同的死亡事件（GA_Dead 的触发源）
+		FGameplayEventData Payload;
+		Payload.EventTag = CTags::Event::Combat::Dead;
+		Payload.Target = ASC->GetAvatarActor();
+		Payload.EventMagnitude = 1.0f;
+		ASC->HandleGameplayEvent(CTags::Event::Combat::Dead, &Payload);
+
+		UE_LOG(LogCNet, Display, TEXT("[Net] 已击杀 %s（血量置 0 + 派发死亡事件）"), DebugName);
 	}
 }
 
@@ -219,6 +252,48 @@ void FCNetCommands::StopHost(const TArray<FString>& Args, UWorld* World)
 	UE_LOG(LogCNet, Display, TEXT("[Net] 已结束联机，回到单机"));
 }
 
+void FCNetCommands::KillBoss(const TArray<FString>& Args, UWorld* World)
+{
+	// 服务器命令：秒杀当前区域的 Boss——区域通关/推进/检查点复活的提前测试，不依赖真实 Boss 数值
+	const ACGameState* MatchGS = World ? World->GetGameState<ACGameState>() : nullptr;
+	ACBaseEnemyCharacter* Boss = MatchGS ? MatchGS->GetBossEnemy() : nullptr;
+	if (!Boss)
+	{
+		UE_LOG(LogCNet, Warning, TEXT("[Net] KillBoss 失败：当前没有 Boss（不在 coop 对局，或战斗尚未开始）"));
+		return;
+	}
+
+	KillThroughHealthZero(Boss->GetAbilitySystemComponent(), *Boss->GetName());
+}
+
+void FCNetCommands::KillAllPlayers(const TArray<FString>& Args, UWorld* World)
+{
+	// 服务器命令：全队倒下——区域失败提示/检查点重置的提前测试（单人时即击杀自己）
+	if (!World || !World->GetAuthGameMode())
+	{
+		UE_LOG(LogCNet, Warning, TEXT("[Net] KillPlayers 失败：仅服务器（房主窗口）可用"));
+		return;
+	}
+
+	int32 Killed = 0;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		const APlayerController* PC = It->Get();
+		const ACPlayerState* PS = PC ? Cast<ACPlayerState>(PC->PlayerState) : nullptr;
+		UAbilitySystemComponent* ASC = PS ? PS->GetAbilitySystemComponent() : nullptr;
+		if (!ASC)
+		{
+			continue;
+		}
+		KillThroughHealthZero(ASC, *GetNameSafe(PC));
+		++Killed;
+	}
+	if (Killed == 0)
+	{
+		UE_LOG(LogCNet, Warning, TEXT("[Net] KillPlayers：没有可击杀的玩家"));
+	}
+}
+
 namespace
 {
 	FAutoConsoleCommandWithWorldAndArgs GCmdHostCoop(
@@ -250,4 +325,14 @@ namespace
 		TEXT("ActionDemo.StopHost"),
 		TEXT("房主结束联机回到单机"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&FCNetCommands::StopHost));
+
+	FAutoConsoleCommandWithWorldAndArgs GCmdKillBoss(
+		TEXT("ActionDemo.KillBoss"),
+		TEXT("调试：秒杀当前区域 Boss（区域通关/推进/检查点复活的提前测试）"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&FCNetCommands::KillBoss));
+
+	FAutoConsoleCommandWithWorldAndArgs GCmdKillAllPlayers(
+		TEXT("ActionDemo.KillPlayers"),
+		TEXT("调试：全队倒下（区域失败提示/检查点重置的提前测试）"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&FCNetCommands::KillAllPlayers));
 }

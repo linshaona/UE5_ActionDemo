@@ -103,24 +103,33 @@ bool UCMatchResultWidget::IsLocalPlayerWinner() const
 
 void UCMatchResultWidget::HandleMatchPhaseChanged(EMatchPhase NewPhase)
 {
-	if (NewPhase != EMatchPhase::CoopVictory && NewPhase != EMatchPhase::CoopDefeat && NewPhase != EMatchPhase::PvpFinished)
+	// 区域失败（CoopDefeat）= 短暂提示态：全员可见，数秒后 GameMode 把阶段拉回 WaitingForPlayers 时本控件随之隐藏。
+	// 不切输入模式（无按钮操作，保持死亡/旁观时的输入；纯视觉提示）
+	if (NewPhase == EMatchPhase::CoopDefeat)
 	{
+		SetVisibility(ESlateVisibility::Visible);
+		BP_OnMatchResultShown(NewPhase, IsHost(), IsLocalPlayerWinner());
 		return;
 	}
 
-	// 结算界面只给房主显示（重开/解散是房主的操作）；客户端不显示任何结算 UI，
+	// 最终胜利 / PvP 结算 = 房主专属结算（重开/解散是房主的操作）；客户端不显示任何结算 UI，
 	// 只把死亡界面切走的输入收回 GameOnly（继续旁观飞行/尸体视角，无需鼠标）。
-	// 出结果阶段的输入模式在此统一收口——死亡页只隐藏自己，不碰输入模式，
-	// 避免两控件抢同一广播、最终状态取决于绑定顺序的脆弱结构
-	if (!IsHost())
+	// 出结果阶段的输入模式在此统一收口——死亡页只隐藏自己，不碰输入模式
+	if (NewPhase == EMatchPhase::CoopVictory || NewPhase == EMatchPhase::PvpFinished)
 	{
-		SetVisibility(ESlateVisibility::Hidden);
-		RestoreGameInputMode();
+		if (!IsHost())
+		{
+			SetVisibility(ESlateVisibility::Hidden);
+			RestoreGameInputMode();
+			return;
+		}
+
+		SetVisibility(ESlateVisibility::Visible);
+		ApplyGameAndUIInputMode();
+		BP_OnMatchResultShown(NewPhase, IsHost(), IsLocalPlayerWinner());
 		return;
 	}
 
-	// 房主：显示结算 + GameAndUI（需要鼠标点 [重新挑战]/[返回标题]；GameAndUI 让旁观飞行不受影响）
-	SetVisibility(ESlateVisibility::Visible);
-	ApplyGameAndUIInputMode();
-	BP_OnMatchResultShown(NewPhase, IsHost(), IsLocalPlayerWinner());
+	// 其余阶段（WaitingForPlayers / Countdown / InProgress）：隐藏（覆盖区域重置后的回落）
+	SetVisibility(ESlateVisibility::Hidden);
 }

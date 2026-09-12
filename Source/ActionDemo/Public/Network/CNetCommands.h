@@ -20,6 +20,10 @@ class UWorld;
  *   ActionDemo.RestartMatch                —— 房主以原模式与当前地图重开本局（所有客户端跟随旅行）
  *   ActionDemo.StopHost                    —— 房主结束联机回单机当前地图（客户端被断开）
  *
+ * 调试（提前测试区域循环，不依赖真实 Boss 数值；均为服务器命令，走正常死亡管线）：
+ *   ActionDemo.KillBoss                    —— 秒杀当前区域 Boss（测通关推进/下一检查点复活）
+ *   ActionDemo.KillPlayers                 —— 全队倒下（测区域失败提示/检查点重置）
+ *
  * 对局 GameMode 类与缺省地图均读 BP_GameInstance 的类默认值（编辑器赋值，C++ 不持有任何类路径）；
  * 未配置时 Host 命令报错拒绝开局。Host 未显式传地图时依次回落 BP_GameInstance.DefaultMatchMap → 当前地图。
  */
@@ -42,6 +46,10 @@ public:
 	static void BeginMatch(const TArray<FString>& Args, UWorld* World);
 	static void RestartMatch(const TArray<FString>& Args, UWorld* World);
 	static void StopHost(const TArray<FString>& Args, UWorld* World);
+
+	// ---- 调试命令（区域循环的提前测试；仅服务器，血量置 0 走正常死亡管线） ----
+	static void KillBoss(const TArray<FString>& Args, UWorld* World);
+	static void KillAllPlayers(const TArray<FString>& Args, UWorld* World);
 
 private:
 	/** 以监听服务器重开指定地图并指定对局 GameMode（?listen?game=...）；MapPath 为空时回落当前地图 */

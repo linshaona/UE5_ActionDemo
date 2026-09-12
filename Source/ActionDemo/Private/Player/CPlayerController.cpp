@@ -72,6 +72,8 @@ void ACPlayerController::ServerEnterSpectate_Implementation()
 
 	// StartSpectatingOnly：unpossess 尸体布娃娃 → 引擎按 GameState.SpectatorClass（BeginPlay 已同步为 BP_SpectatorPawn）
 	// 在当前镜头位置生成旁观 Pawn 并 possess
+	const FVector CorpseLocation = GetPawn() ? GetPawn()->GetActorLocation() : GetSpawnLocation();
+	const FRotator ViewRotation = GetControlRotation();
 	StartSpectatingOnly();
 
 	// StartSpectatingOnly 只改服务器本地状态（AActor 的 StateName 不复制），不通知客户端：
@@ -80,7 +82,27 @@ void ACPlayerController::ServerEnterSpectate_Implementation()
 	//（SpawnSpectatorPawn 内部 SetReplicates(false)，每端各一份）；房主端该 RPC 在本地直接执行，幂等无害
 	ClientGotoState(NAME_Spectating);
 
-	UE_LOG(LogTemp, Display, TEXT("[Match] 玩家 %s 进入旁观"), *GetNameSafe(this));
+	// 旁观起始位置同步：客户端生成旁观 Pawn 读的是本地 SpawnLocation（引擎不复制，停留为初始出生点），
+	// 不同步的话客户端旁观会从开图出生点开始而不是死亡尸体位置。先于 ClientGotoState 调用（同通道有序）
+	ClientEnterSpectateAt(CorpseLocation, ViewRotation);
+
+	UE_LOG(LogTemp, Display, TEXT("[Match] 玩家 %s 进入旁观（起始 %s）"), *GetNameSafe(this), *CorpseLocation.ToString());
+}
+
+void ACPlayerController::ClientEnterSpectateAt_Implementation(FVector_NetQuantize100 SpawnLoc, FRotator SpawnRot)
+{
+	// 供 SpawnSpectatorPawn 取位（GetSpawnLocation 读该成员），并把视角朝向对齐死者
+	SetSpawnLocation(SpawnLoc);
+	SetControlRotation(SpawnRot);
+
+	// 若状态切换先于本 RPC 生效（乱序兜底）：把已生成的旁观 Pawn 挪到位
+	if (IsInState(NAME_Spectating))
+	{
+		if (ASpectatorPawn* Spectator = GetSpectatorPawn())
+		{
+			Spectator->TeleportTo(SpawnLoc, SpawnRot, false, true);
+		}
+	}
 }
 
 void ACPlayerController::Tick(float DeltaTime)

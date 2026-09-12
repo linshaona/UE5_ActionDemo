@@ -37,6 +37,10 @@ public:
 protected:
 
 	virtual void BeginPlay() override;
+	virtual void PostInitializeComponents() override;
+
+	/** 服务端重放初始化属性 GE（复活等场景）：GE 修改的属性才会复制到各端 */
+	void ApplyInitializeAttributesEffect();
 	
 	void GiveStartupAbilities();
 	void InitializeAttributes() const; 
@@ -60,8 +64,9 @@ private:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UWidgetComponent> LockOnWidget;
 
-	/** 进布娃娃时保存的 Mesh 相对变换，RecoverFromRagdoll 时还原死亡前姿态 */
-	FTransform RagdollSavedMeshTransform;
+	/** Mesh 的标准相对变换（PostInitializeComponents 时捕获 authored 姿态）。复活恢复用它而非死亡时保存的值：
+	 *  死亡时保存的值可能是旧值/世界坐标（重复死亡、复活早于布娃娃定时器等竞态），套用会把 Mesh 顶到半空 */
+	FTransform MeshCanonicalRelativeTransform;
 
 	UPROPERTY(EditDefaultsOnly,Category = "Abilities")
 	TArray<TSubclassOf<UGameplayAbility>> StartupAbilities;

@@ -43,6 +43,8 @@ void ACPlayerState::ResetForRespawn()
 		return;
 	}
 
+	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] ResetForRespawn (tag clear + health refill), PS=%s"), *GetNameSafe(this));
+
 	// 清除死亡标签（GA_Dead 以 LooseTag 标记，跨 pawn 存活，需显式移除以解锁技能与输入）
 	// 带复制状态：服务端清零后随复制同步清掉各端的计数
 	AbilitySystemComponent->RemoveLooseGameplayTag(CTags::Status::Dead, 1, EGameplayTagReplicationState::TagAndCountToAll);

@@ -39,7 +39,22 @@ ACBaseCharacter::ACBaseCharacter(const FObjectInitializer& ObjectInitializer): S
 	LockOnWidget->SetWidgetSpace(EWidgetSpace::Screen);
 	LockOnWidget->SetDrawAtDesiredSize(true);
 	LockOnWidget->SetVisibility(false);
+}
 
+
+void ACBaseCharacter::PostInitializeComponents()
+{
+	Super::PostInitializeComponents();
+
+	// 捕获 Mesh 的 authored 相对姿态：复活恢复（RecoverFromRagdoll）统一还原到这个标准姿态。
+	// 不能放构造函数——那时 BP 授权的网格体偏移/旋转还未应用，会捕获到零变换（恢复后角色错位/躺平）
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		MeshCanonicalRelativeTransform = MeshComp->GetRelativeTransform();
+		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] canonical mesh transform captured: %s"),
+			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+			*MeshCanonicalRelativeTransform.ToString());
+	}
 }
 
 
@@ -113,6 +128,18 @@ void ACBaseCharacter::BindHealthChangeListener()
 	HealthDelegate.AddUObject(this, &ACBaseCharacter::OnHealthChanged);
 }
 
+void ACBaseCharacter::ApplyInitializeAttributesEffect()
+{
+	if (!HasAuthority() || !InitializeAttributesEffect || !GetAbilitySystemComponent())
+	{
+		return;
+	}
+
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	ASC->ApplyGameplayEffectToSelf(InitializeAttributesEffect.GetDefaultObject(), 1.0f, ASC->MakeEffectContext());
+	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] applied InitAttributes GE, char=%s"), *GetNameSafe(this));
+}
+
 void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeChangeData)
 {
 	// 死亡技能(GA_Dead)的激活由 UCBaseAttributeSet::PostGameplayEffectExecute 在服务端统一派发，
@@ -122,12 +149,18 @@ void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeCha
 		// 仅在存活→死亡的边沿触发一次
 		if (bAlive)
 		{
+			UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] HP->0 death edge, char=%s"),
+				GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+				*GetNameSafe(this));
 			SetAlive(false);
 			OnDied();
 		}
 	}
 	else if (AttributeChangeData.OldValue <= 0.0f)
 	{
+		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] HP refill revive edge, char=%s"),
+			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+			*GetNameSafe(this));
 		SetAlive(true);
 	}
 }
@@ -158,11 +191,21 @@ UAbilitySystemComponent* ACBaseCharacter::GetAbilitySystemComponent() const
 
 void ACBaseCharacter::EnableRagdollPhysics()
 {
-	// 保存 Mesh 相对变换，供 RecoverFromRagdoll 还原死亡前姿态
-	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	// 迟到守卫：死亡表现（CGC_Death）在蒙太奇结束前 0.4s 定时进布娃娃。若角色在此之前已被
+	// 复活（区域重置的检查点复活早于该定时器），不能再关胶囊碰撞/进布娃娃——否则复活后
+	// 无法操作且一跳就穿模坠落。Mesh 恢复姿态改用构造时捕获的标准姿态（MeshCanonicalRelativeTransform），
+	// 不再在死亡时保存：重复死亡/复活早于布娃娃定时器等竞态会把旧值或世界坐标带进恢复
+	if (bAlive)
 	{
-		RagdollSavedMeshTransform = MeshComp->GetRelativeTransform();
+		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] late ragdoll timer SKIPPED (alive), char=%s"),
+			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+			*GetNameSafe(this));
+		return;
 	}
+
+	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] EnableRagdollPhysics, char=%s"),
+		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+		*GetNameSafe(this));
 
 	// 关闭胶囊体碰撞
 	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
@@ -184,6 +227,10 @@ void ACBaseCharacter::EnableRagdollPhysics()
 
 void ACBaseCharacter::RecoverFromRagdoll()
 {
+	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] RecoverFromRagdoll, char=%s"),
+		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+		*GetNameSafe(this));
+
 	// 胶囊体恢复默认 Pawn Profile（还原死亡时被改成 Ignore 的所有通道）
 	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
 	{
@@ -193,12 +240,13 @@ void ACBaseCharacter::RecoverFromRagdoll()
 
 	if (USkeletalMeshComponent* MeshComp = GetMesh())
 	{
-		// 关物理后 Mesh 会僵在物理姿态，重新挂回胶囊体并还原死亡前的相对变换
+		// 关物理后 Mesh 会僵在物理姿态，重新挂回胶囊体并还原标准姿态
+		//（不用死亡时保存的变换：重复死亡/竞态下该值可能是旧值或世界坐标，会把 Mesh 顶到半空）
 		MeshComp->SetSimulatePhysics(false);
 		MeshComp->bBlendPhysics = false;
 		MeshComp->SetCollisionProfileName(TEXT("CharacterMesh"));
 		MeshComp->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
-		MeshComp->SetRelativeTransform(RagdollSavedMeshTransform);
+		MeshComp->SetRelativeTransform(MeshCanonicalRelativeTransform);
 		MeshComp->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 	}
 
@@ -214,6 +262,15 @@ void ACBaseCharacter::RecoverFromRagdoll()
 
 void ACBaseCharacter::OnRep_Alive()
 {
-	//TO DO 增加死亡表现
+	// 死亡表现（蒙太奇/布娃娃/胶囊碰撞关闭/MOVE_None）由各端本地执行，不经复制——
+	// 因此复活也必须各端本地恢复。bAlive 的 false→true 复制翻转即复活信号：
+	// 初始复制的 true 与类默认值相同不会触发 OnRep，只有死亡→复活边沿进入
+	if (bAlive)
+	{
+		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] OnRep_Alive true -> RecoverFromRagdoll, char=%s"),
+			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+			*GetNameSafe(this));
+		RecoverFromRagdoll();
+	}
 }
 
