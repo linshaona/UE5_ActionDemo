@@ -10,6 +10,7 @@
 class UInputAction;
 class UInputMappingContext;
 class UCMatchOverlayWidget;
+class UCPauseMenuWidget;
 class ASpectatorPawn;
 /**
  *
@@ -26,10 +27,25 @@ private:
 	UPROPERTY()
 	TObjectPtr<UCMatchOverlayWidget> MatchOverlayWidget;
 
+	/** 暂停菜单呼出键（BP_PlayerController 中配置为 IA_Pause；未配置则不监听。IA 需开启 bTriggerWhenPaused，否则单机暂停后无法再按 Esc 关闭） */
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TObjectPtr<UInputAction> PauseMenuAction;
+
+	/** 暂停菜单控件类（BP_PlayerController 中配置为 WBP_PauseMenu；未配置时呼出仅打警告） */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	TSubclassOf<UCPauseMenuWidget> PauseMenuWidgetClass;
+
+	/** 当前打开的暂停菜单；按钮/重按关闭后残留在viewport外，以 IsInViewport 判断打开态 */
+	UPROPERTY()
+	TObjectPtr<UCPauseMenuWidget> PauseMenuWidget;
+
 protected:
 	void BeginPlay() override;
 	void Tick(float DeltaTime) override;
 	void SetupInputComponent() override;
+
+	/** 暂停键（Esc）：未打开时呼出暂停菜单；已打开时再按一次恢复游戏 */
+	void HandlePauseInput();
 
 private:
 	/** 联机对局的极简状态 HUD：等 ACGameState 同步就绪后创建一次（仅联机对局，单机不创建） */

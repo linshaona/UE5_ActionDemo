@@ -11,6 +11,10 @@
 #include "GameFramework/SpectatorPawn.h"
 #include "Network/CGameState.h"
 #include "UI/CMatchOverlayWidget.h"
+#include "UI/CPauseMenuWidget.h"
+#include "GameplayTags/Tags.h"
+#include "Player/CPlayerState.h"
+#include "AbilitySystemComponent.h"
 #include "Blueprint/UserWidget.h"
 
 
@@ -88,6 +92,58 @@ void ACPlayerController::SetupInputComponent()
 	UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(InputComponent);
 	if (!IsValid(EnhancedInputComponent)) return;
 
-	
+	// 暂停菜单呼出键；绑定在控制器上（死亡界面/暂停菜单均为 GameAndUI，Esc 在两者之外的任意时刻可用）
+	if (PauseMenuAction)
+	{
+		EnhancedInputComponent->BindAction(PauseMenuAction, ETriggerEvent::Started, this, &ACPlayerController::HandlePauseInput);
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[CPlayerController] 未配置 PauseMenuAction（IA_Pause），暂停菜单无法呼出"));
+	}
+}
+
+void ACPlayerController::HandlePauseInput()
+{
+	// 已打开：再按一次恢复游戏（ResumeGame 内部解除暂停、恢复输入并移除界面）
+	// 打开态用 IsInViewport 而非 IsValid 判断：按钮关闭后控件尚未 GC，IsValid 仍为真
+	const bool bWidgetValid = IsValid(PauseMenuWidget);
+	const bool bInViewport = bWidgetValid && PauseMenuWidget->IsInViewport();
+
+	if (bInViewport)
+	{
+		PauseMenuWidget->ResumeGame();
+		PauseMenuWidget = nullptr;
+		return;
+	}
+
+	// 死亡时不呼出：死亡界面已捕获输入，暂停菜单叠上去还会冻结单机世界的重生倒计时
+	if (const ACPlayerState* PS = GetPlayerState<ACPlayerState>())
+	{
+		const UAbilitySystemComponent* ASC = PS->GetAbilitySystemComponent();
+		if (ASC && ASC->GetTagCount(CTags::Status::Dead) > 0)
+		{
+			UE_LOG(LogTemp, Display, TEXT("[CPlayerController] 玩家死亡中，忽略暂停呼出"));
+			return;
+		}
+	}
+
+	// 呼出暂停菜单：仅本端创建（输入绑定只在本地端触发，天然不含远程端）
+	if (!PauseMenuWidgetClass)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[CPlayerController] 未配置 PauseMenuWidgetClass（WBP_PauseMenu），无法打开暂停菜单"));
+		return;
+	}
+
+	PauseMenuWidget = CreateWidget<UCPauseMenuWidget>(this, PauseMenuWidgetClass);
+	if (PauseMenuWidget)
+	{
+		// ZOrder 高于对局 HUD（10），保证覆盖在所有界面之上
+		PauseMenuWidget->AddToViewport(20);
+	}
+	else
+	{
+		UE_LOG(LogTemp, Error, TEXT("[CPlayerController] CreateWidget(%s) 返回空，暂停菜单创建失败"), *PauseMenuWidgetClass->GetName());
+	}
 }
 
