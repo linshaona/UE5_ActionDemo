@@ -221,6 +221,19 @@ void UCCombatComponent::ServerHeavyAttackEnd_Implementation()
 	ASC->HandleGameplayEvent(CTags::Input::State::Complete, &Payload);
 }
 
+void UCCombatComponent::ServerWaveAttackComboInput_Implementation()
+{
+	// 与客户端本地的 TriggerWaveAttack(GA 激活中分支) 对称：把切段事件喂给服务器侧的
+	// WaveAttack GA 实例（其 WaitComboEventTask 收到后 JumpToNextStep 同步跳段）
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		FGameplayEventData Payload;
+		Payload.Instigator = GetOwner();
+		Payload.EventTag = CTags::Input::WaveAttack;
+		ASC->HandleGameplayEvent(CTags::Input::WaveAttack, &Payload);
+	}
+}
+
 void UCCombatComponent::DoDodge()
 {
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();

@@ -7,10 +7,11 @@
 #include "CCoopResultWidget.generated.h"
 
 /**
- * Coop 对局结果控件（两端显示，不切换输入模式；蓝图静态摆进 WBP_PlayerHUD）：
+ * Coop 对局结果控件（蓝图静态摆进 WBP_PlayerHUD）：
  *  - CoopDefeat（全灭）：短暂提示态 + 重生倒计时（GameState 的区域重置倒计时广播驱动，
- *    重置完成阶段回 WaitingForPlayers 时随基类默认路径隐藏）
- *  - CoopVictory（通关全部区域）：全员结算画面（重开/返回按钮是否显示由蓝图按 IsHost 决定）
+ *    重置完成阶段回 WaitingForPlayers 时随基类默认路径隐藏；无按钮，不切换输入模式）
+ *  - CoopVictory（通关全部区域）：全员结算画面，接管纯 UI 输入显示鼠标供房主点重开/返回
+ *    （按钮是否显示由蓝图按 IsHost 决定）
  */
 UCLASS()
 class ACTIONDEMO_API UCCoopResultWidget : public UCMatchResultWidget

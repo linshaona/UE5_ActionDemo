@@ -33,6 +33,10 @@ enum class EMatchPhase : uint8
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMatchPhaseChanged, EMatchPhase, NewPhase);
 /** 区域重置倒计时广播（值变化即推；服务器本端即时触发，客户端在 OnRep 时触发） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnRegionResetCountdownChanged, float, TimeRemaining, float, TotalDuration);
+/** 重开确认集合变化（服务器本端即时触发，客户端在 OnRep 时触发；消费端用 IsRematchConfirmed 查询具体状态） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnRematchConfirmationChanged);
+/** 全员确认重开（仅服务器本地广播：GameMode 订阅后发起 ServerTravel 重开，客户端不触发） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnAllRematchConfirmed);
 
 /**
  * 联机对局状态（服务器权威 → 复制全端）
@@ -73,6 +77,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Match")
 	float GetRegionResetCountdownTotal() const { return RegionResetCountdownTotal; }
 
+	/** 本玩家是否已确认重开（结果页 UI 用；跨端可用，客户端读的是复制集合） */
+	UFUNCTION(BlueprintPure, Category = "Match")
+	bool IsRematchConfirmed(APlayerState* InPlayer) const;
+
 	// -------------------------------------------------------------------
 	// 写入接口（仅服务器，由对局 GameMode 调用）
 	// -------------------------------------------------------------------
@@ -85,6 +93,16 @@ public:
 	/** 区域重置倒计时（仅服务器）：Remaining>0 = 全灭重来倒计时进行中；清零/结束由 GameMode 推 0 */
 	void SetRegionResetCountdown(float TimeRemaining, float TotalDuration);
 
+	/**
+	 * 重开对局确认（仅服务器）：登记该玩家的重开意愿并广播变化；
+	 * 校验：处于结果阶段（PvpFinished / CoopVictory）且未重复确认。
+	 * 全员（PlayerArray）都确认时广播 OnAllRematchConfirmed，由 GameMode 发起重开旅行
+	 */
+	void AddRematchConfirmation(APlayerState* InPlayer);
+
+	/** 清空重开确认（仅服务器）：阶段离开结果态时防御性调用 */
+	void ClearRematchConfirmations();
+
 	/** 阶段变化广播（服务器本端即时触发；客户端在 OnRep 时触发） */
 	UPROPERTY(BlueprintAssignable)
 	FOnMatchPhaseChanged OnMatchPhaseChanged;
@@ -93,12 +111,23 @@ public:
 	UPROPERTY(BlueprintAssignable)
 	FOnRegionResetCountdownChanged OnRegionResetCountdownChanged;
 
+	/** 重开确认集合变化广播（服务器本端即时、客户端 OnRep；UI 据此刷新“等待对方确认/对方想要再来一次”） */
+	UPROPERTY(BlueprintAssignable)
+	FOnRematchConfirmationChanged OnRematchConfirmationChanged;
+
+	/** 全员确认重开（仅服务器：GameMode 订阅后 RestartMatch） */
+	UPROPERTY(BlueprintAssignable)
+	FOnAllRematchConfirmed OnAllRematchConfirmed;
+
 protected:
 	UFUNCTION()
 	void OnRep_MatchPhase();
 
 	UFUNCTION()
 	void OnRep_RegionResetCountdown();
+
+	UFUNCTION()
+	void OnRep_RematchConfirmedPlayers();
 
 	UPROPERTY(Replicated)
 	EMatchMode MatchMode = EMatchMode::Single;
@@ -122,4 +151,8 @@ protected:
 	/** 倒计时总时长（RegionFailResetDelay，供消费端算百分比） */
 	UPROPERTY(Replicated)
 	float RegionResetCountdownTotal = 0.0f;
+
+	/** 已确认重开的玩家集合（服务器权威 → 复制全端；阶段离开结果态时清空） */
+	UPROPERTY(ReplicatedUsing = OnRep_RematchConfirmedPlayers)
+	TArray<TObjectPtr<APlayerState>> RematchConfirmedPlayers;
 };

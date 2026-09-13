@@ -25,6 +25,16 @@ void ACPlayerController::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// 本地控制器落地即恢复纯游戏输入：UI 输入态的忽略输入位挂在 GameViewportClient（属
+	// GameInstance）上跨旅行存活，任何界面若在旅行前没来得及恢复，新关卡将无人复位导致输入冻结。
+	// 菜单类控件随后在自身构造中重新接管 UI 输入，不受影响（主菜单地图用的是引擎默认 PC，不走本类）
+	if (IsLocalController())
+	{
+		FInputModeGameOnly GameMode;
+		SetInputMode(GameMode);
+		bShowMouseCursor = false;
+	}
+
 	ApplySpectatorPawnClass();
 	TryEnsureMatchOverlay();
 }
@@ -87,6 +97,17 @@ void ACPlayerController::ServerEnterSpectate_Implementation()
 	ClientEnterSpectateAt(CorpseLocation, ViewRotation);
 
 	UE_LOG(LogTemp, Display, TEXT("[Match] 玩家 %s 进入旁观（起始 %s）"), *GetNameSafe(this), *CorpseLocation.ToString());
+}
+
+void ACPlayerController::ServerRequestRematch_Implementation()
+{
+	// 双方确认重开流程：服务器校验结果阶段后登记（阶段/重复确认校验在 ACGameState::AddRematchConfirmation 内）；
+	// 监听服务器上房主调用此 RPC 会在本地直接执行，两端路径对称
+	ACGameState* MatchGS = GetWorld() ? GetWorld()->GetGameState<ACGameState>() : nullptr;
+	if (MatchGS && MatchGS->GetMatchPhase() == EMatchPhase::PvpFinished)
+	{
+		MatchGS->AddRematchConfirmation(PlayerState);
+	}
 }
 
 void ACPlayerController::ClientEnterSpectateAt_Implementation(FVector_NetQuantize100 SpawnLoc, FRotator SpawnRot)

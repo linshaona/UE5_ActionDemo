@@ -66,6 +66,11 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerEnterSpectate();
 
+	/** 结果页 [重开] 按钮：客户端上报重开意愿。服务器校验结果阶段后登记进 GameState，
+	 *  全员确认时由 GameMode 发起 ServerTravel 重开（双方确认重开流程的客户端入口） */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestRematch();
+
 	/** 服务器 → 本端：旁观起始位置（尸体位置）与朝向。SpawnSpectatorPawn 读的是本端 SpawnLocation（引擎不复制），
 	 *  不同步的话客户端旁观 Pawn 会生在初始出生点而不是死亡位置 */
 	UFUNCTION(Client, Reliable)

@@ -5,6 +5,7 @@
 #include "AbilitySystemComponent.h"
 #include "Character/CPlayerCharacter.h"
 #include "GameplayTags/Tags.h"
+#include "Network/CGameState.h"
 #include "Player/CPlayerState.h"
 
 void UCDeathWidgetBase::NativeConstruct()
@@ -191,6 +192,16 @@ void UCDeathWidgetBase::HandleDeadTagChanged(const FGameplayTag Tag, int32 NewCo
 
 void UCDeathWidgetBase::HandlePlayerDied(float RespawnCountdown)
 {
+	// PvP：死亡页不再出现（保持死亡表现与游戏输入，3 秒判负后由结算页接管），直接吞掉显示触发
+	if (const UWorld* World = GetWorld();
+		World && World->GetGameState<ACGameState>()
+		&& World->GetGameState<ACGameState>()->GetMatchMode() == EMatchMode::PvP)
+	{
+		UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] PvP mode: death UI suppressed"),
+			World->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
+		return;
+	}
+
 	// 双触发路径去重（Status.Dead 复制标签 + pawn OnPlayerDied 委托）：
 	// 两者在监听服务器上同帧先后到达，先到的一次已启动表现，后到的直接忽略。
 	// 标志放在本汇总口而不是 HandleDeathStarted：后者会被多人子类整体覆写（不调 Super）

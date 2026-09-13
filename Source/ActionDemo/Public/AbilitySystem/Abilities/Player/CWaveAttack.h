@@ -119,6 +119,13 @@ struct FWaveAttackStepConfig
  *  6. 冷却仅在"连段链终结"时施加 (SetByCaller 动态时长 = BaseCooldown + 段位 ExtraCooldown)，激活瞬间绝不挂CD：
  *     终结段正常播完 → 整体大CD；连段保留窗口到期未续招 → 按最后执行段的中断CD。
  *  7. 集成 Motion Warping 自动吸附转向与精确武器攻击扫掠检测。
+ *  8. 联机对齐：切段事件为纯本地事件，客户端切段成立后经 CombatComponent::ServerWaveAttackComboInput
+ *     转发服务器实例同步跳段——服务器实例不跳段会按错误段位施加中断 CD 并复制回客户端，
+ *     顶掉客户端预测的终段 CD（客户端 CD 无法正常结算的根因）。
+ *  9. 每段扣费：首段由 ActivateAbility 的 CommitAbility 扣（引擎 Cost GE，带预测）；连段内切段在
+ *     JumpToNextStep 复用同一份 Cost GE 统一扣费——两侧 CheckCost 预判，不足则续招失败打断连段
+ *     （当前段播完走保留窗口，到期施加中断CD）；实扣仅由服务器权威实例 ApplyCost 完成
+ *     （切段无独立预测键，客户端裸扣会双倍扣费，Mana 经属性复制回客户端）。
  */
 UCLASS()
 class ACTIONDEMO_API UCWaveAttack : public UCBaseAbility

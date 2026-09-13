@@ -277,24 +277,57 @@ void UCWaveAttack::JumpToNextStep()
 	UCCombatComponent* CombatComp = PlayerCharacter->GetCombatComponent();
 	if (!CombatComp) return;
 
+	// 服务器侧实例（权威）没有本地输入：切段事件全部来自客户端的 ServerWaveAttackComboInput 转发
+	const bool bServerSide = PlayerCharacter->HasAuthority();
+
 	// 终段防线：终结段已在执行时不再切段回卷（防止无限连段绕过大CD），
 	// 本次连段链到此终结；冷却将在蒙太奇正常播完的 EndAbility 中施加（中途被打断则不施加）
 	if (IsFinalStepIndex(CurrentExecutingIndex))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s] JumpToNextStep: BLOCKED - final step %d executing, chain ends here"),
-			*GetNameSafe(PlayerCharacter), CurrentExecutingIndex);
+		UE_LOG(LogTemp, Warning, TEXT("[%s][%s] JumpToNextStep: BLOCKED - final step %d executing, chain ends here"),
+			*GetNameSafe(PlayerCharacter), bServerSide ? TEXT("Server") : TEXT("Client"), CurrentExecutingIndex);
 		return;
 	}
 
-	// 第二道防线（防跳招）：仅当当前确实处于连招窗口时才允许切段。
-	// 过滤在窗口外到达的迟到的/重复的连招事件，防止快速连点时上一段尚未播完就被强制跳段。
-	if (!CombatComp->IsInWaveComboWindow())
+	// 第二道防线（防跳招）：仅客户端本地路径需要——过滤在窗口外到达的迟到的/重复的连招事件。
+	// 服务器侧切段来自客户端可靠转发（客户端已过闸），且服务器的连招窗口由自己的蒙太奇驱动，
+	// 与客户端存在 RTT 相位差（客户端总在窗口刚关闭的瞬间切段），照搬校验会误拦转发
+	if (!bServerSide && !CombatComp->IsInWaveComboWindow())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[%s] JumpToNextStep: BLOCKED - not in window (ComboIdx=%d)"), *GetNameSafe(PlayerCharacter), CombatComp->GetWaveComboIndex());
+		UE_LOG(LogTemp, Warning, TEXT("[%s][Client] JumpToNextStep: BLOCKED - not in window (ComboIdx=%d)"), *GetNameSafe(PlayerCharacter), CombatComp->GetWaveComboIndex());
 		return;
 	}
 
-	UE_LOG(LogTemp, Warning, TEXT("[%s] JumpToNextStep: EXECUTING - InWindow=true, ComboIdx=%d, CurrentStep=%d"), *GetNameSafe(PlayerCharacter), CombatComp->GetWaveComboIndex(), CurrentExecutingIndex);
+	// 第三道防线：每段扣费闸门（统一费用 = BP 配置的 Cost GE，与首段 CommitAbility 同一份 GE，金额天然一致）。
+	// 两侧都先 CheckCost 预判能否支付：不足则本段续招失败——不跳段、不推进索引、（客户端）不转发、不关窗，
+	// 当前段正常播完走保留窗口，到期未续招施加中断CD，连段在此打断（补蓝后保留期内可无缝续招）。
+	// 实扣只由服务器权威实例 ApplyCost 完成（Mana 属性复制回客户端）；客户端不做段内预测扣费——
+	// 切段没有独立预测键，客户端裸扣不会被服务器那笔"确认去重"，会双倍扣费。
+	if (!CheckCost(CurrentSpecHandle, CurrentActorInfo))
+	{
+		float Mana = 0.0f;
+		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
+		{
+			Mana = ASC->GetNumericAttribute(UCPlayerAttributeSet::GetManaAttribute());
+		}
+		UE_LOG(LogTemp, Warning, TEXT("[%s][%s] JumpToNextStep: BLOCKED - not enough mana for step %d (Mana=%.1f)"),
+			*GetNameSafe(PlayerCharacter), bServerSide ? TEXT("Server") : TEXT("Client"), CombatComp->GetWaveComboIndex(), Mana);
+		return;
+	}
+
+	if (bServerSide)
+	{
+		ApplyCost(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo);
+	}
+
+	// 切段在本地成立后转发服务器实例对齐连段推进：切段事件是纯本地事件不复制，服务器实例
+	// 收不到会卡段，终段播完后按错误段位施加中断 CD 复制回客户端顶掉预测的终段 CD（双开日志实锤）
+	if (!bServerSide)
+	{
+		CombatComp->ForwardWaveAttackComboInputToServer();
+	}
+
+	UE_LOG(LogTemp, Warning, TEXT("[%s][%s] JumpToNextStep: EXECUTING - InWindow=true, ComboIdx=%d, CurrentStep=%d"), *GetNameSafe(PlayerCharacter), bServerSide ? TEXT("Server") : TEXT("Client"), CombatComp->GetWaveComboIndex(), CurrentExecutingIndex);
 
 	// 切段瞬间立即关闭当前连招窗口与清空预输入，避免连击在同1帧/短时间内重复触发下一段
 	// （关窗不消费预输入：能走到这里说明输入已在处理中，不再需要缓存）

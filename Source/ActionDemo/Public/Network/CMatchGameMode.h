@@ -67,6 +67,10 @@ protected:
 	/** 结束对局并广播结果（幂等：已结束的对局不会重复结算） */
 	void FinishMatch(EMatchPhase ResultPhase, APlayerState* Winner = nullptr);
 
+	/** GameState 全员确认重开的服务器落点：以当前模式 ServerTravel 重开（双方确认重开流程） */
+	UFUNCTION()
+	void HandleAllRematchConfirmed();
+
 	// -------------------------------------------------------------------
 	// 死亡与重生
 	// -------------------------------------------------------------------

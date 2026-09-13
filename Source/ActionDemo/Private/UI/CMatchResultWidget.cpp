@@ -3,6 +3,7 @@
 #include "UI/CMatchResultWidget.h"
 
 #include "Components/Button.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
@@ -16,13 +17,17 @@ void UCMatchResultWidget::NativeConstruct()
 	SetVisibility(ESlateVisibility::Hidden);
 
 	// 按钮点击行为在 C++ 收口（蓝图只管版面）；未同名绑定则按钮仅剩外观，无功能
-	if (SpectateButton)
+	if (RestartButton)
 	{
-		SpectateButton->OnClicked.AddDynamic(this, &UCMatchResultWidget::HandleRestartClicked);
+		RestartButton->OnClicked.AddDynamic(this, &UCMatchResultWidget::HandleRestartClicked);
 	}
 	if (ExitButton)
 	{
-		ExitButton->OnClicked.AddDynamic(this, &UCMatchResultWidget::HandleReturnToTitleClicked);
+		ExitButton->OnClicked.AddDynamic(this, &UCMatchResultWidget::HandleQuitGameClicked);
+	}
+	if (TitleButton)
+	{
+		TitleButton->OnClicked.AddDynamic(this, &UCMatchResultWidget::HandleReturnToTitleClicked);
 	}
 
 	// 监听对局阶段变化；绑定前已出结果的情况（如客户端在结果后才完成 HUD 创建）由补偿路径直接显示
@@ -47,14 +52,22 @@ void UCMatchResultWidget::NativeDestruct()
 		}
 	}
 
-	if (SpectateButton)
+	if (RestartButton)
 	{
-		SpectateButton->OnClicked.RemoveAll(this);
+		RestartButton->OnClicked.RemoveAll(this);
 	}
 	if (ExitButton)
 	{
 		ExitButton->OnClicked.RemoveAll(this);
 	}
+	if (TitleButton)
+	{
+		TitleButton->OnClicked.RemoveAll(this);
+	}
+
+	// 结算页若接管了 UI 输入，销毁前必须恢复：ServerTravel（重开对局）会销毁控件但不复位
+	// GameViewportClient 的忽略输入位——不在析构收口则旅行后的新世界全员输入冻结
+	RestoreResultPageInput();
 
 	Super::NativeDestruct();
 }
@@ -66,6 +79,12 @@ void UCMatchResultWidget::RestartMatch()
 	{
 		MatchGM->RestartMatch();
 	}
+}
+
+void UCMatchResultWidget::OnRestartClicked()
+{
+	// 基类默认：房主直接重开（协作流程）；PvP 子类覆写为双方确认流程
+	RestartMatch();
 }
 
 bool UCMatchResultWidget::IsHost() const
@@ -110,5 +129,46 @@ void UCMatchResultWidget::HandleResultPhase(EMatchPhase /*NewPhase*/)
 {
 	// 基类默认：非本控件的结果阶段 → 隐藏并通知蓝图（幂等：已隐藏时重复隐藏无害）
 	SetVisibility(ESlateVisibility::Hidden);
+	RestoreResultPageInput();
 	BP_OnResultHidden();
+}
+
+void UCMatchResultWidget::ShowResultPage(bool bCaptureUIInput)
+{
+	bResultPageVisible = true;
+	SetVisibility(ESlateVisibility::Visible);
+
+	if (bCaptureUIInput)
+	{
+		bUIInputCaptured = true;
+		ApplyUIInputMode();
+	}
+}
+
+void UCMatchResultWidget::RestoreResultPageInput()
+{
+	if (!bUIInputCaptured)
+	{
+		return;
+	}
+	bUIInputCaptured = false;
+
+	// 拥有者 PC 优先；旅行拆世界时 PC 可能先于控件销毁，回落世界首个 PC；
+	// 都取不到时直接清 GameViewportClient 的忽略输入位（该标志挂在 GameViewportClient 上
+	// 跨旅行存活，属于 GameInstance，不复位则进入新关卡后完全无法控制）
+	APlayerController* PC = GetOwningPlayer();
+	if (!PC)
+	{
+		PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	}
+	if (PC)
+	{
+		FInputModeGameOnly GameMode;
+		PC->SetInputMode(GameMode);
+		PC->bShowMouseCursor = false;
+	}
+	else if (UGameViewportClient* ViewportClient = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
+	{
+		ViewportClient->SetIgnoreInput(false);
+	}
 }

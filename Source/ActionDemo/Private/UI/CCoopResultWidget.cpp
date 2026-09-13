@@ -55,10 +55,10 @@ void UCCoopResultWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
 
 void UCCoopResultWidget::HandleResultPhase(EMatchPhase NewPhase)
 {
-	// 全灭：全员提示态 + 重生倒计时（不切输入——无按钮操作，死亡/旁观输入保持）
+	// 全灭：全员提示态 + 重生倒计时。无按钮，不接管输入——死亡/旁观输入保持
 	if (NewPhase == EMatchPhase::CoopDefeat)
 	{
-		SetVisibility(ESlateVisibility::Visible);
+		ShowResultPage(false);
 		BP_OnCoopDefeatShown(GetWorld() && GetWorld()->GetGameState<ACGameState>()
 			? GetWorld()->GetGameState<ACGameState>()->GetRegionResetCountdownTotal()
 			: 0.0f);
@@ -66,15 +66,16 @@ void UCCoopResultWidget::HandleResultPhase(EMatchPhase NewPhase)
 		return;
 	}
 
-	// 通关结算：全员显示（按钮可见性由蓝图按 IsHost 决定）；不切输入模式，后续表现需要时再调
+	// 通关结算：全员显示（按钮可见性由蓝图按 IsHost 决定）；接管纯 UI 输入——
+	// 房主要在结算页点重开/返回按钮，需要鼠标；此时死亡页已被阶段收口收起
 	if (NewPhase == EMatchPhase::CoopVictory)
 	{
-		SetVisibility(ESlateVisibility::Visible);
+		ShowResultPage(true);
 		BP_OnCoopVictoryShown(IsHost());
 		return;
 	}
 
-	// 其余阶段（含重置完成回落 WaitingForPlayers）：基类默认隐藏 + 收口倒计时
+	// 其余阶段（含重置完成回落 WaitingForPlayers）：基类默认隐藏 + 恢复被接管的输入
 	Super::HandleResultPhase(NewPhase);
 	ClearResetCountdownAnchor();
 }

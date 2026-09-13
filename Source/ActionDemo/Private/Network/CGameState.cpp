@@ -21,6 +21,7 @@ void ACGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 	DOREPLIFETIME(ACGameState, CountdownSeconds);
 	DOREPLIFETIME(ACGameState, RegionResetCountdown);
 	DOREPLIFETIME(ACGameState, RegionResetCountdownTotal);
+	DOREPLIFETIME(ACGameState, RematchConfirmedPlayers);
 }
 
 void ACGameState::SetMatchMode(EMatchMode InMode)
@@ -39,6 +40,11 @@ void ACGameState::SetMatchPhase(EMatchPhase InPhase)
 		return;
 	}
 	MatchPhase = InPhase;
+	// 阶段离开结果态（如协作区域重置回落）时防御性清空重开确认，避免残留到下一轮
+	if (MatchPhase != EMatchPhase::PvpFinished && MatchPhase != EMatchPhase::CoopVictory)
+	{
+		ClearRematchConfirmations();
+	}
 	// 监听服务器上房主 HUD 即时响应（客户端走 OnRep）
 	OnMatchPhaseChanged.Broadcast(MatchPhase);
 }
@@ -94,4 +100,54 @@ void ACGameState::SetRegionResetCountdown(float TimeRemaining, float TotalDurati
 void ACGameState::OnRep_RegionResetCountdown()
 {
 	OnRegionResetCountdownChanged.Broadcast(RegionResetCountdown, RegionResetCountdownTotal);
+}
+
+bool ACGameState::IsRematchConfirmed(APlayerState* InPlayer) const
+{
+	return InPlayer != nullptr && RematchConfirmedPlayers.Contains(InPlayer);
+}
+
+void ACGameState::AddRematchConfirmation(APlayerState* InPlayer)
+{
+	if (!HasAuthority() || !InPlayer)
+	{
+		return;
+	}
+
+	// 仅结果阶段接受确认（PvP 结算 / 协作通关）；进行中等阶段一律拒绝
+	if (MatchPhase != EMatchPhase::PvpFinished && MatchPhase != EMatchPhase::CoopVictory)
+	{
+		return;
+	}
+
+	// 幂等：重复确认直接忽略（客户端按钮点击去重之外的服务器侧兜底）
+	if (RematchConfirmedPlayers.Contains(InPlayer) || !PlayerArray.Contains(InPlayer))
+	{
+		return;
+	}
+
+	RematchConfirmedPlayers.Add(InPlayer);
+	// 服务器本端即时广播（客户端走 OnRep）
+	OnRematchConfirmationChanged.Broadcast();
+
+	// 全员到齐：交给 GameMode 发起重开旅行
+	if (PlayerArray.Num() > 0 && RematchConfirmedPlayers.Num() >= PlayerArray.Num())
+	{
+		OnAllRematchConfirmed.Broadcast();
+	}
+}
+
+void ACGameState::ClearRematchConfirmations()
+{
+	if (!HasAuthority() || RematchConfirmedPlayers.IsEmpty())
+	{
+		return;
+	}
+	RematchConfirmedPlayers.Empty();
+	OnRematchConfirmationChanged.Broadcast();
+}
+
+void ACGameState::OnRep_RematchConfirmedPlayers()
+{
+	OnRematchConfirmationChanged.Broadcast();
 }

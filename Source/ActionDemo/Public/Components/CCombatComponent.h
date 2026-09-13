@@ -155,6 +155,9 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Combat|WaveAttack")
 	void SetHasBufferedWaveAttack(bool bBuffered) { bHasBufferedWaveAttack = bBuffered; }
 
+	/** WaveAttack GA 切段成立后的服务器转发入口（包装 protected 的 Server RPC，供 GA 调用） */
+	void ForwardWaveAttackComboInputToServer() { ServerWaveAttackComboInput(); }
+
 	/** 获取当前 1.5s 连段保留窗口的剩余时间与总时长 (用于 UI 倒计时衰减条) */
 	UFUNCTION(BlueprintPure, Category = "Combat|WaveAttack")
 	bool GetWaveComboKeepRemainingTime(float& OutTimeRemaining, float& OutTotalDuration) const;
@@ -216,6 +219,15 @@ protected:
 
 	UFUNCTION(Server, Reliable)
 	void ServerHeavyAttackEnd();
+
+	/**
+	 * 客户端连段切段转发：WaveAttack 的切段事件（Input.WaveAttack GameplayEvent）是纯本地事件不复制，
+	 * 服务器侧 GA 实例收不到会卡在当前段——蒙太奇线性播完后按错误段位施加中断 CD 复制回客户端，
+	 * 顶掉客户端预测的终段大 CD。切段在客户端成立后经此转发，服务器实例同步跳段，
+	 * 终段播完由服务器权威施加终段 CD（与客户端预测的同一激活预测键配对，无缝替换）。
+	 */
+	UFUNCTION(Server, Reliable)
+	void ServerWaveAttackComboInput();
 
 	UFUNCTION()
 	void OnRep_CurAtkMode(int32 OldMode);

@@ -29,6 +29,9 @@ void ACMatchGameMode::InitGameState()
 	if (ACGameState* MatchGS = Cast<ACGameState>(GameState))
 	{
 		MatchGS->SetMatchMode(GetMatchMode());
+
+		// 双方确认重开：GameState 全员确认广播 → 发起 ServerTravel 重开（客户端自动跟随）
+		MatchGS->OnAllRematchConfirmed.AddDynamic(this, &ACMatchGameMode::HandleAllRematchConfirmed);
 	}
 }
 
@@ -267,6 +270,19 @@ void ACMatchGameMode::RestartMatch()
 		return;
 	}
 
+	// 旅行前恢复本机游戏输入：结算页接管了纯 UI 模式，其忽略输入位挂在 GameViewportClient 上
+	// 跨 ServerTravel 存活，新关卡的 PlayerController 不会再调用 SetInputMode——不复位则重开后
+	// 房主输入冻结（客户端侧由结算控件 NativeDestruct 的兜底恢复收口）
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (APlayerController* PC = It->Get(); PC && PC->IsLocalController())
+		{
+			FInputModeGameOnly GameMode;
+			PC->SetInputMode(GameMode);
+			PC->bShowMouseCursor = false;
+		}
+	}
+
 	// 与 FCNetCommands::RestartMatch 同一旅行方式，追加 ?AutoBegin=N 让全员重连后自动倒计时开局
 	// 地图取当前世界的包名（剥离 PIE 前缀），不再在 C++ 中硬编码地图路径
 	const FString CurrentMapPath = UWorld::RemovePIEPrefix(GetWorld()->GetOutermost()->GetName());
@@ -274,6 +290,16 @@ void ACMatchGameMode::RestartMatch()
 		*CurrentMapPath, *GetClass()->GetPathName(), GetNumPlayers());
 	GetWorld()->ServerTravel(Options, false);
 	UE_LOG(LogTemp, Display, TEXT("[Match] 重新挑战：%s"), *Options);
+}
+
+void ACMatchGameMode::HandleAllRematchConfirmed()
+{
+	// 双方/全员都确认重开：以当前模式 ServerTravel 重开对局，客户端自动跟随并自动倒计时开局
+	if (HasAuthority())
+	{
+		UE_LOG(LogTemp, Display, TEXT("[Match] 全员确认重开，发起重新对局"));
+		RestartMatch();
+	}
 }
 
 void ACMatchGameMode::ApplyConfiguredClasses()
