@@ -2,7 +2,6 @@
 
 #include "UI/CPlayerWidget.h"
 #include "UI/CAttributeWidget.h"
-#include "UI/CMatchResultWidget.h"
 #include "AbilitySystemComponent.h"
 #include "Character/CPlayerCharacter.h"
 #include "Components/CCombatComponent.h"
@@ -13,32 +12,10 @@
 void UCPlayerWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
-
-	// 对局结算控件：叠加在 HUD 之上（Z 低于暂停菜单 20，高于对局 HUD 10 与死亡页），
-	// 初始由 UCMatchResultWidget 自己隐藏，出结果阶段自行显示并接管输入（GameAndUI 显示鼠标）
-	if (ResultWidgetClass && !MatchResultWidget)
-	{
-		MatchResultWidget = CreateWidget<UCMatchResultWidget>(this, ResultWidgetClass);
-		if (MatchResultWidget)
-		{
-			MatchResultWidget->AddToViewport(15);
-		}
-		else
-		{
-			UE_LOG(LogTemp, Error, TEXT("[UCPlayerWidget] CreateWidget(%s) 返回空，结算控件创建失败"), *ResultWidgetClass->GetName());
-		}
-	}
 }
 
 void UCPlayerWidget::NativeDestruct()
 {
-	// 结算控件挂在 GameViewport，随本 HUD 一起移除（单机/重生换 pawn 时 HUD 重建）
-	if (MatchResultWidget)
-	{
-		MatchResultWidget->RemoveFromParent();
-		MatchResultWidget = nullptr;
-	}
-
 	// 1. 清理 Timer
 	if (UWorld* World = GetWorld())
 	{

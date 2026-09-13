@@ -16,7 +16,7 @@ class ACCoopRegion;
  *      全员进入当前区域开战区 → 自动倒计时 → 生成该区域 Boss
  *      Boss 被击杀 → 区域通关：死亡队友在本区域复活点归队（就近复活），推进到下一区域
  *      全员倒下 → 区域失败：Team Failed 短暂提示后全队在本区域复活点重来，Boss 重置
- *  - 最后一个区域通关 → CoopVictory（结算页仅房主显示）
+ *  - 最后一个区域通关 → CoopVictory（结算页两端显示）
  *  - RestartMatch（旅行重开）保留为控制台调试后门
  */
 UCLASS()
@@ -70,4 +70,10 @@ private:
 	FTimerHandle ArenaCheckTimerHandle;
 	FTimerHandle RegionResetTimerHandle;
 	FDelegateHandle BossDeadDelegateHandle;
+
+	/** 区域重置截止时间（WorldTimeSeconds）；>0 = 倒计时推送中，重置完成/区域通关时清零 */
+	double RegionResetEndTime = 0.0;
+
+	/** 把区域重置倒计时推给 GameState（复制 + 全端广播），0.5s 循环器调用 */
+	void PushRegionResetCountdown();
 };

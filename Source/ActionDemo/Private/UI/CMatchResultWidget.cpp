@@ -12,7 +12,7 @@ void UCMatchResultWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
 
-	// 结算控件常驻 HUD 之上（由 UCPlayerWidget 创建并叠加），只在出结果阶段显示，其余时间隐藏
+	// 结果控件静态摆进 HUD（与死亡控件同模式），只在结果阶段显示，其余时间隐藏
 	SetVisibility(ESlateVisibility::Hidden);
 
 	// 按钮点击行为在 C++ 收口（蓝图只管版面）；未同名绑定则按钮仅剩外观，无功能
@@ -103,33 +103,12 @@ bool UCMatchResultWidget::IsLocalPlayerWinner() const
 
 void UCMatchResultWidget::HandleMatchPhaseChanged(EMatchPhase NewPhase)
 {
-	// 区域失败（CoopDefeat）= 短暂提示态：全员可见，数秒后 GameMode 把阶段拉回 WaitingForPlayers 时本控件随之隐藏。
-	// 不切输入模式（无按钮操作，保持死亡/旁观时的输入；纯视觉提示）
-	if (NewPhase == EMatchPhase::CoopDefeat)
-	{
-		SetVisibility(ESlateVisibility::Visible);
-		BP_OnMatchResultShown(NewPhase, IsHost(), IsLocalPlayerWinner());
-		return;
-	}
+	HandleResultPhase(NewPhase);
+}
 
-	// 最终胜利 / PvP 结算 = 房主专属结算（重开/解散是房主的操作）；客户端不显示任何结算 UI，
-	// 只把死亡界面切走的输入收回 GameOnly（继续旁观飞行/尸体视角，无需鼠标）。
-	// 出结果阶段的输入模式在此统一收口——死亡页只隐藏自己，不碰输入模式
-	if (NewPhase == EMatchPhase::CoopVictory || NewPhase == EMatchPhase::PvpFinished)
-	{
-		if (!IsHost())
-		{
-			SetVisibility(ESlateVisibility::Hidden);
-			RestoreGameInputMode();
-			return;
-		}
-
-		SetVisibility(ESlateVisibility::Visible);
-		ApplyGameAndUIInputMode();
-		BP_OnMatchResultShown(NewPhase, IsHost(), IsLocalPlayerWinner());
-		return;
-	}
-
-	// 其余阶段（WaitingForPlayers / Countdown / InProgress）：隐藏（覆盖区域重置后的回落）
+void UCMatchResultWidget::HandleResultPhase(EMatchPhase /*NewPhase*/)
+{
+	// 基类默认：非本控件的结果阶段 → 隐藏并通知蓝图（幂等：已隐藏时重复隐藏无害）
 	SetVisibility(ESlateVisibility::Hidden);
+	BP_OnResultHidden();
 }

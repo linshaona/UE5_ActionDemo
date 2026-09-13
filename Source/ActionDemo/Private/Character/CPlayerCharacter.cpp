@@ -319,6 +319,17 @@ void ACPlayerCharacter::RequestRespawn()
 	OnPlayerRespawned.Broadcast();
 }
 
+void ACPlayerCharacter::PresentRevive()
+{
+	// 复活表现（各端本地，复活 GameplayCue 的执行体）：退出布娃娃 + 起身蒙太奇。
+	// 幂等：OnRep_Alive 兜底、cue 与服务器路径可能先后触发，重复调用无害
+	RecoverFromRagdoll();
+	if (GetupMontage)
+	{
+		PlayAnimMontage(GetupMontage);
+	}
+}
+
 void ACPlayerCharacter::RespawnAtTransform(const FTransform& SpawnTransform)
 {
 	if (!HasAuthority()) return;
@@ -329,13 +340,19 @@ void ACPlayerCharacter::RespawnAtTransform(const FTransform& SpawnTransform)
 	ApplyInitializeAttributesEffect();
 
 	// 传送到检查点（死亡时胶囊无碰撞，传送不会被阻挡）
-	TeleportTo(SpawnTransform.GetLocation(), SpawnTransform.Rotator(), false, true);
+	const bool bTeleported = TeleportTo(SpawnTransform.GetLocation(), SpawnTransform.Rotator(), false, true);
+	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] %s TeleportTo=%d target=%s now=%s"),
+		*GetNameSafe(this), bTeleported ? 1 : 0,
+		*SpawnTransform.GetLocation().ToString(), *GetActorLocation().ToString());
 
-	// 从布娃娃恢复并播放起身蒙太奇（BlendIn 须为 0，否则站立 Idle 混进躺姿闪帧）
-	RecoverFromRagdoll();
-	if (GetupMontage)
+	// 复活表现经 GameplayCue 分发：ExecuteGameplayCue 在服务器本地执行并复制到所有客户端，
+	// 各端各自退出布娃娃 + 播起身蒙太奇。此前只在服务器 PlayAnimMontage，客户端收到的
+	// 蒙太奇复制与本地布娃娃恢复（OnRep_Alive）互相踩——客户端永远看不到起身动画
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
 	{
-		PlayAnimMontage(GetupMontage);
+		FGameplayCueParameters CueParams;
+		CueParams.Location = SpawnTransform.GetLocation();
+		ASC->ExecuteGameplayCue(CTags::GameplayCue::Combat::Revive, CueParams);
 	}
 
 	// 复活广播：死亡 UI 借此隐藏（本地广播；客户端侧隐藏由标签清除 + OnRep_Alive 驱动）

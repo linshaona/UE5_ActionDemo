@@ -15,7 +15,7 @@
  *    供玩家点击"进入旁观"按钮收起提示层
  *  - 点击进入旁观（EnterSpectate）：收起界面并切回 Game 输入（无鼠标），让旁观飞行独占输入
  *  - 监听对局阶段：出结果（胜利/失败/PvP 结算）时自动隐藏，把屏幕让给结算界面
- *    （UCMatchResultWidget 同在 PlayerHUD 的 Switcher 中）
+ *    （UCoopResultWidget / UCPvpResultWidget 静态摆在 PlayerHUD 中，同由阶段广播驱动）
  */
 UCLASS()
 class ACTIONDEMO_API UCDeathWidgetMulti : public UCDeathWidgetBase

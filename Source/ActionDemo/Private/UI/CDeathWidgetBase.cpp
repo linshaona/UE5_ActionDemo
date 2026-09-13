@@ -153,12 +153,15 @@ void UCDeathWidgetBase::HandleDeadTagChanged(const FGameplayTag Tag, int32 NewCo
 	if (NewCount > 0)
 	{
 		// 联机客户端的死亡主路径：服务器 GA_Dead 加 Status.Dead（TagAndCountToAll 显式复制），
-		// 边沿可靠，不依赖 Health 属性与 UnPossess 的复制先后。倒计时取值与 pawn 广播路径一致：
+		// 边沿可靠，不依赖 Health 属性与 UnPossess 的复制先后。
+		// 必须走 HandlePlayerDied（而非直接 HandleDeathStarted）：bDeathUIActive 标志只在
+		// HandlePlayerDied 设置——绕过它的话客户端复活/阶段收口/Tick 兜底全部被幂等守卫拦掉，
+		// 死亡界面永久滞留（多端日志实锤的根因）。倒计时取值与 pawn 广播路径一致：
 		// 单人才有复活倒计时；多人不复活，传 0 表示无倒计时
 		const ENetMode NetMode = GetWorld() ? GetWorld()->GetNetMode() : NM_Client;
 		if (NetMode != NM_Standalone)
 		{
-			HandleDeathStarted(0.0f);
+			HandlePlayerDied(0.0f);
 			return;
 		}
 
@@ -193,9 +196,15 @@ void UCDeathWidgetBase::HandlePlayerDied(float RespawnCountdown)
 	// 标志放在本汇总口而不是 HandleDeathStarted：后者会被多人子类整体覆写（不调 Super）
 	if (bDeathUIActive)
 	{
+		UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] HandlePlayerDied IGNORED (already active)"),
+			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
 		return;
 	}
 	bDeathUIActive = true;
+
+	UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] HandlePlayerDied (show trigger, countdown=%.1f)"),
+		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+		RespawnCountdown);
 
 	HandleDeathStarted(RespawnCountdown);
 }
@@ -209,6 +218,9 @@ void UCDeathWidgetBase::HandleDeathStarted(float RespawnCountdown)
 {
 	UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] HandleDeathStarted (show)"),
 		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
+	// 标志在此统一置位（HandlePlayerDied 也置，双保险）：显示与隐藏必须成对，
+	// 否则幂等守卫会把复活/阶段收口/Tick 兜底的隐藏路径全部拦掉
+	bDeathUIActive = true;
 	CountdownTotal = FMath::Max(RespawnCountdown, 0.0f);
 	CountdownRemaining = CountdownTotal;
 	bCountdownFinished = CountdownTotal <= 0.0f;
@@ -222,6 +234,8 @@ void UCDeathWidgetBase::HandleDeathEnded()
 {
 	if (!bDeathUIActive)
 	{
+		UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] HandleDeathEnded IGNORED (not active)"),
+			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
 		return; // 已收起：幂等
 	}
 	UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] HandleDeathEnded (hide)"),

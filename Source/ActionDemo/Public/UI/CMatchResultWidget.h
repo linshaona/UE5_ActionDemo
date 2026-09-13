@@ -8,18 +8,11 @@
 #include "CMatchResultWidget.generated.h"
 
 /**
- * 对局结果控件（两种用途，均由对局阶段广播驱动）：
- *  - 区域失败（CoopDefeat，多区域制下的短暂提示态）：全员可见，不切输入模式，
- *    GameMode 延迟把阶段拉回 WaitingForPlayers 时自动隐藏
- *  - 最终结算（CoopVictory / PvpFinished）：仅房主显示（重开/解散是房主的操作），GameAndUI 显示鼠标；
- *    客户端不显示，只把死亡界面切走的输入收回 GameOnly
- *
- * 由 UCPlayerWidget 在 Construct 时按 ResultWidgetClass（WBP_PlayerHUD 类默认值中配置，填
- * WBP_MatchResult）创建并叠加到 HUD 之上；本控件自管显隐，其余阶段一律隐藏。
- *
- * 房主结算版面：结果标题 + [重新挑战]（ACMatchGameMode::RestartMatch，控制台调试后门）+
- * [返回标题]（UCBaseMenuWidget::ReturnToTitle，地图走 DefaultMainMenuMap）。
- * 文案由 BP_OnMatchResultShown 驱动（阶段/是否房主/PvP 胜负）。
+ * 对局结果控件共享基类（纯管线，不决定显隐）：初始隐藏 + 监听对局阶段广播（含补偿）+
+ * 房主/胜负判定 + 可选按钮按名绑定。阶段到版面的路由由子类 HandleResultPhase 决定：
+ *  - UCCoopResultWidget：Coop 对局结果（全灭提示 + 通关结算）
+ *  - UCPvpResultWidget：PvP 对局结果
+ * 由各模式蓝图静态摆进 WBP_PlayerHUD（与死亡控件同模式，不动态创建）。
  */
 UCLASS()
 class ACTIONDEMO_API UCMatchResultWidget : public UCBaseMenuWidget
@@ -34,7 +27,7 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "MatchResult")
 	void RestartMatch();
 
-	/** 本机是否房主（listen server 的本地玩家）：决定版面显示重开按钮还是等待提示 */
+	/** 本机是否房主（listen server 的本地玩家） */
 	UFUNCTION(BlueprintPure, Category = "MatchResult")
 	bool IsHost() const;
 
@@ -47,24 +40,30 @@ public:
 	bool IsLocalPlayerWinner() const;
 
 protected:
-	/** 蓝图事件：对局出结果、结算界面应当显示（附带阶段与本机胜负，蓝图据此切文案与版面） */
-	UFUNCTION(BlueprintImplementableEvent, Category = "MatchResult", meta = (DisplayName = "On Match Result Shown"))
-	void BP_OnMatchResultShown(EMatchPhase ResultPhase, bool bIsHost, bool bIsLocalWinner);
+	/**
+	 * 阶段路由（子类覆写）：决定本控件在该阶段显示/隐藏/接什么输入。
+	 * 基类默认：所有阶段一律隐藏并广播 BP_OnResultHidden。
+	 * 显示方自行负责 SetVisibility(Visible) 与蓝图事件；隐藏路径统一走基类默认。
+	 */
+	virtual void HandleResultPhase(EMatchPhase NewPhase);
 
-private:
-	UFUNCTION()
-	void HandleMatchPhaseChanged(EMatchPhase NewPhase);
+	/** 蓝图事件：本控件从显示态被收起（任何非结果阶段/阶段回落都会触发，幂等） */
+	UFUNCTION(BlueprintImplementableEvent, Category = "MatchResult", meta = (DisplayName = "On Result Hidden"))
+	void BP_OnResultHidden();
 
-	// ---- 按钮按名绑定（WBP_MatchResult 由 WBP_Death_Multi 复制而来，沿用原控件名；改名后绑定自动失效，仅按钮失灵不崩溃） ----
-	// 点击行为在 C++ 收口，蓝图只管版面与文案
+	// ---- 按钮按名绑定（可选）：点击行为在 C++ 收口，蓝图只管版面与文案；无同名按钮则自动失配 ----
 
-	/** [重新挑战] 按钮（仅房主可见可点；客户端出结果时被 C++ 折叠） */
+	/** [重新挑战] 按钮（房主操作：ServerTravel 重开对局） */
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<class UButton> SpectateButton;
 
 	/** [返回标题] 按钮（房主端等价断开所有客户端回主菜单，客户端端自己断线离开） */
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<class UButton> ExitButton;
+
+private:
+	UFUNCTION()
+	void HandleMatchPhaseChanged(EMatchPhase NewPhase);
 
 	UFUNCTION()
 	void HandleRestartClicked() { RestartMatch(); }

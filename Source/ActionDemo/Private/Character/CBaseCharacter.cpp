@@ -136,8 +136,12 @@ void ACBaseCharacter::ApplyInitializeAttributesEffect()
 	}
 
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
+	const UCBaseAttributeSet* BaseASBefore = Cast<UCBaseAttributeSet>(GetAttributeSet());
+	const float HealthBefore = BaseASBefore ? BaseASBefore->GetHealth() : -1.0f;
 	ASC->ApplyGameplayEffectToSelf(InitializeAttributesEffect.GetDefaultObject(), 1.0f, ASC->MakeEffectContext());
-	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] applied InitAttributes GE, char=%s"), *GetNameSafe(this));
+	const UCBaseAttributeSet* BaseASAfter = Cast<UCBaseAttributeSet>(GetAttributeSet());
+	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] applied InitAttributes GE, char=%s HP %.1f -> %.1f"),
+		*GetNameSafe(this), HealthBefore, BaseASAfter ? BaseASAfter->GetHealth() : -1.0f);
 }
 
 void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeChangeData)
@@ -267,9 +271,11 @@ void ACBaseCharacter::OnRep_Alive()
 	// 初始复制的 true 与类默认值相同不会触发 OnRep，只有死亡→复活边沿进入
 	if (bAlive)
 	{
-		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] OnRep_Alive true -> RecoverFromRagdoll, char=%s"),
+		const UCBaseAttributeSet* BaseAS = Cast<UCBaseAttributeSet>(GetAttributeSet());
+		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] OnRep_Alive true -> RecoverFromRagdoll, char=%s HP=%.1f"),
 			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-			*GetNameSafe(this));
+			*GetNameSafe(this),
+			BaseAS ? BaseAS->GetHealth() : -1.0f);
 		RecoverFromRagdoll();
 	}
 }

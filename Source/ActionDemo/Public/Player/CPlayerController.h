@@ -52,6 +52,12 @@ protected:
 	void Tick(float DeltaTime) override;
 	void SetupInputComponent() override;
 
+	// [REV-DBG] 状态机到达探针：ClientGotoState 复制到各端后 ChangeState 会触发这些钩子，
+	// 用于验证客户端是否真的进入/退出旁观状态（StateName 本身不复制，无法直接在客户端读服务器状态）
+	void BeginSpectatingState() override;
+	void EndSpectatingState() override;
+	void BeginPlayingState() override;
+
 	/** 暂停键（Esc）：未打开时呼出暂停菜单；已打开时再按一次恢复游戏 */
 	void HandlePauseInput();
 

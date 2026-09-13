@@ -105,6 +105,32 @@ void ACPlayerController::ClientEnterSpectateAt_Implementation(FVector_NetQuantiz
 	}
 }
 
+// [REV-DBG] 状态机到达探针：本端 ChangeState(Spectating/Playing) 时触发，双开日志里
+// 与服务器端的 ChangeState/ClientGotoState 调用对照，即可确认状态复制是否到达客户端
+void ACPlayerController::BeginSpectatingState()
+{
+	Super::BeginSpectatingState();
+	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] PC %s -> Spectating state"),
+		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+		*GetNameSafe(this));
+}
+
+void ACPlayerController::EndSpectatingState()
+{
+	Super::EndSpectatingState();
+	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] PC %s left Spectating state"),
+		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+		*GetNameSafe(this));
+}
+
+void ACPlayerController::BeginPlayingState()
+{
+	Super::BeginPlayingState();
+	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] PC %s -> Playing state"),
+		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+		*GetNameSafe(this));
+}
+
 void ACPlayerController::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);

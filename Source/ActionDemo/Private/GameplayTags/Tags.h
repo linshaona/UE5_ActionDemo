@@ -165,6 +165,8 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodgeCue);
 			// 死亡表现 Cue：全端本地播放死亡蒙太奇并进布娃娃
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dead);
+			// 复活表现 Cue：全端本地退出布娃娃并播放起身蒙太奇（服务器 ExecuteGameplayCue 分发）
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Revive);
 			// 切换武器模式表现 Cue
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SwitchMode);
 		}

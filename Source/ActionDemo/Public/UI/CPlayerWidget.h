@@ -10,7 +10,6 @@
 class UAbilitySystemComponent;
 class ACPlayerCharacter;
 class UCAttributeWidget;
-class UCMatchResultWidget;
 
 /**
  * 玩家主 HUD 管理小部件
@@ -96,14 +95,6 @@ protected:
 
 	UPROPERTY(BlueprintReadOnly, Category = "UI")
 	TArray<TObjectPtr<UCAttributeWidget>> RegisteredAttributeWidgets;
-
-	/** 对局结算控件类（WBP_PlayerHUD 类默认值中配置为 WBP_MatchResult）：Construct 时创建并叠加到 HUD 之上，显隐由结算控件自己跟随对局阶段管理；未配置则无结算 UI */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI")
-	TSubclassOf<UCMatchResultWidget> ResultWidgetClass;
-
-	/** 已创建的结算控件实例（挂在 GameViewport，随本 HUD 析构移除） */
-	UPROPERTY()
-	TObjectPtr<UCMatchResultWidget> MatchResultWidget;
 
 private:
 	/** 冷却标签监听句柄 */

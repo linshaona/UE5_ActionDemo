@@ -155,6 +155,7 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SwordWaveBurst, "GameplayCue.Combat.SwordWave.Burst", "Sword Wave Burst GameplayCue Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodgeCue, "GameplayCue.Combat.PerfectDodge", "Perfect Dodge Visual and Audio Cue");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dead, "GameplayCue.Combat.Dead", "Combat Death Visual Cue");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Revive, "GameplayCue.Combat.Revive", "Combat Revive Visual Cue (ragdoll exit + getup montage)");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SwitchMode, "GameplayCue.Combat.SwitchMode", "Switch Weapon Mode GameplayCue Tag");
 		}
 	}

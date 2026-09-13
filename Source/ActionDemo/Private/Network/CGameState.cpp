@@ -19,6 +19,8 @@ void ACGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 	DOREPLIFETIME(ACGameState, WinnerPlayerState);
 	DOREPLIFETIME(ACGameState, BossEnemy);
 	DOREPLIFETIME(ACGameState, CountdownSeconds);
+	DOREPLIFETIME(ACGameState, RegionResetCountdown);
+	DOREPLIFETIME(ACGameState, RegionResetCountdownTotal);
 }
 
 void ACGameState::SetMatchMode(EMatchMode InMode)
@@ -71,4 +73,25 @@ void ACGameState::SetCountdownSeconds(int32 InSeconds)
 		return;
 	}
 	CountdownSeconds = InSeconds;
+}
+
+void ACGameState::SetRegionResetCountdown(float TimeRemaining, float TotalDuration)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	RegionResetCountdownTotal = TotalDuration;
+	if (FMath::IsNearlyEqual(RegionResetCountdown, TimeRemaining))
+	{
+		return; // 值未变化不广播，避免复制/委托噪音
+	}
+	RegionResetCountdown = TimeRemaining;
+	// 监听服务器上房主 HUD 即时响应（客户端走 OnRep）
+	OnRegionResetCountdownChanged.Broadcast(RegionResetCountdown, RegionResetCountdownTotal);
+}
+
+void ACGameState::OnRep_RegionResetCountdown()
+{
+	OnRegionResetCountdownChanged.Broadcast(RegionResetCountdown, RegionResetCountdownTotal);
 }

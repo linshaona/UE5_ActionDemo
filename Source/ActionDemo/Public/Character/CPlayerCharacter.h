@@ -310,6 +310,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Death")
 	void RequestRespawn();
 
+	/** 复活表现（各端本地执行，复活 GameplayCue 调用）：退出布娃娃 + 播放起身蒙太奇（幂等，OnRep_Alive 兜底重复调用无害） */
+	UFUNCTION(BlueprintCallable, Category = "Death")
+	void PresentRevive();
+
 	/** 服务器定点复活（区域检查点归队用）：死亡状态由 PlayerState::ResetForRespawn 先行清除，这里负责传送、退出布娃娃、起身与广播 */
 	void RespawnAtTransform(const FTransform& SpawnTransform);
 

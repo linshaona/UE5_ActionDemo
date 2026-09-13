@@ -118,6 +118,8 @@ void ACCoopMatchGameMode::CheckArenaEnter()
 		return;
 	}
 
+	PushRegionResetCountdown();
+
 	const ACGameState* MatchGS = GetMatchState();
 	if (!MatchGS || MatchGS->GetMatchPhase() != EMatchPhase::WaitingForPlayers)
 	{
@@ -169,6 +171,20 @@ void ACCoopMatchGameMode::CheckArenaEnter()
 	}
 }
 
+void ACCoopMatchGameMode::PushRegionResetCountdown()
+{
+	// 0.5s 粒度推送剩余秒数（GameState 复制 + 广播全端）；0 时只推一次（值未变化在 GS 内被滤掉）
+	if (RegionResetEndTime <= 0.0)
+	{
+		return;
+	}
+	const float Remaining = FMath::Max(0.0f, static_cast<float>(RegionResetEndTime - GetWorld()->GetTimeSeconds()));
+	if (ACGameState* MatchGS = GetMatchState())
+	{
+		MatchGS->SetRegionResetCountdown(Remaining, RegionFailResetDelay);
+	}
+}
+
 void ACCoopMatchGameMode::StartCombat()
 {
 	Super::StartCombat();
@@ -187,6 +203,9 @@ void ACCoopMatchGameMode::HandlePlayerDeath(ACPlayerState* DeadPlayer)
 		{
 			MatchGS->SetMatchPhase(EMatchPhase::CoopDefeat);
 		}
+		// 重置倒计时：经 GameState 复制 + 广播到全端（结算控件读它显示重生倒计时）
+		RegionResetEndTime = GetWorld()->GetTimeSeconds() + RegionFailResetDelay;
+		PushRegionResetCountdown();
 		GetWorld()->GetTimerManager().SetTimer(
 			RegionResetTimerHandle,
 			FTimerDelegate::CreateWeakLambda(this, [this]()
@@ -295,6 +314,13 @@ void ACCoopMatchGameMode::HandleRegionCleared()
 		ReviveDeadPlayersAt(Region->ReviveSpawn);
 	}
 
+	// 区域通关即重置流程结束（防御：通关与失败倒计时理论上互斥）
+	RegionResetEndTime = 0.0;
+	if (ACGameState* MatchGS = GetMatchState())
+	{
+		MatchGS->SetRegionResetCountdown(0.0f, 0.0f);
+	}
+
 	UE_LOG(LogTemp, Display, TEXT("[Coop] 区域 %d 通关，推进到区域 %d"), CurrentRegionIndex, CurrentRegionIndex + 1);
 	CurrentRegionIndex++;
 
@@ -309,6 +335,13 @@ void ACCoopMatchGameMode::ResetCurrentRegion()
 {
 	UE_LOG(LogTemp, Display, TEXT("[Coop] 区域 %d 重置：全队在检查点复活"), CurrentRegionIndex);
 	DestroyCurrentBoss();
+
+	// 重置流程结束：清倒计时（阶段回 WaitingForPlayers 时结算控件随之隐藏）
+	RegionResetEndTime = 0.0;
+	if (ACGameState* MatchGS = GetMatchState())
+	{
+		MatchGS->SetRegionResetCountdown(0.0f, 0.0f);
+	}
 
 	if (const FCoopRegionInfo* Region = GetCurrentRegion())
 	{
@@ -337,6 +370,11 @@ void ACCoopMatchGameMode::ReviveDeadPlayersAt(const FTransform& SpawnTransform)
 		ACPlayerController* PC = Cast<ACPlayerController>(It->Get());
 		ACPlayerState* PS = Cast<ACPlayerState>(PC ? PC->PlayerState : nullptr);
 		UAbilitySystemComponent* ASC = PS ? PS->GetAbilitySystemComponent() : nullptr;
+		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] sweep %s: PC=%d PS=%d ASC=%d DeadTag=%d Spectating=%d"),
+			*GetNameSafe(PC),
+			PC ? 1 : 0, PS ? 1 : 0, ASC ? 1 : 0,
+			ASC ? ASC->GetTagCount(CTags::Status::Dead) : -1,
+			PC && PC->IsInState(NAME_Spectating) ? 1 : 0);
 		if (!PC || !PS || !ASC || !ASC->HasMatchingGameplayTag(CTags::Status::Dead))
 		{
 			continue;
@@ -345,6 +383,7 @@ void ACCoopMatchGameMode::ReviveDeadPlayersAt(const FTransform& SpawnTransform)
 	}
 	if (Dead.Num() == 0)
 	{
+		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] revive sweep found no dead players, skip"));
 		return;
 	}
 
@@ -381,6 +420,8 @@ void ACCoopMatchGameMode::ReviveDeadPlayersAt(const FTransform& SpawnTransform)
 			Character = Cast<ACPlayerCharacter>(Entry.ASC->GetAvatarActor());
 			if (Character)
 			{
+				UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] %s not possessed (spectating), re-possess corpse %s"),
+					*GetNameSafe(PC), *GetNameSafe(Character));
 				PC->Possess(Character);
 				// 旁观状态不在复制范围（AActor StateName 不复制）：两端显式切回 Playing
 				PC->ChangeState(NAME_Playing);

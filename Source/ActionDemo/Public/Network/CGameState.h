@@ -31,6 +31,8 @@ enum class EMatchPhase : uint8
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMatchPhaseChanged, EMatchPhase, NewPhase);
+/** 区域重置倒计时广播（值变化即推；服务器本端即时触发，客户端在 OnRep 时触发） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnRegionResetCountdownChanged, float, TimeRemaining, float, TotalDuration);
 
 /**
  * 联机对局状态（服务器权威 → 复制全端）
@@ -65,6 +67,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Match")
 	int32 GetCountdownSeconds() const { return CountdownSeconds; }
 
+	UFUNCTION(BlueprintPure, Category = "Match")
+	float GetRegionResetCountdown() const { return RegionResetCountdown; }
+
+	UFUNCTION(BlueprintPure, Category = "Match")
+	float GetRegionResetCountdownTotal() const { return RegionResetCountdownTotal; }
+
 	// -------------------------------------------------------------------
 	// 写入接口（仅服务器，由对局 GameMode 调用）
 	// -------------------------------------------------------------------
@@ -74,13 +82,23 @@ public:
 	void SetBossEnemy(ACBaseEnemyCharacter* InBoss);
 	void SetCountdownSeconds(int32 InSeconds);
 
+	/** 区域重置倒计时（仅服务器）：Remaining>0 = 全灭重来倒计时进行中；清零/结束由 GameMode 推 0 */
+	void SetRegionResetCountdown(float TimeRemaining, float TotalDuration);
+
 	/** 阶段变化广播（服务器本端即时触发；客户端在 OnRep 时触发） */
 	UPROPERTY(BlueprintAssignable)
 	FOnMatchPhaseChanged OnMatchPhaseChanged;
 
+	/** 区域重置倒计时广播（消费端绑定后需自行补读当前值，防错过早于绑定的变化） */
+	UPROPERTY(BlueprintAssignable)
+	FOnRegionResetCountdownChanged OnRegionResetCountdownChanged;
+
 protected:
 	UFUNCTION()
 	void OnRep_MatchPhase();
+
+	UFUNCTION()
+	void OnRep_RegionResetCountdown();
 
 	UPROPERTY(Replicated)
 	EMatchMode MatchMode = EMatchMode::Single;
@@ -96,4 +114,12 @@ protected:
 
 	UPROPERTY(Replicated)
 	int32 CountdownSeconds = 0;
+
+	/** 区域重置倒计时剩余秒数（0 = 无重置进行中）；经 OnRep 广播到全端 */
+	UPROPERTY(ReplicatedUsing = OnRep_RegionResetCountdown)
+	float RegionResetCountdown = 0.0f;
+
+	/** 倒计时总时长（RegionFailResetDelay，供消费端算百分比） */
+	UPROPERTY(Replicated)
+	float RegionResetCountdownTotal = 0.0f;
 };

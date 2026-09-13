@@ -52,11 +52,14 @@ void ACPlayerState::ResetForRespawn()
 	// 回满血（重生后的新 pawn PossessedBy 还会再走一次 InitializeAttributes 兜底）
 	if (UCBaseAttributeSet* BaseAS = Cast<UCBaseAttributeSet>(AttributeSet))
 	{
+		const float HealthBefore = BaseAS->GetHealth();
 		const float MaxHealth = BaseAS->GetMaxHealth();
 		if (MaxHealth > 0.0f)
 		{
 			AbilitySystemComponent->SetNumericAttributeBase(UCBaseAttributeSet::GetHealthAttribute(), MaxHealth);
 		}
+		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] ResetForRespawn HP %.1f -> %.1f (Max %.1f), DeadTag left=%d"),
+			HealthBefore, BaseAS->GetHealth(), MaxHealth, AbilitySystemComponent->GetTagCount(CTags::Status::Dead));
 	}
 }
 
