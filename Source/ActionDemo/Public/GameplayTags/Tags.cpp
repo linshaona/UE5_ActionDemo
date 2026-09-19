@@ -89,6 +89,8 @@ namespace CTags
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(NormalAttack,"CTags.Input.NormalAttack","Normal Attack Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(HeavyAttack,"CTags.Input.HeavyAttack","Heavy Attack Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(WaveAttack,"CTags.Input.WaveAttack","Wave Attack Tag");
+		UE_DEFINE_GAMEPLAY_TAG_COMMENT(DrinkHpPotion,"CTags.Input.DrinkHpPotion","Drink HP Potion Tag");
+		UE_DEFINE_GAMEPLAY_TAG_COMMENT(DrinkManaPotion,"CTags.Input.DrinkManaPotion","Drink Mana Potion Tag");
 
 		namespace State
 		{

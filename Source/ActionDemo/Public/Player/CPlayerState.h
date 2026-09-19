@@ -8,6 +8,10 @@
 #include "CPlayerState.generated.h"
 
 class UAttributeSet;
+
+/** 药水数量变化（服务端 setter 与客户端 OnRep 都会触发） */
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPotionCountChanged, int32, HpPotionCount, int32, ManaPotionCount);
+
 /**
  *
  */
@@ -20,6 +24,7 @@ public:
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	virtual UAttributeSet* GetAttributeSet() const { return AttributeSet; };
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void BeginPlay() override;
 
 	/** 联机队伍号：协作全员 0；PvP 对抗双方 0/1；敌人恒为 1（解析见 UCGameFunctionLibrary::GetActorTeamId） */
 	UFUNCTION(BlueprintPure, Category = "Network")
@@ -45,4 +50,54 @@ protected:
 	/** 联机队伍号（复制），对局 GameMode 分配 */
 	UPROPERTY(Replicated, VisibleInstanceOnly, Category = "Network")
 	int32 TeamId = 0;
+
+	// -------------------------------------------------------------------
+	// 药水（喝药回 HP/Mana）：数量挂 PlayerState 跨 pawn 存活，死亡不丢
+	// -------------------------------------------------------------------
+public:
+	/** 当前 HP 药数量 */
+	UFUNCTION(BlueprintPure, Category = "Potion")
+	int32 GetHpPotionCount() const { return HpPotionCount; }
+
+	/** 当前 Mana 药数量 */
+	UFUNCTION(BlueprintPure, Category = "Potion")
+	int32 GetManaPotionCount() const { return ManaPotionCount; }
+
+	/** 药水数量变化（服务端扣减与客户端 OnRep 都会广播，UI 监听此事件刷新） */
+	UPROPERTY(BlueprintAssignable, Category = "Potion")
+	FOnPotionCountChanged OnPotionCountChanged;
+
+	/** 服务器：喝一口 HP 药，数量>0 时扣 1 并返回 true */
+	UFUNCTION(BlueprintCallable, Category = "Potion")
+	bool ConsumeHpPotion();
+
+	/** 服务器：喝一口 Mana 药，数量>0 时扣 1 并返回 true */
+	UFUNCTION(BlueprintCallable, Category = "Potion")
+	bool ConsumeManaPotion();
+
+	/** 服务器：把两种药水补满到 DefaultPotionCount（复活时调用） */
+	void RefillPotions();
+
+protected:
+	/** 初始/回满的药水数量（BP_PlayerState 类默认值可改） */
+	UPROPERTY(EditDefaultsOnly, Category = "Potion")
+	int32 DefaultPotionCount = 2;
+
+	/** 当前 HP 药数量（复制） */
+	UPROPERTY(ReplicatedUsing = OnRep_HpPotionCount, BlueprintReadOnly, Category = "Potion")
+	int32 HpPotionCount = 0;
+
+	/** 当前 Mana 药数量（复制） */
+	UPROPERTY(ReplicatedUsing = OnRep_ManaPotionCount, BlueprintReadOnly, Category = "Potion")
+	int32 ManaPotionCount = 0;
+
+	UFUNCTION()
+	void OnRep_HpPotionCount();
+
+	UFUNCTION()
+	void OnRep_ManaPotionCount();
+
+	/** 服务器：统一数量入口，本地手动调 OnRep（standalone/listen server 上 OnRep 不自动执行） */
+	void SetHpPotionCount(const int32 NewCount);
+	void SetManaPotionCount(const int32 NewCount);
 };

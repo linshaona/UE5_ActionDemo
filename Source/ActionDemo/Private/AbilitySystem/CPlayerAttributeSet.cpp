@@ -33,6 +33,12 @@ void UCPlayerAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribut
 		const float EffectiveMax = (GetMaxStamina() > 0.0f) ? GetMaxStamina() : 100.0f;
 		NewValue = FMath::Clamp(NewValue, 0.0f, EffectiveMax);
 	}
+	// 限制 Mana 在 [0, MaxMana] 之间（喝药回蓝等 GE 不得溢出上限；MaxMana 未初始化时不截上限，避免把初始化值压到回退值）
+	else if (Attribute == GetManaAttribute())
+	{
+		const float EffectiveMax = (GetMaxMana() > 0.0f) ? GetMaxMana() : NewValue;
+		NewValue = FMath::Clamp(NewValue, 0.0f, EffectiveMax);
+	}
 }
 
 void UCPlayerAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data)

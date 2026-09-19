@@ -34,6 +34,16 @@ void ACPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(ACPlayerState, TeamId);
+	DOREPLIFETIME(ACPlayerState, HpPotionCount);
+	DOREPLIFETIME(ACPlayerState, ManaPotionCount);
+}
+
+void ACPlayerState::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// 开局按可配置默认值发药（在客户端不执行，数量以服务器复制为准）
+	RefillPotions();
 }
 
 void ACPlayerState::ResetForRespawn()
@@ -61,5 +71,69 @@ void ACPlayerState::ResetForRespawn()
 		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] ResetForRespawn HP %.1f -> %.1f (Max %.1f), DeadTag left=%d"),
 			HealthBefore, BaseAS->GetHealth(), MaxHealth, AbilitySystemComponent->GetTagCount(CTags::Status::Dead));
 	}
+
+	// 复活时药水回满（魂类原素瓶规则：单人 RequestRespawn 与合作 ReviveDeadPlayersAt 都经过这里）
+	RefillPotions();
+}
+
+bool ACPlayerState::ConsumeHpPotion()
+{
+	if (!HasAuthority() || HpPotionCount <= 0)
+	{
+		return false;
+	}
+	SetHpPotionCount(HpPotionCount - 1);
+	return true;
+}
+
+bool ACPlayerState::ConsumeManaPotion()
+{
+	if (!HasAuthority() || ManaPotionCount <= 0)
+	{
+		return false;
+	}
+	SetManaPotionCount(ManaPotionCount - 1);
+	return true;
+}
+
+void ACPlayerState::RefillPotions()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+	SetHpPotionCount(DefaultPotionCount);
+	SetManaPotionCount(DefaultPotionCount);
+}
+
+void ACPlayerState::SetHpPotionCount(const int32 NewCount)
+{
+	if (HpPotionCount == NewCount)
+	{
+		return;
+	}
+	HpPotionCount = NewCount;
+	// standalone/listen server 上属性改动不触发 OnRep，手动调用保证 UI 广播
+	OnRep_HpPotionCount();
+}
+
+void ACPlayerState::SetManaPotionCount(const int32 NewCount)
+{
+	if (ManaPotionCount == NewCount)
+	{
+		return;
+	}
+	ManaPotionCount = NewCount;
+	OnRep_ManaPotionCount();
+}
+
+void ACPlayerState::OnRep_HpPotionCount()
+{
+	OnPotionCountChanged.Broadcast(HpPotionCount, ManaPotionCount);
+}
+
+void ACPlayerState::OnRep_ManaPotionCount()
+{
+	OnPotionCountChanged.Broadcast(HpPotionCount, ManaPotionCount);
 }
 

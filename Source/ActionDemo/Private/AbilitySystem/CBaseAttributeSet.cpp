@@ -21,6 +21,18 @@ void UCBaseAttributeSet::GetLifetimeReplicatedProps(TArray<class FLifetimeProper
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, bAttributesInitialized, COND_None, REPNOTIFY_Always);
 }
 
+void UCBaseAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
+{
+	Super::PreAttributeChange(Attribute, NewValue);
+
+	// Health 截断到 [0, MaxHealth]：MaxHealth 尚未初始化（=0）时不做上限截断，避免初始化顺序把血量清零
+	if (Attribute == GetHealthAttribute())
+	{
+		const float EffectiveMax = (GetMaxHealth() > 0.0f) ? GetMaxHealth() : NewValue;
+		NewValue = FMath::Clamp(NewValue, 0.0f, EffectiveMax);
+	}
+}
+
 void UCBaseAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectModCallbackData& Data)
 {
 	Super::PostGameplayEffectExecute(Data);

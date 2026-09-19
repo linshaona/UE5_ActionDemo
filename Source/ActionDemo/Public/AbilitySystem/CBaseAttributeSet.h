@@ -31,6 +31,9 @@ public:
 	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
 	
 	virtual void PostGameplayEffectExecute(const struct FGameplayEffectModCallbackData& Data) override;
+
+	/** 数值截断：Health 不得溢出 [0, MaxHealth]（喝药回血等 GE 一律经过这里） */
+	virtual void PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue) override;
 	
 		
 	UPROPERTY(BlueprintAssignable)

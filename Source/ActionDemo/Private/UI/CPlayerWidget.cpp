@@ -2,11 +2,14 @@
 
 #include "UI/CPlayerWidget.h"
 #include "UI/CAttributeWidget.h"
+#include "UI/CPotionCountWidget.h"
 #include "AbilitySystemComponent.h"
 #include "Character/CPlayerCharacter.h"
 #include "Components/CCombatComponent.h"
 #include "Blueprint/WidgetTree.h"
+#include "GameFramework/Pawn.h"
 #include "GameplayTags/Tags.h"
+#include "Player/CPlayerState.h"
 #include "TimerManager.h"
 
 void UCPlayerWidget::NativeConstruct()
@@ -68,7 +71,28 @@ void UCPlayerWidget::InitializePlayerWidget(UAbilitySystemComponent* InASC, AAct
 		});
 	}
 
-	// 2. 绑定战斗组件的相关委托（如攻击模式改变）
+	// 2. 递归遍历所有 UCPotionCountWidget 子小部件并注入 PlayerState（药水数量显示）
+	if (InAvatarActor)
+	{
+		if (const APawn* AvatarPawn = Cast<APawn>(InAvatarActor))
+		{
+			if (ACPlayerState* PlayerState = Cast<ACPlayerState>(AvatarPawn->GetPlayerState()))
+			{
+				if (WidgetTree)
+				{
+					WidgetTree->ForEachWidget([PlayerState](UWidget* ChildWidget)
+					{
+						if (UCPotionCountWidget* PotionWidget = Cast<UCPotionCountWidget>(ChildWidget))
+						{
+							PotionWidget->InitFromPlayerState(PlayerState);
+						}
+					});
+				}
+			}
+		}
+	}
+
+	// 3. 绑定战斗组件的相关委托（如攻击模式改变）
 	if (ACPlayerCharacter* PlayerChar = Cast<ACPlayerCharacter>(InAvatarActor))
 	{
 		if (UCCombatComponent* CombatComp = PlayerChar->GetCombatComponent())
@@ -83,7 +107,7 @@ void UCPlayerWidget::InitializePlayerWidget(UAbilitySystemComponent* InASC, AAct
 		BP_OnPlayerWidgetInitialized(PlayerChar);
 	}
 
-	// 3. 注册 WaveAttack Cooldown Tag 监听
+	// 4. 注册 WaveAttack Cooldown Tag 监听
 	if (WaveAttackCooldownTagDelegateHandle.IsValid())
 	{
 		InASC->RegisterGameplayTagEvent(CTags::Cooldown::WaveAttack, EGameplayTagEventType::NewOrRemoved)

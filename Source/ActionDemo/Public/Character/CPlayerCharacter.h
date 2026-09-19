@@ -124,6 +124,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> SubAttackModeAction;
 
+	/** 喝 HP 药（IA 资产在 BP_PlayerCharacter 中赋值，键位在 IMC 中绑定） */
+	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<UInputAction> DrinkHpPotionAction;
+
+	/** 喝 Mana 药 */
+	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<UInputAction> DrinkManaPotionAction;
+
 	/** 体力自动恢复 GameplayEffect（将在初始化时自动施加） */
 	UPROPERTY(EditDefaultsOnly, Category = "Effects")
 	TSubclassOf<UGameplayEffect> GE_StaminaRegen;
@@ -271,6 +279,14 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoWaveAttack();
+
+	/** 喝 HP 药：按 Input.DrinkHpPotion tag 激活对应 GA */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoDrinkHpPotion();
+
+	/** 喝 Mana 药：按 Input.DrinkManaPotion tag 激活对应 GA */
+	UFUNCTION(BlueprintCallable, Category="Input")
+	virtual void DoDrinkManaPotion();
 
 	UFUNCTION(BlueprintCallable, Category="Input")
 	virtual void DoSprint();

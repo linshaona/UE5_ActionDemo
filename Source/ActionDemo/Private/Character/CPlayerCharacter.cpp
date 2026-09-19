@@ -436,6 +436,16 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 			EnhancedInputComponent->BindAction(WaveAttackAction, ETriggerEvent::Started, this, &ThisClass::WaveAttack);
 		}
 
+		// 喝药输入（IA 资产在 BP_PlayerCharacter 中赋值）
+		if (DrinkHpPotionAction)
+		{
+			EnhancedInputComponent->BindAction(DrinkHpPotionAction, ETriggerEvent::Started, this, &ThisClass::DoDrinkHpPotion);
+		}
+		if (DrinkManaPotionAction)
+		{
+			EnhancedInputComponent->BindAction(DrinkManaPotionAction, ETriggerEvent::Started, this, &ThisClass::DoDrinkManaPotion);
+		}
+
 		// Switch mode
 		EnhancedInputComponent->BindAction(AddAttackModeAction, ETriggerEvent::Started, this, &ThisClass::AddAttackMode);
 		EnhancedInputComponent->BindAction(SubAttackModeAction, ETriggerEvent::Started, this, &ThisClass::SubAttackMode);
@@ -650,6 +660,22 @@ void ACPlayerCharacter::DoWaveAttack()
 	if (CombatComp)
 	{
 		CombatComp->WaveAttack();
+	}
+}
+
+void ACPlayerCharacter::DoDrinkHpPotion()
+{
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		ASC->TryActivateAbilitiesByTag(FGameplayTagContainer{CTags::Input::DrinkHpPotion});
+	}
+}
+
+void ACPlayerCharacter::DoDrinkManaPotion()
+{
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		ASC->TryActivateAbilitiesByTag(FGameplayTagContainer{CTags::Input::DrinkManaPotion});
 	}
 }
 
