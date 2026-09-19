@@ -92,6 +92,10 @@
 		{
 			"Name": "GASToolsets",
 			"Enabled": true
+		},
+		{
+			"Name": "CascadeToNiagaraConverter",
+			"Enabled": true
 		}
 	]
 }
