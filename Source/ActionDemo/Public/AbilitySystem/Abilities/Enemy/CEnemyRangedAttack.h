@@ -1,0 +1,112 @@
+// make by linshao
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "AbilitySystem/Abilities/CBaseAbility.h"
+#include "Damage/CDamageTypes.h"
+#include "CEnemyRangedAttack.generated.h"
+
+class UAnimMontage;
+class UAbilityTask_PlayMontageAndWait;
+class UAbilityTask_WaitGameplayEvent;
+class UGameplayEffect;
+class ACProjectile;
+
+/**
+ * 敌人远程攻击技能 (仿 UCEnemyNormalAttack，命中结算替换为生成投射物)
+ *
+ * 流程：激活 → 监听生成事件 → 播放攻击蒙太奇 →
+ * 蒙太奇中的 UCSpawnProjectileNotify 关键帧触发 GameplayEvent → 生成 ACProjectile 弹道 →
+ * 弹道命中由 ACProjectile 内部走 UCCombatDamageLibrary::ApplyDamageEffect 统一结算。
+ */
+UCLASS()
+class ACTIONDEMO_API UCEnemyRangedAttack : public UCBaseAbility
+{
+	GENERATED_BODY()
+
+public:
+	UCEnemyRangedAttack();
+
+	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle,
+	                             const FGameplayAbilityActorInfo* ActorInfo,
+	                             const FGameplayAbilityActivationInfo ActivationInfo,
+	                             const FGameplayEventData* TriggerEventData) override;
+
+	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle,
+	                        const FGameplayAbilityActorInfo* ActorInfo,
+	                        const FGameplayAbilityActivationInfo ActivationInfo,
+	                        bool bReplicateEndAbility,
+	                        bool bWasCancelled) override;
+
+protected:
+	/** 接收来自 UCSpawnProjectileNotify 的生成事件 */
+	UFUNCTION()
+	void OnSpawnEventReceived(FGameplayEventData Payload);
+
+	/** 生成投射物结算（可通过蓝图重写定制弹道逻辑） */
+	UFUNCTION(BlueprintNativeEvent, Category = "Combat|Projectile")
+	void OnSpawnProjectile(const FGameplayEventData& Payload);
+	virtual void OnSpawnProjectile_Implementation(const FGameplayEventData& Payload);
+
+	// 蒙太奇状态回调
+	UFUNCTION()
+	void OnMontageCompleted();
+
+	UFUNCTION()
+	void OnMontageInterrupted();
+
+	UFUNCTION()
+	void OnMontageCancelled();
+
+	UFUNCTION()
+	void OnMontageBlendOut();
+
+public:
+	/** 攻击播放的蒙太奇（内含 UCSpawnProjectileNotify 关键帧） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Combat|Anim")
+	TObjectPtr<UAnimMontage> AttackMontage;
+
+	/** 生成的投射物 Actor 类（需为 ACProjectile 或其子类） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Projectile")
+	TSubclassOf<ACProjectile> ProjectileClass;
+
+	/** 发射骨骼/武器插槽名称 (NAME_None 则用角色位置+偏移) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Projectile")
+	FName SpawnSocketName = NAME_None;
+
+	/** 发射点相对角色的世界偏移 (插槽不存在或未配置时生效) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Projectile")
+	FVector SpawnOffset = FVector(60.0f, 0.0f, 50.0f);
+
+	/** 动作值基础伤害 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Damage")
+	float BaseDamage = 12.0f;
+
+	/** 削韧破防值 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Damage")
+	float PoiseDamage = 8.0f;
+
+	/** 攻击卡肉/顿帧时间 (秒) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Damage")
+	float HitStopDuration = 0.05f;
+
+	/** 受击硬直等级 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Damage")
+	EHitReactionLevel HitReactionLevel = EHitReactionLevel::Light;
+
+	/** 伤害结算应用的 GameplayEffect 类 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Damage")
+	TSubclassOf<UGameplayEffect> DamageEffectClass;
+
+	/** 监听生成投射物的 Tag (默认 CTags::Event::Combat::SpawnProjectile) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Tags")
+	FGameplayTag SpawnEventTag;
+
+private:
+	UPROPERTY()
+	TObjectPtr<UAbilityTask_PlayMontageAndWait> MontageTask;
+
+	UPROPERTY()
+	TObjectPtr<UAbilityTask_WaitGameplayEvent> WaitSpawnEventTask;
+};

@@ -128,6 +128,7 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Hit,"CTags.Event.Combat.Hit","Hit Event Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Miss,"CTags.Event.Combat.Miss","Miss Event Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SpawnSwordWave,"CTags.Event.Combat.SpawnSwordWave","Spawn Sword Wave Event Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SpawnProjectile,"CTags.Event.Combat.SpawnProjectile","Spawn Projectile Event Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodgeTriggered,"CTags.Event.Combat.PerfectDodgeTriggered","Perfect Dodge Triggered Event Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dead,"CTags.Event.Combat.Dead","Combat Death Event Tag");
 		}

@@ -135,6 +135,7 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Hit);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Miss);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SpawnSwordWave);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SpawnProjectile);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodgeTriggered);
 			// 死亡事件：由属性集在服务端血量归零时派发，EventMagnitude 携带致死伤害量
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dead);
