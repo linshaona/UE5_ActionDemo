@@ -7,8 +7,11 @@
 #include "AbilitySystem/CAbilitySystemComponent.h"
 #include "AbilitySystem/CBaseAttributeSet.h"
 #include "Components/CCombatComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/WidgetComponent.h"
 #include "Enemy/CBaseEnemyController.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "UI/CEnemyHealthBarWidget.h"
 #include "Utils/UCustomDefinition.h"
 
 
@@ -43,6 +46,13 @@ ACBaseEnemyCharacter::ACBaseEnemyCharacter()
 	AttributeSet = CreateDefaultSubobject<UCBaseAttributeSet>("AttributeSet");//这里后面换成敌人的attributeset
 
 	CombatComp = CreateDefaultSubobject<UCCombatComponent>(TEXT("CombatComponent"));
+
+	// 头顶血条组件（屏幕空间跟随头顶；血条绑定逻辑见 UCEnemyHealthBarWidget，由 BeginPlay 推送初始化）
+	HealthBarWidget = CreateDefaultSubobject<UWidgetComponent>(TEXT("HealthBarWidget"));
+	HealthBarWidget->SetupAttachment(GetCapsuleComponent());
+	HealthBarWidget->SetRelativeLocation(FVector(0.0f, 0.0f, 130.0f));
+	HealthBarWidget->SetWidgetSpace(EWidgetSpace::Screen);
+	HealthBarWidget->SetDrawSize(FVector2D(120.0f, 12.0f));
 }
 
 UAbilitySystemComponent* ACBaseEnemyCharacter::GetAbilitySystemComponent() const
@@ -94,6 +104,16 @@ void ACBaseEnemyCharacter::BeginPlay()
 		{
 			InitializeAttributes();
 			GiveStartupAbilities();
+		}
+	}
+
+	// 头顶血条：UMG 无 WidgetComponent→Owner 反查 API，由宿主主动推送初始化；
+	// 初始血量为 0/未同步时显示靠属性委托刷新自愈（服务端 InitializeAttributes / 客户端 OnRep 均会触发）
+	if (HealthBarWidget)
+	{
+		if (UCEnemyHealthBarWidget* Bar = Cast<UCEnemyHealthBarWidget>(HealthBarWidget->GetWidget()))
+		{
+			Bar->InitFromEnemy(this);
 		}
 	}
 }

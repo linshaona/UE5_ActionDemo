@@ -7,6 +7,7 @@
 #include "CBaseEnemyCharacter.generated.h"
 
 class UCCombatComponent;
+class UWidgetComponent;
 
 UCLASS()
 class ACTIONDEMO_API ACBaseEnemyCharacter : public ACBaseCharacter
@@ -41,6 +42,10 @@ private:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UCCombatComponent> CombatComp;
+
+	/** 头顶血条组件（WidgetClass 在各敌人蓝图中设为继承 UCEnemyHealthBarWidget 的 WBP；缺省为空则不显示） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UWidgetComponent> HealthBarWidget;
 
 protected:
 	/** 死亡后尸体留存时长（秒，服务端定时销毁；<=0 表示永久留存） */
