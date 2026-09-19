@@ -4,6 +4,7 @@
 
 #include "AbilitySystemGlobals.h"
 #include "AbilitySystemComponent.h"
+#include "Character/CBaseCharacter.h"
 #include "GameFramework/Character.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "TimerManager.h"
@@ -45,8 +46,12 @@ bool UCGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCu
 	// 1. 获取受击等级 (通过 RawMagnitude 传递)
 	const EHitReactionLevel ReactionLevel = static_cast<EHitReactionLevel>(FMath::RoundToInt(Parameters.RawMagnitude));
 
-	// 2. 解析受击蒙太奇
-	UAnimMontage* MontageToPlay = GetHitMontage(TargetCharacter, ReactionLevel);
+	// 2. 解析受击蒙太奇：击飞浮空中的目标跳过蒙太奇（会顶掉击飞位移的动画表现），
+	//    但顿帧反馈保留，维持打击感
+	const ACBaseCharacter* BaseTarget = Cast<ACBaseCharacter>(TargetCharacter);
+	const bool bSkipHitMontage = BaseTarget && BaseTarget->IsBeingLaunched();
+
+	UAnimMontage* MontageToPlay = bSkipHitMontage ? nullptr : GetHitMontage(TargetCharacter, ReactionLevel);
 	if (MontageToPlay)
 	{
 		// 3. 计算受击方向 (根据受击者前向与受击者指向攻击者的向量计算 4 方向 Section: F_0, B_180, F_L_90, F_R_90)

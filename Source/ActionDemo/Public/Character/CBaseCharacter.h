@@ -17,6 +17,7 @@ class UAbilitySystemComponent;
 class UWidgetComponent;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FASCInitialized,UAbilitySystemComponent*,ASC,UAttributeSet*,AS);
+DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnLaunchStateChanged, bool, bLaunched);
 UCLASS()
 class ACTIONDEMO_API ACBaseCharacter : public ACharacter,public IAbilitySystemInterface, public ICLockOnTargetInterface
 {
@@ -34,6 +35,10 @@ public:
 	
 	UPROPERTY(BlueprintAssignable)
 	FASCInitialized OnASCInitialized;
+
+	/** 击飞状态变化广播（服务端置位/落地清除与客户端 OnRep 各触发一次，供表现层/动画层响应） */
+	UPROPERTY(BlueprintAssignable)
+	FOnLaunchStateChanged OnLaunchStateChanged;
 protected:
 
 	virtual void BeginPlay() override;
@@ -59,6 +64,13 @@ private:
 	// 输入层守卫依赖该标记，初始必须为 true，防止属性初始化前的窗口期误拦输入
 	UPROPERTY(ReplicatedUsing = OnRep_Alive)
 	bool bAlive{true};
+
+	/** 击飞状态：由 ApplyKnockback 置位，落地(Landed)或死亡边沿解除；受击表现层据此静默受击蒙太奇 */
+	UPROPERTY(ReplicatedUsing = OnRep_IsBeingLaunched)
+	bool bIsBeingLaunched{false};
+
+	/** 统一状态翻转入口：跳过重复值并广播 OnLaunchStateChanged */
+	void SetBeingLaunched(bool bNewLaunched);
 
 	/** 锁定标记（Screen 空间跟随头顶，默认隐藏；WidgetClass 可在各角色蓝图中换成 WBP 子类） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI", meta = (AllowPrivateAccess = "true"))
@@ -96,6 +108,16 @@ public:
 
 	/** 从布娃娃恢复：还原碰撞/动画/移动状态与死亡前姿态（原地复活用，配合起身蒙太奇） */
 	void RecoverFromRagdoll();
+
+	/** 击飞状态查询（浮空期间受击表现层跳过受击蒙太奇，避免顶掉位移表现） */
+	UFUNCTION(BlueprintPure, Category="Combat|Launch")
+	bool IsBeingLaunched() const { return bIsBeingLaunched; }
+
+	/** 服务端置位击飞状态（UCCombatDamageLibrary::ApplyKnockback 调用；死亡目标忽略） */
+	void BeginLaunchState();
+
+	/** 击飞落地（服务端与拥有者客户端各触发一次）：削减残余水平速度并解除状态 */
+	virtual void Landed(const FHitResult& Hit) override;
 	
 protected:
 	
@@ -107,4 +129,7 @@ protected:
 	
 	UFUNCTION()
 	void OnRep_Alive();
+
+	UFUNCTION()
+	void OnRep_IsBeingLaunched();
 };

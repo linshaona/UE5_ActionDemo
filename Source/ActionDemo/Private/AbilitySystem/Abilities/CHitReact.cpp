@@ -4,6 +4,7 @@
 #include "AbilitySystem/Abilities/CHitReact.h"
 
 #include "AbilitySystemComponent.h"
+#include "Character/CBaseCharacter.h"
 #include "GameplayTags/Tags.h"
 #include "Utils/CGameFunctionLibrary.h"
 
@@ -63,6 +64,12 @@ void UCHitReact::OnGameplayEventReceived(FGameplayEventData Payload)
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
 
 	if (!ASC || ASC->HasMatchingGameplayTag(CTags::Status::Dead)) return;
+
+	// 击飞浮空期间不做受击逻辑（受击方向缓存等）：表现由击飞位移接管
+	if (const ACBaseCharacter* BaseAvatar = Cast<ACBaseCharacter>(GetAvatarActorFromActorInfo()))
+	{
+		if (BaseAvatar->IsBeingLaunched()) return;
+	}
 
 	const AActor* Avatar = GetAvatarActorFromActorInfo();
 	if (!Avatar) return;

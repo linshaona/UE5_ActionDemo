@@ -42,4 +42,14 @@ public:
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Combat|Feedback")
 	static void ApplyKnockback(AActor* Victim, const FVector& KnockbackDirection, float ImpulseStrength);
+
+	/**
+	 * 按受击等级施加击飞位移并置位击飞状态（服务端调用）
+	 * KnockUp 纵向挑飞、BlowAway 水平大击飞，其余等级不产生位移
+	 * @param Victim 受击目标
+	 * @param AttackDirection 击退方向（受击者被推离的方向，通常为 攻击者→受击者 的水平方向）
+	 * @param ReactionLevel 受击等级
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Combat|Feedback")
+	static void ApplyReactionLaunch(AActor* Victim, const FVector& AttackDirection, EHitReactionLevel ReactionLevel);
 };

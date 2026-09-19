@@ -3,6 +3,7 @@
 #include "Damage/CCombatDamageLibrary.h"
 #include "AbilitySystemGlobals.h"
 #include "AbilitySystemComponent.h"
+#include "Character/CBaseCharacter.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
@@ -100,6 +101,14 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 	// 死亡 Cue 已接管表现层，此刻再播受击蒙太奇会在同一动画槽位上顶掉死亡蒙太奇
 	const bool bKillingBlow = TargetASC->HasMatchingGameplayTag(CTags::Status::Dead);
 
+	// 3.5 【击飞类受击】服务端施加击飞位移并置位击飞状态（须先于受击 Cue 执行，
+	// 使 Cue 端的蒙太奇静默检查能读到最新状态）。致死一击交给布娃娃表现，不再击飞
+	if (!bKillingBlow)
+	{
+		const FVector LaunchDirection = (TargetActor->GetActorLocation() - SourceActor->GetActorLocation()).GetSafeNormal2D();
+		ApplyReactionLaunch(TargetActor, LaunchDirection, DamageParams.HitReaction);
+	}
+
 	// 4. 触发受击与卡肉表现 GameplayCue (广播给全端: Server, AutonomousProxy, SimulatedProxy)
 	if (!bKillingBlow && (DamageParams.HitReaction != EHitReactionLevel::None || DamageParams.HitStopDuration > 0.0f))
 	{
@@ -151,13 +160,41 @@ void UCCombatDamageLibrary::ApplyKnockback(AActor* Victim, const FVector& Knockb
 {
 	if (!Victim || ImpulseStrength <= 0.0f) return;
 
-	if (ACharacter* Char = Cast<ACharacter>(Victim))
-	{
-		FVector LaunchDir = KnockbackDirection.GetSafeNormal();
-		// 略微带有一点向上抛起的分量，增强打击感
-		LaunchDir.Z = FMath::Max(LaunchDir.Z, 0.2f);
-		LaunchDir.Normalize();
+	ACharacter* Char = Cast<ACharacter>(Victim);
+	if (!Char) return;
 
-		Char->LaunchCharacter(LaunchDir * ImpulseStrength, true, true);
+	// 击飞状态置位（复制到各端，受击表现层据此静默受击蒙太奇）
+	if (ACBaseCharacter* BaseChar = Cast<ACBaseCharacter>(Victim))
+	{
+		BaseChar->BeginLaunchState();
+	}
+
+	FVector LaunchDir = KnockbackDirection.GetSafeNormal();
+	// 略微带有一点向上抛起的分量，增强打击感
+	LaunchDir.Z = FMath::Max(LaunchDir.Z, 0.2f);
+	LaunchDir.Normalize();
+
+	Char->LaunchCharacter(LaunchDir * ImpulseStrength, true, true);
+}
+
+void UCCombatDamageLibrary::ApplyReactionLaunch(AActor* Victim, const FVector& AttackDirection, EHitReactionLevel ReactionLevel)
+{
+	if (!Victim) return;
+
+	// 击退沿 攻击者→受击者 的水平方向推离
+	const FVector Dir = AttackDirection.GetSafeNormal2D();
+
+	switch (ReactionLevel)
+	{
+	case EHitReactionLevel::KnockUp:
+		// 纵向挑飞：向上为主、少量水平退离，浮空期可被追击
+		ApplyKnockback(Victim, Dir * 0.35f + FVector::UpVector, 650.0f);
+		break;
+	case EHitReactionLevel::BlowAway:
+		// 水平大击飞：低抛物线向后翻滚
+		ApplyKnockback(Victim, Dir + FVector::UpVector * 0.4f, 850.0f);
+		break;
+	default:
+		break;
 	}
 }

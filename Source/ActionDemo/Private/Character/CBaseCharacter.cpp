@@ -157,6 +157,9 @@ void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeCha
 				GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
 				*GetNameSafe(this));
 			SetAlive(false);
+			// 死亡即解除击飞状态：浮空中被打死时状态可能永远等不到落地，
+			// 残留的 true 会让复活后的受击蒙太奇被误静默
+			SetBeingLaunched(false);
 			OnDied();
 		}
 	}
@@ -166,6 +169,7 @@ void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeCha
 			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
 			*GetNameSafe(this));
 		SetAlive(true);
+		SetBeingLaunched(false);
 	}
 }
 
@@ -184,8 +188,9 @@ void ACBaseCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComp
 void ACBaseCharacter::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	
+
 	DOREPLIFETIME(ACBaseCharacter, bAlive);
+	DOREPLIFETIME(ACBaseCharacter, bIsBeingLaunched);
 }
 
 UAbilitySystemComponent* ACBaseCharacter::GetAbilitySystemComponent() const
@@ -263,6 +268,53 @@ void ACBaseCharacter::RecoverFromRagdoll()
 }
 
 
+
+void ACBaseCharacter::SetBeingLaunched(bool bNewLaunched)
+{
+	if (bIsBeingLaunched == bNewLaunched)
+	{
+		return;
+	}
+
+	bIsBeingLaunched = bNewLaunched;
+	OnLaunchStateChanged.Broadcast(bNewLaunched);
+}
+
+void ACBaseCharacter::BeginLaunchState()
+{
+	// 击飞置位只在服务端发生（ApplyDamageEffect 伤害结算路径）；死亡目标忽略，
+	// 表现层由死亡 GameplayCue/布娃娃接管
+	if (!bAlive)
+	{
+		return;
+	}
+
+	SetBeingLaunched(true);
+}
+
+void ACBaseCharacter::Landed(const FHitResult& Hit)
+{
+	Super::Landed(Hit);
+
+	if (!bIsBeingLaunched)
+	{
+		return;
+	}
+
+	// 落地削减残余水平速度，避免击飞落地后长距离滑步；状态解除后受击蒙太奇恢复
+	if (UCharacterMovementComponent* CMC = GetCharacterMovement())
+	{
+		CMC->Velocity.X *= 0.25f;
+		CMC->Velocity.Y *= 0.25f;
+	}
+	SetBeingLaunched(false);
+}
+
+void ACBaseCharacter::OnRep_IsBeingLaunched()
+{
+	// 值已由复制写入（模拟代理端不会本地跑 Landed），这里只补广播
+	OnLaunchStateChanged.Broadcast(bIsBeingLaunched);
+}
 
 void ACBaseCharacter::OnRep_Alive()
 {
