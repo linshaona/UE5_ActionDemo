@@ -5,10 +5,13 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystem/CBaseAttributeSet.h"
+#include "AbilitySystem/GameplayEffect/CKnockdownState.h"
+#include "Animation/AnimInstance.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "GameplayAbilitySpec.h"
+#include "GameplayTags/Tags.h"
 #include "MaterialStatsCommon.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Net/UnrealNetwork.h"
@@ -27,6 +30,13 @@ ACBaseCharacter::ACBaseCharacter(const FObjectInitializer& ObjectInitializer): S
 {
 
 	PrimaryActorTick.bCanEverTick = false;
+
+	// 击飞表现 cue 兜底标签（父标签本身无 cue 资产；玩家/敌人子类构造函数覆写为各自子标签）
+	KnockupCueTag = CTags::GameplayCue::Combat::Knockup;
+
+	// 击飞技能锁 GE 默认载体：C++ 类自配置（Infinite 时长 + 授予 Knockdown tag），各角色 BP 零配置，
+	// 特殊角色可在 BP 的 Combat|Launch 分类下覆盖
+	KnockdownStateEffect = UCKnockdownState::StaticClass();
 
 	//更新和刷新骨骼变化
 	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
@@ -160,6 +170,10 @@ void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeCha
 			// 死亡即解除击飞状态：浮空中被打死时状态可能永远等不到落地，
 			// 残留的 true 会让复活后的受击蒙太奇被误静默
 			SetBeingLaunched(false);
+			// 死亡顺带清击飞表现缓存与技能锁（无限时长 GE 不会定时到期，这是兜底之一）
+			ActiveKnockupMontage = nullptr;
+			ActiveKnockupGetupMontage = nullptr;
+			ClearKnockdownState();
 			OnDied();
 		}
 	}
@@ -170,6 +184,8 @@ void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeCha
 			*GetNameSafe(this));
 		SetAlive(true);
 		SetBeingLaunched(false);
+		// 复活顺带清可能残留的击飞技能锁
+		ClearKnockdownState();
 	}
 }
 
@@ -264,10 +280,70 @@ void ACBaseCharacter::RecoverFromRagdoll()
 	{
 		CMC->SetMovementMode(MOVE_Walking);
 		CMC->Velocity = FVector::ZeroVector;
+		// 空中死亡时 CMC 进 MOVE_None、Landed 不再触发：复活兜底恢复空中刹车，
+		// 否则击飞残留的 0 刹车会让复活后的普通跳跃丢失滞空阻尼
+		CMC->BrakingDecelerationFalling = PreLaunchBrakingDeceleration;
+	}
+
+	// 空中死亡会让击飞状态卡在 true（无 Landed、模拟端也无 OnRep false 沿），此处置位；
+	// 正常复活时本就不在击飞态，这是无操作。SetBeingLaunched(false) 内的 FinishKnockupMontage
+	// 有 Montage_IsActive 守卫，复活时蒙太奇早已结束，只走告警日志
+	if (bIsBeingLaunched)
+	{
+		SetBeingLaunched(false);
 	}
 }
 
 
+
+namespace
+{
+	// [Knockup][Tick] 击飞全过程采样（纯诊断，不改行为）：每 0.05s 记录 位置/速度/PendingLaunch/
+	// 动画冻结率/当前蒙太奇与位置，链式单次定时器自续，最长 4s 自动停止
+	void KnockupTickLogStep(TWeakObjectPtr<ACBaseCharacter> InSelf, double InStartReal);
+	void KnockupTickLogStep(TWeakObjectPtr<ACBaseCharacter> InSelf, double InStartReal)
+	{
+		ACBaseCharacter* Char = InSelf.Get();
+		if (!Char || (FPlatformTime::Seconds() - InStartReal) > 4.0)
+		{
+			return;
+		}
+
+		float AnimRate = -1.f;
+		float MontPos = -1.f;
+		FString MontName(TEXT("None"));
+		if (const USkeletalMeshComponent* Mesh = Char->GetMesh())
+		{
+			AnimRate = Mesh->GlobalAnimRateScale;
+			if (const UAnimInstance* Anim = Mesh->GetAnimInstance())
+			{
+				if (UAnimMontage* CurMontage = Anim->GetCurrentActiveMontage())
+				{
+					MontName = CurMontage->GetName();
+					MontPos = Anim->Montage_GetPosition(CurMontage);
+				}
+			}
+		}
+
+		const FVector Pos = Char->GetActorLocation();
+		const UCharacterMovementComponent* CMC = Char->GetCharacterMovement();
+		const FVector Vel = CMC ? CMC->Velocity : FVector::ZeroVector;
+		const FVector Pending = CMC ? CMC->PendingLaunchVelocity : FVector::ZeroVector;
+
+		UE_LOG(LogTemp, Display, TEXT("[Knockup][Tick] %s launch=%d pos=(%.0f,%.0f,%.0f) vel=(%.0f,%.0f,%.0f) pending=(%.0f,%.0f,%.0f) animRate=%.2f montage=%s@%.2f"),
+			*Char->GetName(), Char->IsBeingLaunched() ? 1 : 0,
+			Pos.X, Pos.Y, Pos.Z, Vel.X, Vel.Y, Vel.Z,
+			Pending.X, Pending.Y, Pending.Z, AnimRate, *MontName, MontPos);
+
+		FTimerHandle StepHandle;
+		Char->GetWorldTimerManager().SetTimer(StepHandle,
+			FTimerDelegate::CreateWeakLambda(Char, [InSelf, InStartReal]()
+			{
+				KnockupTickLogStep(InSelf, InStartReal);
+			}),
+			0.05f, false);
+	}
+}
 
 void ACBaseCharacter::SetBeingLaunched(bool bNewLaunched)
 {
@@ -276,19 +352,51 @@ void ACBaseCharacter::SetBeingLaunched(bool bNewLaunched)
 		return;
 	}
 
+	UE_LOG(LogTemp, Display, TEXT("[Knockup] %s SetBeingLaunched %d->%d"), *GetName(), bIsBeingLaunched ? 1 : 0, bNewLaunched ? 1 : 0);
+
 	bIsBeingLaunched = bNewLaunched;
 	OnLaunchStateChanged.Broadcast(bNewLaunched);
+
+	// 击飞期间临时清零空中刹车：BrakingDecelerationFalling(默认模板1500)会在滞空无输入时刹死水平速度，
+	// 把向后击飞的抛物线退化成原地直上直下。LaunchCharacter 延迟到下一帧 CMC tick 才进物理，
+	// 本处同帧更早执行，首帧滞空即为无刹车状态。转变沿触发（同值守卫挡住空中二段击飞的重复保存）
+	if (UCharacterMovementComponent* CMC = GetCharacterMovement())
+	{
+		if (bNewLaunched)
+		{
+			PreLaunchBrakingDeceleration = CMC->BrakingDecelerationFalling;
+			CMC->BrakingDecelerationFalling = 0.f;
+		}
+		else
+		{
+			CMC->BrakingDecelerationFalling = PreLaunchBrakingDeceleration;
+		}
+	}
+
+	// 诊断：起飞瞬间开始全程采样（速度衰减/动画冻结/蒙太奇推进一目了然）
+	if (bNewLaunched)
+	{
+		KnockupTickLogStep(TWeakObjectPtr<ACBaseCharacter>(this), FPlatformTime::Seconds());
+	}
+
+	// 落地：击飞蒙太奇从滞空 Loop 段跳到落地 End 段（模拟端经 OnRep 单独触发）
+	if (!bNewLaunched)
+	{
+		FinishKnockupMontage();
+	}
 }
 
 void ACBaseCharacter::BeginLaunchState()
 {
-	// 击飞置位只在服务端发生（ApplyDamageEffect 伤害结算路径）；死亡目标忽略，
+	// 击飞状态置位（UCGC_Knockup 表现层各端本地调用，服务器值随后复制对齐）；死亡目标忽略，
 	// 表现层由死亡 GameplayCue/布娃娃接管
 	if (!bAlive)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[Knockup] %s 已死亡,BeginLaunchState 跳过"), *GetName());
 		return;
 	}
 
+	UE_LOG(LogTemp, Display, TEXT("[Knockup] %s BeginLaunchState 置位"), *GetName());
 	SetBeingLaunched(true);
 }
 
@@ -301,12 +409,39 @@ void ACBaseCharacter::Landed(const FHitResult& Hit)
 		return;
 	}
 
+	// 落在其他角色头顶：不算落地，向头顶外弹开重新滞空（否则会像踩地板一样在敌人头上
+	// 落地起身，甚至随敌人移动"骑"在头上）。保持击飞态（蒙太奇留在 Loop 段、刹车保持清零），
+	// 直到落到真实地面。不改碰撞通道——忽略 Pawn 会让击飞中角色无法被武器 trace 命中
+	if (const AActor* FloorActor = Hit.GetActor())
+	{
+		if (FloorActor != this && Cast<APawn>(FloorActor))
+		{
+			FVector BounceDir = (GetActorLocation() - FloorActor->GetActorLocation()).GetSafeNormal2D();
+			if (BounceDir.IsNearlyZero())
+			{
+				BounceDir = -GetActorForwardVector().GetSafeNormal2D();
+			}
+			UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 落在角色[%s]头顶,弹开重新滞空"), *GetName(), *FloorActor->GetName());
+			LaunchCharacter(BounceDir * GetKnockupHorizontalSpeed() * 0.6f + FVector::UpVector * GetKnockupZVelocity() * 0.5f, true, true);
+			return;
+		}
+	}
+
+	// 诊断：落地位置+速度（与 Launch 日志的位置差 = 击飞水平位移，判定轨迹是直线还是抛物线）
+	if (UCharacterMovementComponent* LandedCMC = GetCharacterMovement())
+	{
+		UE_LOG(LogTemp, Display, TEXT("[Knockup] %s Landed数据: 位置=(%.0f,%.0f,%.0f) 速度=(%.0f,%.0f,%.0f)"),
+			*GetName(), GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z,
+			LandedCMC->Velocity.X, LandedCMC->Velocity.Y, LandedCMC->Velocity.Z);
+	}
+
 	// 落地削减残余水平速度，避免击飞落地后长距离滑步；状态解除后受击蒙太奇恢复
 	if (UCharacterMovementComponent* CMC = GetCharacterMovement())
 	{
 		CMC->Velocity.X *= 0.25f;
 		CMC->Velocity.Y *= 0.25f;
 	}
+	UE_LOG(LogTemp, Display, TEXT("[Knockup] %s Landed 触发,解除击飞状态"), *GetName());
 	SetBeingLaunched(false);
 }
 
@@ -314,6 +449,96 @@ void ACBaseCharacter::OnRep_IsBeingLaunched()
 {
 	// 值已由复制写入（模拟代理端不会本地跑 Landed），这里只补广播
 	OnLaunchStateChanged.Broadcast(bIsBeingLaunched);
+
+	// 模拟端落地信号：与服务器/拥有者的 Landed 路径对齐，击飞蒙太奇跳落地段
+	if (!bIsBeingLaunched)
+	{
+		// 落地恢复空中刹车（模拟端没有 Landed，与 SetBeingLaunched(false) 路径对齐）
+		if (UCharacterMovementComponent* CMC = GetCharacterMovement())
+		{
+			CMC->BrakingDecelerationFalling = PreLaunchBrakingDeceleration;
+		}
+		FinishKnockupMontage();
+	}
+}
+
+void ACBaseCharacter::SetKnockdownEffectHandle(const FActiveGameplayEffectHandle& Handle)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	KnockdownEffectHandle = Handle;
+
+	// 超时兜底：正常流程由起身蒙太奇末尾 UCNotify_KnockupRecover 解锁，Timer 只防
+	// 蒙太奇异常中断（布娃娃切换等）导致的永久锁死，正常永远走不到
+	GetWorldTimerManager().SetTimer(KnockdownUnlockTimerHandle, this, &ACBaseCharacter::ClearKnockdownState, 8.0f, false);
+}
+
+void ACBaseCharacter::ClearKnockdownState()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	GetWorldTimerManager().ClearTimer(KnockdownUnlockTimerHandle);
+
+	if (KnockdownEffectHandle.IsValid())
+	{
+		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+		{
+			ASC->RemoveActiveGameplayEffect(KnockdownEffectHandle);
+		}
+		KnockdownEffectHandle.Invalidate();
+	}
+}
+
+void ACBaseCharacter::CacheLaunchedMontages(UAnimMontage* InMontage, UAnimMontage* InGetupMontage)
+{
+	// 各端本地缓存本次击飞表现（cue 全端执行，信号天然同步）；引用过期无害，
+	// FinishKnockupMontage 有 Montage_IsActive 守卫
+	UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 缓存蒙太奇: 击飞=%s, 起身=%s"),
+		*GetName(), *GetNameSafe(InMontage), *GetNameSafe(InGetupMontage));
+	ActiveKnockupMontage = InMontage;
+	ActiveKnockupGetupMontage = InGetupMontage;
+}
+
+float ACBaseCharacter::GetKnockupHorizontalSpeed() const
+{
+	return KnockupHorizontalSpeed;
+}
+
+float ACBaseCharacter::GetKnockupZVelocity() const
+{
+	return KnockupZVelocity;
+}
+
+void ACBaseCharacter::FinishKnockupMontage()
+{
+	UAnimMontage* Montage = ActiveKnockupMontage;
+	if (!Montage)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Knockup] %s FinishKnockupMontage: ActiveKnockupMontage 为空,无法跳落地段"), *GetName());
+		return;
+	}
+
+	USkeletalMeshComponent* MeshComp = GetMesh();
+	UAnimInstance* AnimInstance = MeshComp ? MeshComp->GetAnimInstance() : nullptr;
+	if (AnimInstance && AnimInstance->Montage_IsActive(Montage))
+	{
+		// 滞空 Loop 自循环中，跳到落地段；End 段末尾的 UCNotify_PlayGetup 触发起身蒙太奇
+		// 诊断：跳段前位置 vs 蒙太奇总长——若跳段前已越过 End 段，说明 Loop 自循环失效
+		UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 击飞蒙太奇[%s]跳到 End 落地段 (跳段前位置=%.2f, 蒙太奇总长=%.2f)"),
+			*GetName(), *Montage->GetName(), AnimInstance->Montage_GetPosition(Montage), Montage->GetPlayLength());
+		AnimInstance->Montage_JumpToSection(CKnockupSections::End, Montage);
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Knockup] %s FinishKnockupMontage: 蒙太奇[%s]不在播放中,跳过跳段(AnimInstance=%s)"),
+			*GetName(), *Montage->GetName(), *GetNameSafe(AnimInstance));
+	}
 }
 
 void ACBaseCharacter::OnRep_Alive()

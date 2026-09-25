@@ -51,6 +51,10 @@ struct FWaveAttackStepConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WaveAttack")
 	EHitReactionLevel HitReactionLevel = EHitReactionLevel::Light;
 
+	/** 击飞强度挡位（仅本段受击等级为 KnockUp/BlowAway 时显示） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WaveAttack", meta = (EditCondition = "HitReactionLevel == EHitReactionLevel::KnockUp || HitReactionLevel == EHitReactionLevel::BlowAway", EditConditionHides))
+	EKnockupTier KnockupTier = EKnockupTier::Medium;
+
 	/** 相比 BaseCooldown 的额外技能冷却时间（秒） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WaveAttack")
 	float ExtraCooldown = 0.0f;

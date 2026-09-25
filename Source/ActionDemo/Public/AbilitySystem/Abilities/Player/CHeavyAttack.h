@@ -144,6 +144,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Damage")
 	EHitReactionLevel FullyChargedHitReaction = EHitReactionLevel::KnockDown;
 
+	/** 击飞强度挡位（任一阶段受击等级为 KnockUp/BlowAway 时显示，作用于触发击飞的那一击） */
+	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Damage", meta = (EditCondition = "UnchargedHitReaction == EHitReactionLevel::KnockUp || UnchargedHitReaction == EHitReactionLevel::BlowAway || FullyChargedHitReaction == EHitReactionLevel::KnockUp || FullyChargedHitReaction == EHitReactionLevel::BlowAway", EditConditionHides))
+	EKnockupTier KnockupTier = EKnockupTier::Medium;
+
 	/**
 	 * 伤害计算与修正预留虚函数 (C++ / 蓝图均可覆写)
 	 * @param CurrentEnergy 释放瞬间最终积攒的能量

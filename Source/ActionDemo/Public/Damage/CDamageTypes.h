@@ -25,6 +25,51 @@ enum class EHitReactionLevel : uint8
 };
 
 /**
+ * 击飞强度挡位（攻击 GA 在受击等级为 KnockUp/BlowAway 时选择，
+ * 决定本次击飞物理力度相对受击者基础配置的倍率，中挡 = 原配置手感）
+ */
+UENUM(BlueprintType)
+enum class EKnockupTier : uint8
+{
+	Small   UMETA(DisplayName = "Small (小击飞)"),
+	Medium  UMETA(DisplayName = "Medium (中击飞/默认)"),
+	Large   UMETA(DisplayName = "Large (大击飞)")
+};
+
+/**
+ * 击飞挡位速度倍率（中挡 = 1.0 即受击者基础配置手感；数值写死在此处，调手感改代码）。
+ * 同时作用于水平与垂直分量，只影响击飞位移，不耦合伤害/破韧/顿帧
+ */
+namespace CKnockupTiers
+{
+	constexpr float SmallMultiplier = 0.6f;
+	constexpr float MediumMultiplier = 1.0f;
+	constexpr float LargeMultiplier = 1.5f;
+
+	constexpr float GetMultiplier(const EKnockupTier Tier)
+	{
+		switch (Tier)
+		{
+		case EKnockupTier::Small:  return SmallMultiplier;
+		case EKnockupTier::Large:  return LargeMultiplier;
+		case EKnockupTier::Medium:
+		default:                   return MediumMultiplier;
+		}
+	}
+}
+
+/**
+ * 击飞蒙太奇段名约定（UCGC_Knockup 播放 Start 段，落地跳 End 段；
+ * Start→Loop 与 Loop→Loop 的自循环衔接在蒙太奇资产的 CompositeSections 内配置）
+ */
+namespace CKnockupSections
+{
+	constexpr const TCHAR* Start = TEXT("Start");
+	constexpr const TCHAR* Loop = TEXT("Loop");
+	constexpr const TCHAR* End = TEXT("End");
+}
+
+/**
  * 大击杀死亡的致死伤害阈值：致死伤害 >= 该值，或致死一击的受击等级 >= Heavy 时，
  * 死亡表现按大击杀死亡 (Large Death, AM_Large_Death) 处理（见 UCBaseAttributeSet::TryTriggerDeath）
  */
@@ -75,6 +120,10 @@ struct ACTIONDEMO_API FCDamageEffectParams
 	UPROPERTY(BlueprintReadWrite, Category = "Damage|Feedback")
 	EHitReactionLevel HitReaction = EHitReactionLevel::Light;
 
+	/** 击飞强度挡位 (仅 HitReaction 为 KnockUp/BlowAway 时生效，倍率乘入击飞水平/垂直速度) */
+	UPROPERTY(BlueprintReadWrite, Category = "Damage|Feedback")
+	EKnockupTier KnockupTier = EKnockupTier::Medium;
+
 	/** 统一使用的基础伤害 GE 类 (通常全局配置统一的 GE_Damage_Base) */
 	UPROPERTY(BlueprintReadWrite, Category = "Damage|GAS")
 	TSubclassOf<UGameplayEffect> DamageEffectClass = nullptr;
@@ -88,6 +137,7 @@ struct ACTIONDEMO_API FCDamageEffectParams
 		, HitStopDuration(0.05f)
 		, HitStopTimeDilation(0.05f)
 		, HitReaction(EHitReactionLevel::Light)
+		, KnockupTier(EKnockupTier::Medium)
 		, DamageEffectClass(nullptr)
 	{
 	}

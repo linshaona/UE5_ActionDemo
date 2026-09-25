@@ -4,7 +4,9 @@
 
 #include "CoreMinimal.h"
 #include "AbilitySystemInterface.h"
+#include "ActiveGameplayEffectHandle.h"
 #include "AttributeSet.h"
+#include "Engine/TimerHandle.h"
 #include "Damage/CDamageTypes.h"
 #include "GameFramework/Character.h"
 #include "Interfaces/CLockOnTargetInterface.h"
@@ -15,6 +17,7 @@ class UGameplayEffect;
 class UGameplayAbility;
 class UAbilitySystemComponent;
 class UWidgetComponent;
+class UAnimMontage;
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FASCInitialized,UAbilitySystemComponent*,ASC,UAttributeSet*,AS);
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnLaunchStateChanged, bool, bLaunched);
@@ -65,7 +68,7 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_Alive)
 	bool bAlive{true};
 
-	/** 击飞状态：由 ApplyKnockback 置位，落地(Landed)或死亡边沿解除；受击表现层据此静默受击蒙太奇 */
+	/** 击飞状态：由 UCGC_Knockup 表现层各端置位，落地(Landed/OnRep)解除；受击表现层据此静默受击蒙太奇 */
 	UPROPERTY(ReplicatedUsing = OnRep_IsBeingLaunched)
 	bool bIsBeingLaunched{false};
 
@@ -113,12 +116,86 @@ public:
 	UFUNCTION(BlueprintPure, Category="Combat|Launch")
 	bool IsBeingLaunched() const { return bIsBeingLaunched; }
 
-	/** 服务端置位击飞状态（UCCombatDamageLibrary::ApplyKnockback 调用；死亡目标忽略） */
+	/** 置位击飞状态（UCGC_Knockup 表现层各端调用；死亡目标忽略） */
 	void BeginLaunchState();
 
+	/** 记录击飞技能锁 GE 句柄（仅服务端生效）并启动超时兜底 Timer（正常流程由起身蒙太奇末尾 UCNotify_KnockupRecover 解锁） */
+	void SetKnockdownEffectHandle(const FActiveGameplayEffectHandle& Handle);
+
+	/** 解除击飞技能锁（仅服务端生效）：移除锁 GE、清兜底 Timer；无锁时空操作。起身 Notify/死亡/复活/超时统一入口 */
+	void ClearKnockdownState();
+
+	//~ 击飞表现：蒙太奇配置在每角色类型的 UCGC_Knockup cue 资产中（GC_Combat_Knockup_Player/Enemy
+	//~ /未来的 Boss），伤害库按角色的 KnockupCueTag 派发；cue 各端播放时把蒙太奇回写到下方
+	//~ 运行时缓存，落地跳段与 UCNotify_PlayGetup 读的都是"正在播的"而非配置
+	/** 击飞表现 Cue 标签（每角色类型一张 cue 资产；C++ 子类构造函数给默认，蓝图可改） */
+	UFUNCTION(BlueprintPure, Category = "Combat|Launch")
+	FGameplayTag GetKnockupCueTag() const { return KnockupCueTag; }
+
+	/** 各端缓存本次击飞表现（UCGC_Knockup 播放时回写，非配置项） */
+	void CacheLaunchedMontages(UAnimMontage* InMontage, UAnimMontage* InGetupMontage);
+
+	/** 当前击飞蒙太奇（运行时缓存，落地跳 End 段用） */
+	UFUNCTION(BlueprintPure, Category = "Combat|Launch")
+	UAnimMontage* GetActiveKnockupMontage() const { return ActiveKnockupMontage; }
+
+	/** 当前起身蒙太奇（运行时缓存，End 段末尾 UCNotify_PlayGetup 播放用） */
+	UFUNCTION(BlueprintPure, Category = "Combat|Launch")
+	UAnimMontage* GetActiveKnockupGetupMontage() const { return ActiveKnockupGetupMontage; }
+
+	/** 击飞向后水平初速（方向 = 攻击者→受击者 水平向，即受击者向身后飞去） */
+	UFUNCTION(BlueprintPure, Category = "Combat|Launch")
+	virtual float GetKnockupHorizontalSpeed() const;
+
+	/** 击飞垂直初速（与水平分量合成向后抛飞弧线） */
+	UFUNCTION(BlueprintPure, Category = "Combat|Launch")
+	virtual float GetKnockupZVelocity() const;
+
+	/** 击飞技能锁 GE（授予 Abilities.State.Knockdown；需配置为 Infinite 时长，解锁由 UCNotify_KnockupRecover 在起身蒙太奇末尾触发） */
+	UFUNCTION(BlueprintPure, Category = "Combat|Launch")
+	TSubclassOf<UGameplayEffect> GetKnockdownStateEffect() const { return KnockdownStateEffect; }
+
+protected:
+	/** 击飞表现 Cue 标签（每角色类型一张 cue 资产；ACPlayerCharacter 默认 Player，ACBaseEnemyCharacter 默认 Enemy） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Launch")
+	FGameplayTag KnockupCueTag;
+
+	/** 当前击飞蒙太奇运行时缓存（UCGC_Knockup 各端播放时回写，死亡边沿清空；非配置项） */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> ActiveKnockupMontage;
+
+	/** 当前起身蒙太奇运行时缓存（同上） */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> ActiveKnockupGetupMontage;
+
+	/** 击飞向后水平初速 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Launch", meta = (ForceUnits = "cm/s"))
+	float KnockupHorizontalSpeed = 500.f;
+
+	/** 击飞垂直初速 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Launch", meta = (ForceUnits = "cm/s"))
+	float KnockupZVelocity = 650.f;
+
+	/** 击飞技能锁 GE（如 GE_KnockdownState：Infinite 时长 + OwnedTags = Abilities.State.Knockdown，解锁见 ClearKnockdownState） */
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Launch")
+	TSubclassOf<UGameplayEffect> KnockdownStateEffect;
+
+	/** 击飞起飞时暂存的空中刹车值：BrakingDecelerationFalling 被临时清零以保留水平击飞分量（否则轨迹退化成原地直上直下）；落地/模拟端同步/死亡复活等所有退出路径恢复，保证普通跳跃手感不变 */
+	float PreLaunchBrakingDeceleration = 0.f;
+
+	/** 击飞技能锁 GE 的活动句柄（服务端专用，起身 Notify 与兜底路径据此移除） */
+	FActiveGameplayEffectHandle KnockdownEffectHandle;
+
+	/** 击飞锁超时兜底 Timer（只在蒙太奇异常中断导致 Notify 丢失时触发，正常流程走不到） */
+	FTimerHandle KnockdownUnlockTimerHandle;
+
+	/** 击飞落地：击飞蒙太奇从滞空 Loop 段跳到落地 End 段（服务器/拥有者在 Landed 触发，模拟端在 OnRep 触发） */
+	void FinishKnockupMontage();
+
+public:
 	/** 击飞落地（服务端与拥有者客户端各触发一次）：削减残余水平速度并解除状态 */
 	virtual void Landed(const FHitResult& Hit) override;
-	
+
 protected:
 	
 

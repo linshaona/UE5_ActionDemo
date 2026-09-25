@@ -113,7 +113,7 @@ protected:
 
 	// 行走模式（IA_Walk 切换）下的移动速度
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement Settings")
-	float WalkModeSpeed = 200.f;
+	float WalkModeSpeed = 150.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement Settings")
 	float SprintSpeed = 700.f;
@@ -122,7 +122,7 @@ protected:
 	float SpeedInterpSpeed = 4.f; // 插值速度，越大越快
 	
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement Settings")
-	float TurnRotationRate = 270.0f;
+	float TurnRotationRate = 540.0f;
 
 	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
 	virtual void OnMovementUpdated(float DeltaSeconds, const FVector& OldLocation, const FVector& OldVelocity) override;

@@ -290,6 +290,7 @@ void UCHeavyAttack::OnAttackHit_Implementation(const FGameplayEventData& Payload
 	DamageParams.PoiseDamage = PoiseDamage;
 	DamageParams.HitStopDuration = HitStopDuration;
 	DamageParams.HitReaction = bLastAttackFullyCharged ? FullyChargedHitReaction : UnchargedHitReaction;
+	DamageParams.KnockupTier = KnockupTier;
 	DamageParams.DamageEffectClass = DamageEffectClass;
 
 	UCCombatDamageLibrary::ApplyDamageEffect(DamageParams);

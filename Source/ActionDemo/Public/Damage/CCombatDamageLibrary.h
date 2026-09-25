@@ -34,22 +34,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Combat|Feedback")
 	static void TriggerHitStop(AActor* Attacker, AActor* Victim, float Duration, float TimeDilation = 0.05f);
 
-	/**
-	 * 触发受击击退/击飞物理位移
-	 * @param Victim 受击目标
-	 * @param KnockbackDirection 击退世界方向向量
-	 * @param ImpulseStrength 击退力度 (例如 800.0f)
-	 */
+	// 注：击飞表现与状态收编在 UCCombatDamageLibrary::ApplyKnockupLaunch + UCGC_Knockup——
+	// KnockUp/BlowAway 命中时服务端施加向后位移（力度 = 受击者基础速度 × 攻击挡位倍率，
+	// 水平/垂直同乘）并套无限时长技能锁 GE（Abilities.State.Knockdown）：解锁由起身蒙太奇
+	// 末尾的 UCNotify_KnockupRecover 服务端触发，死亡/复活/超时 Timer 兜底清理；全端由
+	// 角色 KnockupCueTag 指向的 cue（每类型一张）播放击飞蒙太奇；无敌由蒙太奇上的 UCInvincibleWindow 精确承载
 	UFUNCTION(BlueprintCallable, Category = "Combat|Feedback")
-	static void ApplyKnockback(AActor* Victim, const FVector& KnockbackDirection, float ImpulseStrength);
-
-	/**
-	 * 按受击等级施加击飞位移并置位击飞状态（服务端调用）
-	 * KnockUp 纵向挑飞、BlowAway 水平大击飞，其余等级不产生位移
-	 * @param Victim 受击目标
-	 * @param AttackDirection 击退方向（受击者被推离的方向，通常为 攻击者→受击者 的水平方向）
-	 * @param ReactionLevel 受击等级
-	 */
-	UFUNCTION(BlueprintCallable, Category = "Combat|Feedback")
-	static void ApplyReactionLaunch(AActor* Victim, const FVector& AttackDirection, EHitReactionLevel ReactionLevel);
+	static void ApplyKnockupLaunch(AActor* Victim, const AActor* Attacker, EKnockupTier Tier = EKnockupTier::Medium);
 };

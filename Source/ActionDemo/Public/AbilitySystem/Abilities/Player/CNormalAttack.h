@@ -78,6 +78,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Damage")
 	EHitReactionLevel HitReactionLevel = EHitReactionLevel::Light;
 
+	/** 击飞强度挡位（仅受击等级为 KnockUp/BlowAway 时显示） */
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|Damage", meta = (EditCondition = "HitReactionLevel == EHitReactionLevel::KnockUp || HitReactionLevel == EHitReactionLevel::BlowAway", EditConditionHides))
+	EKnockupTier KnockupTier = EKnockupTier::Medium;
+
 	/** 命中目标时的回调虚函数 (C++与蓝图均可扩展打击感、卡肉顿帧等) */
 	UFUNCTION(BlueprintNativeEvent, Category = "Combat|Hit")
 	void OnAttackHit(const FGameplayEventData& Payload);

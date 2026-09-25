@@ -128,6 +128,7 @@ void UCEnemyRangedAttack::OnSpawnProjectile_Implementation(const FGameplayEventD
 	DamageParams.PoiseDamage = PoiseDamage;
 	DamageParams.HitStopDuration = HitStopDuration;
 	DamageParams.HitReaction = HitReactionLevel;
+	DamageParams.KnockupTier = KnockupTier;
 	DamageParams.DamageEffectClass = DamageEffectClass;
 	Projectile->InitializeProjectile(DamageParams);
 }

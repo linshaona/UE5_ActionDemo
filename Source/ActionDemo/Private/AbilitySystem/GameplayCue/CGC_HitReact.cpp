@@ -124,6 +124,13 @@ bool UCGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCu
 
 UAnimMontage* UCGC_HitReact::GetHitMontage_Implementation(AActor* TargetActor, EHitReactionLevel ReactionLevel) const
 {
+	// 击飞类等级（KnockUp/BlowAway）的受击表现完全由 UCGC_Knockup 接管（位移 + 专属蒙太奇 +
+	// 起身衔接），此处不播受击蒙太奇，避免与击飞蒙太奇在同帧互相顶掉
+	if (ReactionLevel == EHitReactionLevel::KnockUp || ReactionLevel == EHitReactionLevel::BlowAway)
+	{
+		return nullptr;
+	}
+
 	if (ReactionLevel == EHitReactionLevel::Heavy && HeavyHitMontage)
 	{
 		return HeavyHitMontage;

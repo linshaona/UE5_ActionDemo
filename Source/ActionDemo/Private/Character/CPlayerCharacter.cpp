@@ -4,6 +4,7 @@
 
 #include "EnhancedInputComponent.h"
 #include "AbilitySystem/CPlayerAttributeSet.h"
+#include "GameplayTags/Tags.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/CLockedTargetComponent.h"
@@ -31,6 +32,9 @@ ACPlayerCharacter::ACPlayerCharacter(const FObjectInitializer& ObjectInitializer
 	: Super(ObjectInitializer.SetDefaultSubobjectClass<UCCharacterMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
 	MyMovementComponent = Cast<UCCharacterMovementComponent>(GetCharacterMovement());
+
+	// 击飞表现路由：玩家类型用 Player cue（每角色类型一张 cue 资产）
+	KnockupCueTag = CTags::GameplayCue::Combat::KnockupPlayer;
 
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);

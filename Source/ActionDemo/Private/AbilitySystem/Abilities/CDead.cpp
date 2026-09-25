@@ -39,6 +39,12 @@ UCDead::UCDead()
 	BlockAbilitiesWithTag.AddTag(CTags::Action::State::Dodging);
 	BlockAbilitiesWithTag.AddTag(CTags::Action::State::Sprinting);
 
+	// 击飞中打死豁免：从容器移除 Knockdown（基类构造函数加入）。击飞滞空期间被打死时锁 tag
+	// 仍在，DoesAbilitySatisfyTagRequirements 会拦住本技能 → 死亡卡死；基类 CanActivateAbility
+	// 的同名硬闸由资产标签 Status.Dead 豁免（见该处注释）。Status.Dead 保留：GA_Dead 触发时
+	// 该标签尚未添加，不影响首次激活；复活重生由 ResetForRespawn 移除后自然解锁
+	ActivationBlockedTags.RemoveTag(CTags::Abilities::State::Knockdown);
+
 	// 通过 GameplayEvent 激活：属性集在服务端血量归零时派发 Event.Combat.Dead，
 	// TriggerEventData 携带致死伤害量(EventMagnitude)，用于区分普通/大击杀死亡表现
 	FAbilityTriggerData DeathTrigger;

@@ -19,6 +19,7 @@ namespace CTags
 		{
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Invincible);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodge);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Knockdown);
 		}
 
 		namespace Player
@@ -170,6 +171,12 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dead);
 			// 复活表现 Cue：全端本地退出布娃娃并播放起身蒙太奇（服务器 ExecuteGameplayCue 分发）
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Revive);
+			// 击飞表现 Cue：父标签/命名空间根，伤害库不再直接派发——按角色类型的子标签路由
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Knockup);
+			// 击飞表现 Cue 子标签：每角色类型一张 cue 资产（GC_Combat_Knockup_Player/Enemy），
+			// 由 ACBaseCharacter::KnockupCueTag 路由派发
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockupPlayer);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockupEnemy);
 			// 切换武器模式表现 Cue
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SwitchMode);
 		}

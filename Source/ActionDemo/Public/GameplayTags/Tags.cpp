@@ -16,6 +16,7 @@ namespace CTags
 		{
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Invincible,"CTags.Abilities.State.Invincible","Invincible Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodge,"CTags.Abilities.State.PerfectDodge","Perfect Dodge State Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Knockdown,"CTags.Abilities.State.Knockdown","Knockdown State Tag (击飞+起身全程：无敌 + 阻断其他技能激活)");
 		}
 
 		namespace Player
@@ -159,6 +160,10 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodgeCue, "GameplayCue.Combat.PerfectDodge", "Perfect Dodge Visual and Audio Cue");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dead, "GameplayCue.Combat.Dead", "Combat Death Visual Cue");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Revive, "GameplayCue.Combat.Revive", "Combat Revive Visual Cue (ragdoll exit + getup montage)");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Knockup, "GameplayCue.Combat.Knockup", "Combat Knockup cue parent tag (namespace root, not dispatched directly)");
+			// 每角色类型一张击飞 cue 资产，由 ACBaseCharacter::KnockupCueTag 路由派发
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockupPlayer, "GameplayCue.Combat.Knockup.Player", "Knockup cue for player-type characters");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockupEnemy, "GameplayCue.Combat.Knockup.Enemy", "Knockup cue for enemy-type characters");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SwitchMode, "GameplayCue.Combat.SwitchMode", "Switch Weapon Mode GameplayCue Tag");
 		}
 	}

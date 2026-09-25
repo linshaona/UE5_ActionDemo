@@ -10,6 +10,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Enemy/CBaseEnemyController.h"
+#include "GameplayTags/Tags.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UI/CEnemyHealthBarWidget.h"
 #include "Utils/UCustomDefinition.h"
@@ -25,6 +26,9 @@ ACBaseEnemyCharacter::ACBaseEnemyCharacter()
 	Tags.Add(EnemyTag);
 
 	PrimaryActorTick.bCanEverTick = false;
+
+	// 击飞表现路由：敌人类型用 Enemy cue（每角色类型一张 cue 资产）
+	KnockupCueTag = CTags::GameplayCue::Combat::KnockupEnemy;
 
 	// 旋转朝向配置：不跟随控制器旋转，跟随移动方向旋转
 	bUseControllerRotationPitch = false;

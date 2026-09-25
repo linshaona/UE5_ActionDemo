@@ -454,6 +454,7 @@ void UCWaveAttack::OnAttackHit_Implementation(const FGameplayEventData& Payload)
 	DamageParams.PoiseDamage = CurrentConfig.PoiseDamage;
 	DamageParams.HitStopDuration = CurrentConfig.HitStopDuration;
 	DamageParams.HitReaction = CurrentConfig.HitReactionLevel;
+	DamageParams.KnockupTier = CurrentConfig.KnockupTier;
 	DamageParams.DamageEffectClass = DamageEffectClass;
 
 	UCCombatDamageLibrary::ApplyDamageEffect(DamageParams);
@@ -691,6 +692,7 @@ void UCWaveAttack::SpawnSwordWave()
 		WaveParams.PoiseDamage = CurrentConfig.PoiseDamage;
 		WaveParams.HitStopDuration = CurrentConfig.HitStopDuration;
 		WaveParams.HitReaction = CurrentConfig.HitReactionLevel;
+		WaveParams.KnockupTier = CurrentConfig.KnockupTier;
 		WaveParams.DamageEffectClass = DamageEffectClass;
 
 		SwordWave->InitializeSwordWave(WaveParams);

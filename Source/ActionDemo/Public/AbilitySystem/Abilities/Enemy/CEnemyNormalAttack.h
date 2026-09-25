@@ -78,6 +78,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Damage")
 	EHitReactionLevel HitReactionLevel = EHitReactionLevel::Light;
 
+	/** 击飞强度挡位（仅受击等级为 KnockUp/BlowAway 时显示） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Damage", meta = (EditCondition = "HitReactionLevel == EHitReactionLevel::KnockUp || HitReactionLevel == EHitReactionLevel::BlowAway", EditConditionHides))
+	EKnockupTier KnockupTier = EKnockupTier::Medium;
+
 	/** 伤害结算应用的 GameplayEffect 类 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Damage")
 	TSubclassOf<UGameplayEffect> DamageEffectClass;

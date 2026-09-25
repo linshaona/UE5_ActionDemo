@@ -151,6 +151,7 @@ void UCNormalAttack::OnAttackHit_Implementation(const FGameplayEventData& Payloa
 	DamageParams.PoiseDamage = PoiseDamage;
 	DamageParams.HitStopDuration = HitStopDuration;
 	DamageParams.HitReaction = HitReactionLevel;
+	DamageParams.KnockupTier = KnockupTier;
 	DamageParams.DamageEffectClass = DamageEffectClass;
 
 	UCCombatDamageLibrary::ApplyDamageEffect(DamageParams);
