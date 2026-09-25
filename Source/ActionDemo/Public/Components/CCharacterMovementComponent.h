@@ -22,6 +22,7 @@ public:
 	virtual void PrepMoveFor(class ACharacter* Character) override;
 
 	uint8 bSavedWantsToSprint : 1;
+	uint8 bSavedWantsToWalk : 1;
 };
 
 // ----------------------------------------------------------------------------------
@@ -75,6 +76,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Movement")
 	bool IsSprinting() const { return bWantsToSprint; }
 
+	UFUNCTION(BlueprintCallable, Category = "Movement")
+	void SetWantsToWalk(const bool Value) { bWantsToWalk = Value; }
+
+	UFUNCTION(BlueprintPure, Category = "Movement")
+	bool IsWalkMode() const { return bWantsToWalk; }
+
 	virtual float GetMaxSpeed() const override;
 	float GetTargetMaxSpeed() const;
 
@@ -94,11 +101,19 @@ protected:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Movement")
 	uint8 bWantsToSprint : 1;
 
+	// 行走模式开关（IA_Walk 按下进入/再按退出）：仅影响 GetTargetMaxSpeed，冲刺优先级更高
+	UPROPERTY(Transient, BlueprintReadOnly, Category = "Movement")
+	uint8 bWantsToWalk : 1;
+
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Movement")
 	uint8 bIsLocked : 1;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement Settings")
 	float WalkSpeed = 500.f;
+
+	// 行走模式（IA_Walk 切换）下的移动速度
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement Settings")
+	float WalkModeSpeed = 200.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement Settings")
 	float SprintSpeed = 700.f;

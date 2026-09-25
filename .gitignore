@@ -78,3 +78,5 @@ DerivedDataCache/*
 /Content/Fab/
 /Content/ParagonMinions/
 /Content/ParagonBoris/
+
+.zcode/

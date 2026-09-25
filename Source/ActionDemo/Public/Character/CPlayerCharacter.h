@@ -132,6 +132,11 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> DrinkManaPotionAction;
 
+	/** 行走模式切换：按下进入低速移动（MaxSpeed=WalkModeSpeed），再按退出；冲刺期间被冲刺速度覆盖。
+	 *  IA 资产在 BP_PlayerCharacter 中赋值（IA_Walk），键位在 IMC 中绑定 */
+	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<UInputAction> WalkAction;
+
 	/** 体力自动恢复 GameplayEffect（将在初始化时自动施加） */
 	UPROPERTY(EditDefaultsOnly, Category = "Effects")
 	TSubclassOf<UGameplayEffect> GE_StaminaRegen;
@@ -211,6 +216,9 @@ protected:
 
 	void SprintStart(const FInputActionValue& Value);
 	void SprintEnd(const FInputActionValue& Value);
+
+	// 行走模式切换（按一下进入、再按退出）
+	void ToggleWalkMode();
 
 	void Dodge(const FInputActionValue& Value);
 

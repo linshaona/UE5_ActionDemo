@@ -11,6 +11,7 @@ void FSavedMove_ActionDemo::Clear()
 {
 	Super::Clear();
 	bSavedWantsToSprint = 0;
+	bSavedWantsToWalk = 0;
 }
 
 uint8 FSavedMove_ActionDemo::GetCompressedFlags() const
@@ -22,12 +23,23 @@ uint8 FSavedMove_ActionDemo::GetCompressedFlags() const
 		Result |= FLAG_Custom_0;
 	}
 
+	// 行走模式走 FLAG_Custom_1（引擎提供 Custom_0~3，冲刺已占 Custom_0）
+	if (bSavedWantsToWalk)
+	{
+		Result |= FLAG_Custom_1;
+	}
+
 	return Result;
 }
 
 bool FSavedMove_ActionDemo::CanCombineWith(const FSavedMovePtr& NewMove, ACharacter* Character, float MaxDelta) const
 {
 	if (bSavedWantsToSprint != ((FSavedMove_ActionDemo*)NewMove.Get())->bSavedWantsToSprint)
+	{
+		return false;
+	}
+
+	if (bSavedWantsToWalk != ((FSavedMove_ActionDemo*)NewMove.Get())->bSavedWantsToWalk)
 	{
 		return false;
 	}
@@ -42,6 +54,7 @@ void FSavedMove_ActionDemo::SetMoveFor(ACharacter* Character, float InDeltaTime,
 	if (UCCharacterMovementComponent* CharMov = Cast<UCCharacterMovementComponent>(Character->GetCharacterMovement()))
 	{
 		bSavedWantsToSprint = CharMov->bWantsToSprint;
+		bSavedWantsToWalk = CharMov->bWantsToWalk;
 	}
 }
 
@@ -52,6 +65,7 @@ void FSavedMove_ActionDemo::PrepMoveFor(ACharacter* Character)
 	if (UCCharacterMovementComponent* CharMov = Cast<UCCharacterMovementComponent>(Character->GetCharacterMovement()))
 	{
 		CharMov->bWantsToSprint = bSavedWantsToSprint;
+		CharMov->bWantsToWalk = bSavedWantsToWalk;
 	}
 }
 
@@ -71,6 +85,7 @@ UCCharacterMovementComponent::UCCharacterMovementComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 
 	bWantsToSprint = false;
+	bWantsToWalk = false;
 	MaxWalkSpeed = WalkSpeed;
 
 	JumpZVelocity = 500.f;
@@ -121,6 +136,7 @@ void UCCharacterMovementComponent::UpdateFromCompressedFlags(uint8 Flags)
 	Super::UpdateFromCompressedFlags(Flags);
 
 	bWantsToSprint = (Flags & FSavedMove_Character::FLAG_Custom_0) != 0;
+	bWantsToWalk = (Flags & FSavedMove_Character::FLAG_Custom_1) != 0;
 }
 
 void UCCharacterMovementComponent::OnMovementUpdated(float DeltaSeconds, const FVector& OldLocation,
@@ -142,7 +158,13 @@ void UCCharacterMovementComponent::OnMovementUpdated(float DeltaSeconds, const F
 
 float UCCharacterMovementComponent::GetTargetMaxSpeed() const
 {
-	return bWantsToSprint ? SprintSpeed : WalkSpeed;
+	// 冲刺优先于行走模式：行走中按冲刺仍加速到冲刺速度，松开冲刺回到行走速度
+	if (bWantsToSprint)
+	{
+		return SprintSpeed;
+	}
+
+	return bWantsToWalk ? WalkModeSpeed : WalkSpeed;
 }
 
 float UCCharacterMovementComponent::GetMaxSpeed() const

@@ -446,6 +446,12 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 			EnhancedInputComponent->BindAction(DrinkManaPotionAction, ETriggerEvent::Started, this, &ThisClass::DoDrinkManaPotion);
 		}
 
+		// 行走模式切换（IA 资产在 BP_PlayerCharacter 中赋值）
+		if (WalkAction)
+		{
+			EnhancedInputComponent->BindAction(WalkAction, ETriggerEvent::Started, this, &ThisClass::ToggleWalkMode);
+		}
+
 		// Switch mode
 		EnhancedInputComponent->BindAction(AddAttackModeAction, ETriggerEvent::Started, this, &ThisClass::AddAttackMode);
 		EnhancedInputComponent->BindAction(SubAttackModeAction, ETriggerEvent::Started, this, &ThisClass::SubAttackMode);
@@ -779,6 +785,18 @@ void ACPlayerCharacter::DoSprintEnd()
 		Payload.Instigator = this;
 		Payload.Target = this;
 		GetAbilitySystemComponent()->HandleGameplayEvent(CTags::Input::State::Complete, &Payload);
+	}
+}
+
+void ACPlayerCharacter::ToggleWalkMode()
+{
+	// 死亡后仅保留视角：不响应行走模式切换
+	if (!GetAlive()) return;
+
+	if (MyMovementComponent)
+	{
+		// 冲刺优先级更高：行走模式开启时按冲刺仍为冲刺速度，松开回到行走速度（见 GetTargetMaxSpeed）
+		MyMovementComponent->SetWantsToWalk(!MyMovementComponent->IsWalkMode());
 	}
 }
 
