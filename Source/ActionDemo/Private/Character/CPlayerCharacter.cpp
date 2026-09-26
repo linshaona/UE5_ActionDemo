@@ -22,6 +22,8 @@
 #include "Utils/CGameFunctionLibrary.h"
 #include "Net/UnrealNetwork.h"
 #include "UI/CPlayerWidget.h"
+#include "UI/CPlayerNameplateWidget.h"
+#include "Components/WidgetComponent.h"
 #include "Interfaces/CLockOnTargetInterface.h"
 #include "Blueprint/UserWidget.h"
 #include "Perception/AIPerceptionSystem.h"
@@ -59,6 +61,15 @@ ACPlayerCharacter::ACPlayerCharacter(const FObjectInitializer& ObjectInitializer
 	LockedComp = CreateDefaultSubobject<UCLockedTargetComponent>(TEXT("LockedComp"));
 	MotionWarpingComp = CreateDefaultSubobject<UCMotionWarpingComponent>(TEXT("MotionWarpingComp"));
 	CombatComp = CreateDefaultSubobject<UCCombatComponent>(TEXT("CombatComp"));
+
+	// 头顶名牌（仅 coop 对局显示远程队友名字，显隐由 UCPlayerNameplateWidget 本地判定；
+	// bOwnerNoSee 使自己看不到自己的名牌；WidgetClass 在 BP_PlayerCharacter 中配置）
+	NameplateWidget = CreateDefaultSubobject<UWidgetComponent>(TEXT("NameplateWidget"));
+	NameplateWidget->SetupAttachment(GetCapsuleComponent());
+	NameplateWidget->SetRelativeLocation(FVector(0.0f, 0.0f, 120.0f));
+	NameplateWidget->SetWidgetSpace(EWidgetSpace::Screen);
+	NameplateWidget->SetDrawSize(FVector2D(160.0f, 30.0f));
+	NameplateWidget->bOwnerNoSee = true;
 
 	CameraBoom->bEnableCameraLag = true;
 	CameraBoom->CameraLagSpeed = 10.0f;
@@ -148,6 +159,9 @@ void ACPlayerCharacter::OnRep_PlayerState()
 {
 	Super::OnRep_PlayerState();
 
+	// 名牌宿主推送兜底：客户端 PlayerState 复制晚于 BeginPlay 时补推（幂等）
+	PushNameplateInit();
+
 	if (!IsValid(GetAbilitySystemComponent())) return;
 
 	GetAbilitySystemComponent()->InitAbilityActorInfo(GetPlayerState(),this);
@@ -201,8 +215,23 @@ void ACPlayerCharacter::BeginPlay()
 		CameraZoomTargetLength = CameraBaseArmLength;
 	}
 
+	// 头顶名牌：UMG 无 WidgetComponent→Owner 反查 API，由宿主主动推送初始化
+	//（客户端 PlayerState 晚到时由 OnRep_PlayerState 再推一次）
+	PushNameplateInit();
+
 	// 重生广播：死亡 UI 借此隐藏（初次进局的广播无害，界面本来就不在死亡态）
 	OnPlayerRespawned.Broadcast();
+}
+
+void ACPlayerCharacter::PushNameplateInit()
+{
+	if (NameplateWidget)
+	{
+		if (UCPlayerNameplateWidget* Nameplate = Cast<UCPlayerNameplateWidget>(NameplateWidget->GetWidget()))
+		{
+			Nameplate->InitFromPlayer(this);
+		}
+	}
 }
 
 void ACPlayerCharacter::HandleASCInitialized(UAbilitySystemComponent* ASC, UAttributeSet* AS)

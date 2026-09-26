@@ -10,15 +10,12 @@
 class UBorder;
 class UVerticalBox;
 class UTextBlock;
-class UProgressBar;
 
 /**
  * 联机对局极简状态 HUD（控件树由 C++ 构建，无需 WBP 资产 —— 正式界面阶段再替换）
  *
- * 左上角半透明面板展示：
- *  - 对局阶段文字（等待加入 / 倒计时 / 战斗中 / 讨伐成功·失败 / PvP 胜负）
- *  - 协作模式：队友血量列表 + Boss 血条
- *  - PvP 模式：对手名字与血条
+ * 左上角半透明面板展示对局阶段文字（等待加入 / 倒计时 / 战斗中 / 讨伐成功·失败 / PvP 胜负）。
+ * PvP 对手血条与 Boss 血条已迁移至 WBP_PlayerHUD 底部的 UCBossHealthBarWidget（目标血条），此处不再展示。
  */
 UCLASS()
 class ACTIONDEMO_API UCMatchOverlayWidget : public UUserWidget
@@ -33,7 +30,7 @@ protected:
 	/** 代码构建控件树 */
 	void BuildWidgetTree();
 
-	/** 周期刷新（0.5s）：血量读取与面板显隐 */
+	/** 周期刷新（0.5s）：阶段文字（含倒计时秒数） */
 	UFUNCTION()
 	void RefreshPanels();
 
@@ -55,21 +52,6 @@ protected:
 
 	UPROPERTY()
 	TObjectPtr<UTextBlock> StatusText;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> TeammatesText;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> OpponentNameText;
-
-	UPROPERTY()
-	TObjectPtr<UProgressBar> OpponentHealthBar;
-
-	UPROPERTY()
-	TObjectPtr<UTextBlock> BossNameText;
-
-	UPROPERTY()
-	TObjectPtr<UProgressBar> BossHealthBar;
 
 	/** 根画布槽位只配置一次 */
 	bool bRootSlotConfigured = false;

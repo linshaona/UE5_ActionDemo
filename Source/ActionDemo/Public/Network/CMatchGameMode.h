@@ -111,6 +111,9 @@ private:
 	void RegisterDeathListener(APlayerController* PC);
 	void UpdateCountdown();
 
+	/** 下一个玩家加入序号（PostLogin 递增；GameMode 随对局旅行重建，重开自然归 1） */
+	int32 NextJoinNumber = 1;
+
 	/** 把蓝图子类配置的 MatchPawnClass / MatchPlayerControllerClass 应用到框架默认类；未配置回落 C++ 原生类并打警告（InitGame 中调用） */
 	void ApplyConfiguredClasses();
 

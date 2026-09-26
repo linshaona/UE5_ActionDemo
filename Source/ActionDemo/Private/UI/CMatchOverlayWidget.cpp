@@ -2,20 +2,14 @@
 
 #include "UI/CMatchOverlayWidget.h"
 
-#include "AbilitySystem/CBaseAttributeSet.h"
-#include "AbilitySystemComponent.h"
 #include "Blueprint/WidgetTree.h"
-#include "Character/CBossEnemy.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanelSlot.h"
-#include "Components/ProgressBar.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
-#include "GameFramework/PlayerController.h"
-#include "GameFramework/PlayerState.h"
 #include "Engine/World.h"
-#include "Player/CPlayerState.h"
+#include "GameFramework/PlayerState.h"
 #include "Styling/CoreStyle.h"
 #include "TimerManager.h"
 
@@ -23,28 +17,6 @@
 
 namespace
 {
-	/** 读取某个属性集的 Health/MaxHealth 比例（0~1，无数据返回 0） */
-	float ReadHealthPercent(const UAbilitySystemComponent* ASC, const UAttributeSet* AttributeSet)
-	{
-		const UCBaseAttributeSet* BaseAS = Cast<UCBaseAttributeSet>(AttributeSet);
-		if (!ASC || !BaseAS)
-		{
-			return 0.0f;
-		}
-		const float MaxHealth = ASC->GetNumericAttribute(UCBaseAttributeSet::GetMaxHealthAttribute());
-		if (MaxHealth <= 0.0f)
-		{
-			return 0.0f;
-		}
-		return FMath::Clamp(ASC->GetNumericAttribute(UCBaseAttributeSet::GetHealthAttribute()) / MaxHealth, 0.0f, 1.0f);
-	}
-
-	float ReadHealthPercent(const APlayerState* PS)
-	{
-		const ACPlayerState* CPS = Cast<ACPlayerState>(PS);
-		return CPS ? ReadHealthPercent(CPS->GetAbilitySystemComponent(), CPS->GetAttributeSet()) : 0.0f;
-	}
-
 	UTextBlock* MakeText(UWidgetTree* Tree, const FText& InText, int32 FontSize, FLinearColor Color)
 	{
 		UTextBlock* TB = Tree->ConstructWidget<UTextBlock>(UTextBlock::StaticClass());
@@ -96,31 +68,11 @@ void UCMatchOverlayWidget::BuildWidgetTree()
 	RootBorder->SetContent(ContentBox);
 
 	StatusText = MakeText(WidgetTree, LOCTEXT("MatchWaiting", "等待玩家加入…"), 16, FLinearColor::White);
-	TeammatesText = MakeText(WidgetTree, FText::GetEmpty(), 12, FLinearColor(0.7f, 0.9f, 1.0f));
-	OpponentNameText = MakeText(WidgetTree, FText::GetEmpty(), 12, FLinearColor(1.0f, 0.6f, 0.6f));
-	BossNameText = MakeText(WidgetTree, LOCTEXT("BossName", "Boss"), 12, FLinearColor(1.0f, 0.85f, 0.4f));
 
-	OpponentHealthBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
-	OpponentHealthBar->SetFillColorAndOpacity(FLinearColor(0.9f, 0.2f, 0.2f));
-	OpponentHealthBar->SetPercent(1.0f);
-
-	BossHealthBar = WidgetTree->ConstructWidget<UProgressBar>(UProgressBar::StaticClass());
-	BossHealthBar->SetFillColorAndOpacity(FLinearColor(0.95f, 0.75f, 0.1f));
-	BossHealthBar->SetPercent(1.0f);
-
-	auto AddRow = [this](UWidget* Child, float TopPadding)
+	if (UVerticalBoxSlot* StatusSlot = ContentBox->AddChildToVerticalBox(StatusText))
 	{
-		if (UVerticalBoxSlot* Slot = ContentBox->AddChildToVerticalBox(Child))
-		{
-			Slot->SetPadding(FMargin(0.0f, TopPadding, 0.0f, 0.0f));
-		}
-	};
-	AddRow(StatusText, 0.0f);
-	AddRow(TeammatesText, 4.0f);
-	AddRow(OpponentNameText, 4.0f);
-	AddRow(OpponentHealthBar, 2.0f);
-	AddRow(BossNameText, 6.0f);
-	AddRow(BossHealthBar, 2.0f);
+		StatusSlot->SetPadding(FMargin(0.0f));
+	}
 
 	WidgetTree->RootWidget = RootBorder;
 }
@@ -213,78 +165,8 @@ void UCMatchOverlayWidget::RefreshPanels()
 {
 	ConfigureRootSlotIfNeeded();
 
-	const UWorld* World = GetWorld();
-	const ACGameState* MatchGS = World ? World->GetGameState<ACGameState>() : nullptr;
-	if (!MatchGS)
-	{
-		return;
-	}
-
-	const EMatchMode Mode = MatchGS->GetMatchMode();
-	const APlayerController* PC = GetOwningPlayer();
-	const ACPlayerState* MyPS = PC ? Cast<ACPlayerState>(PC->PlayerState) : nullptr;
-	const bool bShowPvP = Mode == EMatchMode::PvP;
-	const bool bShowCoop = Mode == EMatchMode::Coop;
-
-	// 倒计时秒数变化不在阶段委托里，随刷新一起更新
+	// 倒计时秒数变化不在阶段委托里，随刷新一起更新文字
 	UpdateStatusText();
-
-	// -------------------------------------------------------------------
-	// PvP：对手名字与血条
-	// -------------------------------------------------------------------
-	APlayerState* OpponentPS = nullptr;
-	if (bShowPvP)
-	{
-		for (APlayerState* PS : MatchGS->PlayerArray)
-		{
-			if (PS && PS != MyPS)
-			{
-				OpponentPS = PS;
-				break;
-			}
-		}
-	}
-	OpponentNameText->SetVisibility(bShowPvP && OpponentPS ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	OpponentHealthBar->SetVisibility(bShowPvP && OpponentPS ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	if (bShowPvP && OpponentPS)
-	{
-		OpponentNameText->SetText(FText::FromString(OpponentPS->GetPlayerName()));
-		OpponentHealthBar->SetPercent(ReadHealthPercent(OpponentPS));
-	}
-
-	// -------------------------------------------------------------------
-	// 协作：队友血量列表
-	// -------------------------------------------------------------------
-	FString TeammatesLine;
-	if (bShowCoop)
-	{
-		for (const APlayerState* PS : MatchGS->PlayerArray)
-		{
-			const ACPlayerState* Other = Cast<ACPlayerState>(PS);
-			if (!Other || Other == MyPS)
-			{
-				continue;
-			}
-			TeammatesLine += FString::Printf(TEXT("%s  HP %.0f%%\n"), *Other->GetPlayerName(), ReadHealthPercent(Other) * 100.0f);
-		}
-		if (!TeammatesLine.IsEmpty())
-		{
-			TeammatesLine.RemoveFromEnd(TEXT("\n"));
-		}
-	}
-	TeammatesText->SetVisibility(!TeammatesLine.IsEmpty() ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	TeammatesText->SetText(FText::FromString(TeammatesLine));
-
-	// -------------------------------------------------------------------
-	// 协作：Boss 血条
-	// -------------------------------------------------------------------
-	ACBaseEnemyCharacter* Boss = bShowCoop ? MatchGS->GetBossEnemy() : nullptr;
-	BossNameText->SetVisibility(Boss ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	BossHealthBar->SetVisibility(Boss ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
-	if (Boss)
-	{
-		BossHealthBar->SetPercent(ReadHealthPercent(Boss->GetAbilitySystemComponent(), Boss->GetAttributeSet()));
-	}
 }
 
 #undef LOCTEXT_NAMESPACE

@@ -9,9 +9,11 @@
 #include "Components/CCombatComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/WidgetComponent.h"
+#include "Engine/World.h"
 #include "Enemy/CBaseEnemyController.h"
 #include "GameplayTags/Tags.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "UI/CEnemyHealthBarWidget.h"
 #include "Utils/UCustomDefinition.h"
 
@@ -25,7 +27,8 @@ ACBaseEnemyCharacter::ACBaseEnemyCharacter()
 
 	Tags.Add(EnemyTag);
 
-	PrimaryActorTick.bCanEverTick = false;
+	// 血条距离淡出与遮挡判定需要 Tick 驱动（遮挡射线有 0.15s 节流，开销可忽略）
+	PrimaryActorTick.bCanEverTick = true;
 
 	// 击飞表现路由：敌人类型用 Enemy cue（每角色类型一张 cue 资产）
 	KnockupCueTag = CTags::GameplayCue::Combat::KnockupEnemy;
@@ -111,13 +114,23 @@ void ACBaseEnemyCharacter::BeginPlay()
 		}
 	}
 
-	// 头顶血条：UMG 无 WidgetComponent→Owner 反查 API，由宿主主动推送初始化；
-	// 初始血量为 0/未同步时显示靠属性委托刷新自愈（服务端 InitializeAttributes / 客户端 OnRep 均会触发）
+	// 头顶血条：UMG 无 WidgetComponent→Owner 反查 API，由宿主缓存引用并推送初始化；
+	// 初始血量为 0/未同步时显示靠属性委托刷新自愈（服务端 InitializeAttributes / 客户端 OnRep 均会触发）。
+	// Boss 默认关闭头顶组件：血条走 HUD 底部的 UCBossHealthBarWidget（此刻尚未 InitFromEnemy，
+	// 组件 SetVisibility 销毁 Slate 包装无委托可丢）
 	if (HealthBarWidget)
 	{
-		if (UCEnemyHealthBarWidget* Bar = Cast<UCEnemyHealthBarWidget>(HealthBarWidget->GetWidget()))
+		if (!bShowOverheadHealthBar)
 		{
-			Bar->InitFromEnemy(this);
+			HealthBarWidget->SetVisibility(false);
+		}
+		else
+		{
+			CachedHealthBarWidget = Cast<UCEnemyHealthBarWidget>(HealthBarWidget->GetWidget());
+			if (CachedHealthBarWidget)
+			{
+				CachedHealthBarWidget->InitFromEnemy(this);
+			}
 		}
 	}
 }
@@ -126,6 +139,64 @@ void ACBaseEnemyCharacter::BeginPlay()
 void ACBaseEnemyCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+
+	UpdateHealthBarVisibility(DeltaTime);
+}
+
+void ACBaseEnemyCharacter::UpdateHealthBarVisibility(const float DeltaTime)
+{
+	// 头顶血条整体关闭（Boss）：跳过距离淡出与遮挡射线，不做任何无谓开销
+	if (!bShowOverheadHealthBar || !HealthBarWidget)
+	{
+		return;
+	}
+
+	// 本端本地视角：联机各端的组件副本各自按自己的相机计算，互不影响
+	const UWorld* World = GetWorld();
+	const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+	if (!PC)
+	{
+		return;
+	}
+
+	FVector ViewLocation;
+	FRotator ViewRotation;
+	PC->GetPlayerViewPoint(ViewLocation, ViewRotation);
+	const float Distance = FVector::Dist(ViewLocation, HealthBarWidget->GetComponentLocation());
+
+	// 距离淡出：进入 VisibleDistance 前最后 FadeDistance 段透明度线性降到 0。
+	// 隐藏一律用 SetRenderOpacity（连续值，无状态翻转）——屏幕空间控件组件每帧按组件可见性
+	// 增删屏幕层条目，组件 SetVisibility(false) 会销毁 Slate 包装并触发控件 NativeDestruct，
+	// 血条的 ASC 属性委托随之丢失且不会自动重绑（表现为血条冻结、死亡不归零）
+	float TargetOpacity = 1.0f;
+	if (HealthBarVisibleDistance > 0.0f)
+	{
+		TargetOpacity = FMath::Clamp(
+			(HealthBarVisibleDistance - Distance) / FMath::Max(HealthBarFadeDistance, 1.0f), 0.0f, 1.0f);
+	}
+
+	// 遮挡判定（0.15s 节流）：相机 → 血条位置的可见性射线；忽略自身：血条在自己头顶，不忽略必命中自己的胶囊/网格
+	OcclusionTraceElapsed += DeltaTime;
+	if (OcclusionTraceElapsed >= 0.15f)
+	{
+		OcclusionTraceElapsed = 0.0f;
+
+		FHitResult Hit;
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(EnemyHealthBarOcclusion), /*bTraceComplex*/ false, /*InIgnoreActor*/ this);
+		const bool bBlocked = World->LineTraceSingleByChannel(Hit, ViewLocation, HealthBarWidget->GetComponentLocation(), ECC_Visibility, Params);
+		bBarOccluded = bBlocked;
+	}
+
+	if (bBarOccluded)
+	{
+		TargetOpacity = 0.0f;
+	}
+
+	// SetRenderOpacity 只失效绘制不失效布局，连续更新无重排版开销
+	if (CachedHealthBarWidget)
+	{
+		CachedHealthBarWidget->SetRenderOpacity(TargetOpacity);
+	}
 }
 
 

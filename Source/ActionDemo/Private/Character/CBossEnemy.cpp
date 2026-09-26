@@ -5,6 +5,12 @@
 #include "AbilitySystem/CBaseAttributeSet.h"
 #include "AbilitySystemComponent.h"
 
+ACBossEnemy::ACBossEnemy()
+{
+	// Boss 默认不显示头顶血条：血条与名字走 HUD 底部的 UCBossHealthBarWidget（三种模式通用）
+	bShowOverheadHealthBar = false;
+}
+
 void ACBossEnemy::ApplyPlayerCountScaling(ACBaseEnemyCharacter* Boss, int32 NumPlayers, float PerExtraPlayerHealthScale)
 {
 	if (!Boss || !Boss->HasAuthority() || NumPlayers <= 0)

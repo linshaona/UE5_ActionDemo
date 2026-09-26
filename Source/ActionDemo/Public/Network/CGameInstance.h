@@ -47,9 +47,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Match")
 	TSubclassOf<AGameModeBase> PvPMatchGameModeClass;
 
-	/** 联机对局默认地图（如 /Game/ActionDemo/Maps/Level0）：Host 命令未显式传地图参数时使用 */
+	/** 协作对局默认地图（如 /Game/ActionDemo/Maps/Level1）：ActionDemo.HostCoop 未显式传地图参数时使用 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Match")
-	FString DefaultMatchMap;
+	FString DefaultCoopMatchMap;
+
+	/** PvP 对局默认地图（如 /Game/ActionDemo/Maps/PvpMap）：ActionDemo.HostPvP 未显式传地图参数时使用 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Match")
+	FString DefaultPvPMatchMap;
 
 	/** 加入指定地址的房间，支持 "IP" 或 "IP:端口"（缺省端口 7777）；返回是否成功发起，最终结果走 OnJoinRoomResult */
 	UFUNCTION(BlueprintCallable, Category = "MultiplayMenu")

@@ -12,6 +12,7 @@
 class UMotionWarpingComponent;
 class UCMotionWarpingComponent;
 class UCCombatComponent;
+class UWidgetComponent;
 struct FInputActionInstance;
 class USpringArmComponent;
 class UCameraComponent;
@@ -386,6 +387,12 @@ protected:
 	UPROPERTY(BlueprintReadOnly, Category = "UI")
 	TObjectPtr<class UCPlayerWidget> PlayerWidget;
 
+	/** 头顶名牌组件（仅 coop 对局显示远程队友名字；WidgetClass 在 BP_PlayerCharacter 中设为
+	 *  WBP_PlayerNameplate（继承 UCPlayerNameplateWidget）；bOwnerNoSee 使自己不可见，
+	 *  显示条件由 UCPlayerNameplateWidget 本地判定，宿主 BeginPlay/OnRep_PlayerState 推送初始化） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<class UWidgetComponent> NameplateWidget;
+
 	/** 响应锁定目标切换：本地驱动目标身上的锁定标记显隐（只有锁定者自己能看到） */
 	UFUNCTION()
 	void HandleLockedTargetChanged(AActor* NewTarget, AActor* OldTarget);
@@ -393,4 +400,7 @@ protected:
 	/** 响应 ASC 初始化并创建/绑定 UI */
 	UFUNCTION()
 	void HandleASCInitialized(UAbilitySystemComponent* ASC, UAttributeSet* AS);
+
+	/** 头顶名牌宿主推送初始化（幂等）：BeginPlay 与 OnRep_PlayerState 双时机调用，防客户端 PlayerState 晚于 BeginPlay 复制到位 */
+	void PushNameplateInit();
 };

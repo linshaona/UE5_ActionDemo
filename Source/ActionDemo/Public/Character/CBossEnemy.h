@@ -18,6 +18,8 @@ class ACTIONDEMO_API ACBossEnemy : public ACBaseEnemyCharacter
 	GENERATED_BODY()
 
 public:
+	ACBossEnemy();
+
 	/**
 	 * 按参战玩家数缩放 Boss 属性（服务端调用，在目标 InitializeAttributes 之后执行）
 	 * 最终血量 = 当前基础 × (1 + (N-1) × PerExtraPlayerHealthScale)，并把当前血量回满

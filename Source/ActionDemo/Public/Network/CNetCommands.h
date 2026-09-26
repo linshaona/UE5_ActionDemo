@@ -24,8 +24,9 @@ class UWorld;
  *   ActionDemo.KillBoss                    —— 秒杀当前区域 Boss（测通关推进/下一检查点复活）
  *   ActionDemo.KillPlayers                 —— 全队倒下（测区域失败提示/检查点重置）
  *
- * 对局 GameMode 类与缺省地图均读 BP_GameInstance 的类默认值（编辑器赋值，C++ 不持有任何类路径）；
- * 未配置时 Host 命令报错拒绝开局。Host 未显式传地图时依次回落 BP_GameInstance.DefaultMatchMap → 当前地图。
+ * 对局 GameMode 类与各模式缺省地图均读 BP_GameInstance 的类默认值（编辑器赋值，C++ 不持有任何类路径）；
+ * 未配置 GameMode 时 Host 命令报错拒绝开局。Host 未显式传地图时按模式回落
+ * BP_GameInstance.DefaultCoopMatchMap / DefaultPvPMatchMap，再缺省回落当前地图。
  */
 class ACTIONDEMO_API FCNetCommands
 {

@@ -24,6 +24,12 @@ private:
 	UPROPERTY(EditAnywhere,Category = "Input")
 	TArray<TObjectPtr<UInputMappingContext>>InputMappingContexts;
 
+	/** 旁观期间动态加/卸的 IMC（BP_PlayerController 中配置为 IMC_SpectatorPawn_Keyboard/Gamepad：
+	 *  IA_FlyUp/FlyDown 等旁观专属键位映射）。不做常驻——玩家 IMC 在旁观期间继续生效，
+	 *  旁观 IMC 以更高优先级临时叠加，离开旁观即卸下，玩家键位原样恢复 */
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TArray<TObjectPtr<UInputMappingContext>> SpectatorMappingContexts;
+
 	UPROPERTY()
 	TObjectPtr<UCMatchOverlayWidget> MatchOverlayWidget;
 

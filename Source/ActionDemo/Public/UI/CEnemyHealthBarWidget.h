@@ -31,8 +31,16 @@ public:
 	/** 宿主敌人 BeginPlay 推送初始化：绑定血量属性委托并立即刷新一次 */
 	void InitFromEnemy(ACBaseEnemyCharacter* Enemy);
 
+	/** 直接按 ASC 绑定（无宿主敌人的 HUD 侧血条用，如 PvP 对手 PlayerState 的 ASC）；换 ASC 自动解绑重绑 */
+	void InitFromASC(UAbilitySystemComponent* ASC);
+
+	/** 当前绑定的敌人（未绑定为空）——供无宿主的派生控件（如 HUD Boss 血条）做换绑/清绑判定 */
+	ACBaseEnemyCharacter* GetBoundEnemy() const { return OwnerEnemy.Get(); }
+
 protected:
+	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
+	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 	/** 血量属性变化回调 */
 	void OnHealthChanged(const FOnAttributeChangeData& Data);

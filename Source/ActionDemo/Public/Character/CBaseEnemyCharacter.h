@@ -8,6 +8,7 @@
 
 class UCCombatComponent;
 class UWidgetComponent;
+class UCEnemyHealthBarWidget;
 
 UCLASS()
 class ACTIONDEMO_API ACBaseEnemyCharacter : public ACBaseCharacter
@@ -22,6 +23,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Component")
 	UCCombatComponent* GetCombatComponent() const { return CombatComp; }
+
+	/** Boss 显示名（HUD Boss 血条标题；在敌人蓝图类默认值中配置，实例级修改不复制故不开放实例编辑） */
+	UFUNCTION(BlueprintPure, Category = "UI")
+	FText GetBossDisplayName() const { return BossDisplayName; }
 
 	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
 protected:
@@ -48,10 +53,45 @@ private:
 	TObjectPtr<UWidgetComponent> HealthBarWidget;
 
 protected:
+	/** 是否显示头顶血条组件（默认开；Boss 派生类默认关——血条走 HUD 底部的 UCBossHealthBarWidget）。
+	 *  仅 BeginPlay 生效，不支持运行时开关（组件显隐切换会销毁/重建 Slate 包装） */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	bool bShowOverheadHealthBar{true};
+
+	/** Boss 显示名：HUD Boss 血条标题。放敌人身上而非 GameState——Boss 引用的来源按模式不同
+	 *  （联机 GM 生成 / 单机关卡摆放），控件拿到引用后统一从敌人身上读名字 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI")
+	FText BossDisplayName = NSLOCTEXT("ActionDemo", "BossDefaultName", "Boss");
+
 	/** 死亡后尸体留存时长（秒，服务端定时销毁；<=0 表示永久留存） */
 	UPROPERTY(EditDefaultsOnly, Category = "Death")
 	float CorpseLifeSpan{5.0f};
 
+	/** 血条最大可见距离（cm）：超出完全隐藏，进入前最后 HealthBarFadeDistance 段线性淡出；0 = 不限距离常显 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI", meta = (ClampMin = "0.0"))
+	float HealthBarVisibleDistance{2000.0f};
+
+	/** 血条淡出窗口宽度（cm）：距离进入 VisibleDistance 前的这段窗口内透明度线性降到 0 */
+	UPROPERTY(EditDefaultsOnly, Category = "UI", meta = (ClampMin = "1.0"))
+	float HealthBarFadeDistance{400.0f};
+
+	/** 血条显隐更新：距离淡出 + 遮挡判定（0.15s 节流）合并为单一 RenderOpacity 值。
+	 *  隐藏一律走 SetRenderOpacity 而非组件 SetVisibility：屏幕空间控件组件每帧按组件可见性
+	 *  增删屏幕层条目，SetVisibility(false) 会销毁 Slate 包装触发控件 NativeDestruct——血条
+	 *  因此丢失 ASC 属性委托且不会自动重绑（NativeConstruct 不重触发），血条冻结不再更新。
+	 *  WidgetComponent 默认材质带 DisableDepthTest（widget 恒绘制在最上层，隔墙可见），遮挡射线负责收口 */
+	void UpdateHealthBarVisibility(float DeltaTime);
+
 	/** 死亡清理：服务端定时销毁布娃娃尸体，防止越死越多 */
 	virtual void OnDied() override;
+
+private:
+	/** 遮挡判定节流累加器 */
+	float OcclusionTraceElapsed{0.0f};
+
+	/** 遮挡判定当前态 */
+	bool bBarOccluded{false};
+
+	/** BeginPlay 缓存的血条 UserWidget：距离淡出/遮挡隐藏走 SetRenderOpacity；widget 类不匹配时为空 */
+	TObjectPtr<UCEnemyHealthBarWidget> CachedHealthBarWidget;
 };

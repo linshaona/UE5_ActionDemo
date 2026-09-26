@@ -40,11 +40,11 @@ void UCMultiplayMenuWidget::HostCoopMatch(const FString& MapPath, int32 Port)
 		return;
 	}
 
-	// 地图解析：显式入参优先，其次类默认值中配置的 DefaultMatchMap；均未配置打警告并跳过
-	const FString ResolvedMapPath = !MapPath.IsEmpty() ? MapPath : DefaultMatchMap;
+	// 地图解析：显式入参优先，其次类默认值中配置的 DefaultCoopMatchMap；均未配置打警告并跳过
+	const FString ResolvedMapPath = !MapPath.IsEmpty() ? MapPath : DefaultCoopMatchMap;
 	if (ResolvedMapPath.IsEmpty())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[UCMultiplayMenuWidget] %s 创建协作房间失败：未指定地图（请在 WBP_MultiplayMenu 类默认值中配置 DefaultMatchMap，或在调用时传入地图路径）"),
+		UE_LOG(LogTemp, Warning, TEXT("[UCMultiplayMenuWidget] %s 创建协作房间失败：未指定地图（请在 WBP_MultiplayMenu 类默认值中配置 DefaultCoopMatchMap，或在调用时传入地图路径）"),
 			*GetClass()->GetName());
 		return;
 	}
@@ -66,10 +66,10 @@ void UCMultiplayMenuWidget::HostPvPMatch(const FString& MapPath, int32 Port)
 		return;
 	}
 
-	const FString ResolvedMapPath = !MapPath.IsEmpty() ? MapPath : DefaultMatchMap;
+	const FString ResolvedMapPath = !MapPath.IsEmpty() ? MapPath : DefaultPvPMatchMap;
 	if (ResolvedMapPath.IsEmpty())
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[UCMultiplayMenuWidget] %s 创建 PvP 房间失败：未指定地图（请在 WBP_MultiplayMenu 类默认值中配置 DefaultMatchMap，或在调用时传入地图路径）"),
+		UE_LOG(LogTemp, Warning, TEXT("[UCMultiplayMenuWidget] %s 创建 PvP 房间失败：未指定地图（请在 WBP_MultiplayMenu 类默认值中配置 DefaultPvPMatchMap，或在调用时传入地图路径）"),
 			*GetClass()->GetName());
 		return;
 	}

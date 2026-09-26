@@ -119,8 +119,8 @@ void FCNetCommands::ApplyListenPort(int32 Port)
 
 namespace
 {
-	/** 解析 Host 命令参数：Args[0] 可选地图、Args[1] 可选端口；地图缺省回落 BP_GameInstance 的 DefaultMatchMap，再缺省回落当前地图并打警告 */
-	FString ResolveHostMapPath(const TArray<FString>& Args, UWorld* World, int32& OutPort)
+	/** 解析 Host 命令参数：Args[0] 可选地图、Args[1] 可选端口；地图缺省按模式回落 BP_GameInstance 的 DefaultCoopMatchMap / DefaultPvPMatchMap，再缺省回落当前地图并打警告 */
+	FString ResolveHostMapPath(const TArray<FString>& Args, UWorld* World, const bool bCoop, int32& OutPort)
 	{
 		FString MapPath;
 		OutPort = CDefaultNetPort;
@@ -136,13 +136,14 @@ namespace
 		{
 			if (const UCGameInstance* GameInstance = Cast<UCGameInstance>(World->GetGameInstance()))
 			{
-				MapPath = GameInstance->DefaultMatchMap;
+				MapPath = bCoop ? GameInstance->DefaultCoopMatchMap : GameInstance->DefaultPvPMatchMap;
 			}
 		}
 		if (MapPath.IsEmpty())
 		{
 			MapPath = GetCurrentMapPath(World);
-			UE_LOG(LogCNet, Warning, TEXT("[Net] 未指定地图且 BP_GameInstance 未配置 DefaultMatchMap（Match 分类），回落当前地图 %s"), *MapPath);
+			UE_LOG(LogCNet, Warning, TEXT("[Net] 未指定地图且 BP_GameInstance 未配置默认%s地图（Match 分类），回落当前地图 %s"),
+				bCoop ? TEXT("协作") : TEXT("PvP"), *MapPath);
 		}
 		return MapPath;
 	}
@@ -158,7 +159,7 @@ void FCNetCommands::HostCoop(const TArray<FString>& Args, UWorld* World)
 	}
 
 	int32 Port;
-	const FString MapPath = ResolveHostMapPath(Args, World, Port);
+	const FString MapPath = ResolveHostMapPath(Args, World, true, Port);
 	ApplyListenPort(Port);
 	HostAsGameMode(GameModeClass, MapPath, World);
 }
@@ -172,7 +173,7 @@ void FCNetCommands::HostPvP(const TArray<FString>& Args, UWorld* World)
 	}
 
 	int32 Port;
-	const FString MapPath = ResolveHostMapPath(Args, World, Port);
+	const FString MapPath = ResolveHostMapPath(Args, World, false, Port);
 	ApplyListenPort(Port);
 	HostAsGameMode(GameModeClass, MapPath, World);
 }

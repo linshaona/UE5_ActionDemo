@@ -370,6 +370,10 @@ void ACMatchGameMode::AssignTeamId(APlayerController* PC)
 		return;
 	}
 
+	// 按加入顺序命名：房主 Player1，后加入依次 2/3/4（PlayerName 原生复制全端可读，队友面板/头顶名牌直接展示）。
+	// 用递增计数器而非 PlayerArray 下标：玩家中途退出后新加入者不会顶用旧编号导致重名
+	PS->SetPlayerName(FString::Printf(TEXT("Player%d"), NextJoinNumber++));
+
 	// 本玩家的序号：协作全员 0 队；PvP 按加入顺序交替 0/1
 	const int32 PlayerIndex = GameState ? GameState->PlayerArray.IndexOfByKey(PS) : 0;
 	PS->SetTeamId(GetMatchMode() == EMatchMode::PvP ? (PlayerIndex % 2) : 0);

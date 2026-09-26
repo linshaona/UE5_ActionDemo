@@ -20,11 +20,46 @@ void UCEnemyHealthBarWidget::InitFromEnemy(ACBaseEnemyCharacter* Enemy)
 	RefreshDisplay();
 }
 
+void UCEnemyHealthBarWidget::InitFromASC(UAbilitySystemComponent* ASC)
+{
+	if (!ASC || BoundASC.Get() == ASC) return;
+
+	BindToASC(ASC);
+	RefreshDisplay();
+}
+
 void UCEnemyHealthBarWidget::NativeDestruct()
 {
 	UnbindFromASC();
 
 	Super::NativeDestruct();
+}
+
+void UCEnemyHealthBarWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+
+	// 屏幕空间控件组件每帧按组件可见性把控件从屏幕层移除/加回：移除会销毁 Slate 包装并触发
+	// NativeDestruct→解绑 ASC 委托，而加回只重建 Slate 包装、不会重走宿主的 InitFromEnemy。
+	// 这里在每次 Construct 自愈重绑，防止血条冻结在解绑瞬间的数值（死亡也不归零）
+	if (OwnerEnemy.IsValid())
+	{
+		BindToASC(OwnerEnemy->GetAbilitySystemComponent());
+		RefreshDisplay();
+	}
+}
+
+void UCEnemyHealthBarWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+	Super::NativeTick(MyGeometry, InDeltaTime);
+
+	// 兜底自愈：重新上屏不保证重触发 NativeConstruct（Slate 内容缓存时只重建包装），
+	// 只要控件在绘制且尚未绑定就重绑并立即刷新一次；健康状态只付一次弱指针有效性检查
+	if (OwnerEnemy.IsValid() && !BoundASC.IsValid())
+	{
+		BindToASC(OwnerEnemy->GetAbilitySystemComponent());
+		RefreshDisplay();
+	}
 }
 
 void UCEnemyHealthBarWidget::OnHealthChanged(const FOnAttributeChangeData& Data)
@@ -57,10 +92,13 @@ void UCEnemyHealthBarWidget::RefreshDisplay()
 		));
 	}
 
-	// 死亡（或血量归零）自动隐藏，复活回血后恢复显示
+	// 死亡（或血量归零）自动隐藏，复活回血后恢复显示；
+	// 无宿主敌人（InitFromASC 直接绑 ASC 的 HUD 血条）时退化为纯血量判定
 	if (bHideWhenDead)
 	{
-		const bool bDead = !OwnerEnemy.IsValid() || !OwnerEnemy->GetAlive() || Percent <= 0.0f;
+		const bool bDead = OwnerEnemy.IsValid()
+			? (!OwnerEnemy->GetAlive() || Percent <= 0.0f)
+			: (Percent <= 0.0f);
 		SetVisibility(bDead ? ESlateVisibility::Collapsed : ESlateVisibility::HitTestInvisible);
 	}
 }

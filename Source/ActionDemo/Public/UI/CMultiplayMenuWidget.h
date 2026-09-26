@@ -25,11 +25,11 @@ public:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 
-	/** 创建协作讨伐 Boss 房间（Listen Server），可自定义端口（默认 7777）。地图解析顺序：入参 MapPath → DefaultMatchMap 属性，均未配置打 UE_LOG Warning */
+	/** 创建协作讨伐 Boss 房间（Listen Server），可自定义端口（默认 7777）。地图解析顺序：入参 MapPath → DefaultCoopMatchMap 属性，均未配置打 UE_LOG Warning */
 	UFUNCTION(BlueprintCallable, Category = "MultiplayMenu")
 	void HostCoopMatch(const FString& MapPath = TEXT(""), int32 Port = 7777);
 
-	/** 创建 PvP 对决房间（Listen Server），可自定义端口（默认 7777）。地图解析顺序：入参 MapPath → DefaultMatchMap 属性，均未配置打 UE_LOG Warning */
+	/** 创建 PvP 对决房间（Listen Server），可自定义端口（默认 7777）。地图解析顺序：入参 MapPath → DefaultPvPMatchMap 属性，均未配置打 UE_LOG Warning */
 	UFUNCTION(BlueprintCallable, Category = "MultiplayMenu")
 	void HostPvPMatch(const FString& MapPath = TEXT(""), int32 Port = 7777);
 
@@ -37,9 +37,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "MultiplayMenu")
 	bool JoinMatch(const FString& ServerAddress = TEXT("127.0.0.1"));
 
-	/** 默认对局地图路径：在 WBP_MultiplayMenu 的类默认值中配置；建房入参未显式指定地图时使用 */
+	/** 协作对局默认地图（如 /Game/ActionDemo/Maps/Level1）：在 WBP_MultiplayMenu 的类默认值中配置；建房入参未显式指定地图时使用 */
 	UPROPERTY(EditDefaultsOnly, Category = "MultiplayMenu")
-	FString DefaultMatchMap;
+	FString DefaultCoopMatchMap;
+
+	/** PvP 对局默认地图（如 /Game/ActionDemo/Maps/PvpMap）：在 WBP_MultiplayMenu 的类默认值中配置；建房入参未显式指定地图时使用 */
+	UPROPERTY(EditDefaultsOnly, Category = "MultiplayMenu")
+	FString DefaultPvPMatchMap;
 
 	/** 协作讨伐 Boss 模式的 GameMode 类：在 WBP_MultiplayMenu 的类默认值中配置（如 BP_CoopMatchGameMode）；未配置时建房打 UE_LOG Warning */
 	UPROPERTY(EditDefaultsOnly, Category = "MultiplayMenu")
