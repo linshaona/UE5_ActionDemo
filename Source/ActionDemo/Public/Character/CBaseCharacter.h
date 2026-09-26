@@ -183,6 +183,11 @@ protected:
 	/** 击飞起飞时暂存的空中刹车值：BrakingDecelerationFalling 被临时清零以保留水平击飞分量（否则轨迹退化成原地直上直下）；落地/模拟端同步/死亡复活等所有退出路径恢复，保证普通跳跃手感不变 */
 	float PreLaunchBrakingDeceleration = 0.f;
 
+	/** 击飞起飞时暂存的空中操控值：AirControl 被临时清零，滞空期玩家/AI 输入不再偏转击飞轨迹（否则
+	 * AirControl=0.35 会拧弯抛物线，且滞空有输入时 CalcVelocity 的 MaxWalkSpeed 硬钳会把高挡位
+	 * 击飞水平速从 750 压到 500）；与 PreLaunchBrakingDeceleration 同一套进入/退出路径 */
+	float PreLaunchAirControl = 0.f;
+
 	/** 击飞技能锁 GE 的活动句柄（服务端专用，起身 Notify 与兜底路径据此移除） */
 	FActiveGameplayEffectHandle KnockdownEffectHandle;
 
@@ -195,6 +200,11 @@ protected:
 public:
 	/** 击飞落地（服务端与拥有者客户端各触发一次）：削减残余水平速度并解除状态 */
 	virtual void Landed(const FHitResult& Hit) override;
+
+	/** 服务器→拥有者客户端：同步击飞初速供本地 LaunchCharacter 预测。客户端移动自权威，
+	 * 不发这个客户端根本不知道起飞速度，只能靠服务器位置纠错拉扯（表现为击飞一卡一卡） */
+	UFUNCTION(Client, Reliable)
+	void ClientKnockupLaunch(const FVector_NetQuantize10& LaunchVelocity);
 
 protected:
 	

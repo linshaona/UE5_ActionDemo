@@ -19,7 +19,7 @@ void UCNotify_PlayGetup::Notify(USkeletalMeshComponent* MeshComp, UAnimSequenceB
 	// 各端本地播放起身蒙太奇（引用由 UCGC_Knockup 播放时回写进角色运行时缓存，全端信号天然同步）
 	if (UAnimMontage* GetupMontage = BaseChar->GetActiveKnockupGetupMontage())
 	{
-		UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 起身 Notify 触发,播放起身蒙太奇[%s]"), *Owner->GetName(), *GetupMontage->GetName());
+		// UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 起身 Notify 触发,播放起身蒙太奇[%s]"), *Owner->GetName(), *GetupMontage->GetName());
 		Character->PlayAnimMontage(GetupMontage);
 	}
 	else

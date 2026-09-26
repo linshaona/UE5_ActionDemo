@@ -131,25 +131,25 @@ void ACPlayerController::ClientEnterSpectateAt_Implementation(FVector_NetQuantiz
 void ACPlayerController::BeginSpectatingState()
 {
 	Super::BeginSpectatingState();
-	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] PC %s -> Spectating state"),
-		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-		*GetNameSafe(this));
+	// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] PC %s -> Spectating state"),
+	// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+	// 	*GetNameSafe(this));
 }
 
 void ACPlayerController::EndSpectatingState()
 {
 	Super::EndSpectatingState();
-	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] PC %s left Spectating state"),
-		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-		*GetNameSafe(this));
+	// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] PC %s left Spectating state"),
+	// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+	// 	*GetNameSafe(this));
 }
 
 void ACPlayerController::BeginPlayingState()
 {
 	Super::BeginPlayingState();
-	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] PC %s -> Playing state"),
-		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-		*GetNameSafe(this));
+	// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] PC %s -> Playing state"),
+	// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+	// 	*GetNameSafe(this));
 }
 
 void ACPlayerController::Tick(float DeltaTime)

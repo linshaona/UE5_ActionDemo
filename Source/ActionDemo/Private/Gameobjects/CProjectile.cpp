@@ -119,6 +119,14 @@ void ACProjectile::OnSphereBeginOverlap(UPrimitiveComponent* OverlappedComponent
 	// 联机队伍过滤：协作模式不伤友军，PvP 仅跨队可伤
 	if (!UCGameFunctionLibrary::CanDamage(SourceActor, OtherActor)) return;
 
+	// 跳跃滞空目标受击区缩小：弹体撞在腰部以下 (无敌区) 时直接穿过，不引爆、不消耗弹体。
+	// Overlap 的 SweepResult 不保证带命中点，统一用弹体球心判定
+	if (!UCCombatDamageLibrary::IsInAirborneHurtZone(Cast<ACharacter>(OtherActor),
+		CollisionSphere ? CollisionSphere->GetComponentLocation() : GetActorLocation()))
+	{
+		return;
+	}
+
 	ApplyDamageAndDestroy(OtherActor, SweepResult);
 }
 

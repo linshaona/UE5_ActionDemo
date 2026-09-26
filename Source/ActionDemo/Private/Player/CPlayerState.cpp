@@ -53,7 +53,7 @@ void ACPlayerState::ResetForRespawn()
 		return;
 	}
 
-	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] ResetForRespawn (tag clear + health refill), PS=%s"), *GetNameSafe(this));
+	// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] ResetForRespawn (tag clear + health refill), PS=%s"), *GetNameSafe(this));
 
 	// 清除死亡标签（GA_Dead 以 LooseTag 标记，跨 pawn 存活，需显式移除以解锁技能与输入）
 	// 带复制状态：服务端清零后随复制同步清掉各端的计数
@@ -62,14 +62,14 @@ void ACPlayerState::ResetForRespawn()
 	// 回满血（重生后的新 pawn PossessedBy 还会再走一次 InitializeAttributes 兜底）
 	if (UCBaseAttributeSet* BaseAS = Cast<UCBaseAttributeSet>(AttributeSet))
 	{
-		const float HealthBefore = BaseAS->GetHealth();
+		// const float HealthBefore = BaseAS->GetHealth();
 		const float MaxHealth = BaseAS->GetMaxHealth();
 		if (MaxHealth > 0.0f)
 		{
 			AbilitySystemComponent->SetNumericAttributeBase(UCBaseAttributeSet::GetHealthAttribute(), MaxHealth);
 		}
-		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] ResetForRespawn HP %.1f -> %.1f (Max %.1f), DeadTag left=%d"),
-			HealthBefore, BaseAS->GetHealth(), MaxHealth, AbilitySystemComponent->GetTagCount(CTags::Status::Dead));
+		// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] ResetForRespawn HP %.1f -> %.1f (Max %.1f), DeadTag left=%d"),
+		// 	HealthBefore, BaseAS->GetHealth(), MaxHealth, AbilitySystemComponent->GetTagCount(CTags::Status::Dead));
 	}
 
 	// 复活时药水回满（魂类原素瓶规则：单人 RequestRespawn 与合作 ReviveDeadPlayersAt 都经过这里）

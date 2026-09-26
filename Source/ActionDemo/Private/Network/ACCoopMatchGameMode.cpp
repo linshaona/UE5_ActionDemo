@@ -370,11 +370,11 @@ void ACCoopMatchGameMode::ReviveDeadPlayersAt(const FTransform& SpawnTransform)
 		ACPlayerController* PC = Cast<ACPlayerController>(It->Get());
 		ACPlayerState* PS = Cast<ACPlayerState>(PC ? PC->PlayerState : nullptr);
 		UAbilitySystemComponent* ASC = PS ? PS->GetAbilitySystemComponent() : nullptr;
-		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] sweep %s: PC=%d PS=%d ASC=%d DeadTag=%d Spectating=%d"),
-			*GetNameSafe(PC),
-			PC ? 1 : 0, PS ? 1 : 0, ASC ? 1 : 0,
-			ASC ? ASC->GetTagCount(CTags::Status::Dead) : -1,
-			PC && PC->IsInState(NAME_Spectating) ? 1 : 0);
+		// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] sweep %s: PC=%d PS=%d ASC=%d DeadTag=%d Spectating=%d"),
+		// 	*GetNameSafe(PC),
+		// 	PC ? 1 : 0, PS ? 1 : 0, ASC ? 1 : 0,
+		// 	ASC ? ASC->GetTagCount(CTags::Status::Dead) : -1,
+		// 	PC && PC->IsInState(NAME_Spectating) ? 1 : 0);
 		if (!PC || !PS || !ASC || !ASC->HasMatchingGameplayTag(CTags::Status::Dead))
 		{
 			continue;
@@ -383,7 +383,7 @@ void ACCoopMatchGameMode::ReviveDeadPlayersAt(const FTransform& SpawnTransform)
 	}
 	if (Dead.Num() == 0)
 	{
-		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] revive sweep found no dead players, skip"));
+		// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] revive sweep found no dead players, skip"));
 		return;
 	}
 
@@ -420,8 +420,8 @@ void ACCoopMatchGameMode::ReviveDeadPlayersAt(const FTransform& SpawnTransform)
 			Character = Cast<ACPlayerCharacter>(Entry.ASC->GetAvatarActor());
 			if (Character)
 			{
-				UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] %s not possessed (spectating), re-possess corpse %s"),
-					*GetNameSafe(PC), *GetNameSafe(Character));
+				// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] %s not possessed (spectating), re-possess corpse %s"),
+				// 	*GetNameSafe(PC), *GetNameSafe(Character));
 				PC->Possess(Character);
 				// 旁观状态不在复制范围（AActor StateName 不复制）：两端显式切回 Playing
 				PC->ChangeState(NAME_Playing);
@@ -432,9 +432,9 @@ void ACCoopMatchGameMode::ReviveDeadPlayersAt(const FTransform& SpawnTransform)
 		if (Character)
 		{
 			Character->RespawnAtTransform(SlotTransform);
-			UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] slot %d/%d pos=%s rot=%s"),
-				Index + 1, Dead.Num(),
-				*SlotTransform.GetLocation().ToString(), *SlotTransform.Rotator().ToString());
+			// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] slot %d/%d pos=%s rot=%s"),
+			// 	Index + 1, Dead.Num(),
+			// 	*SlotTransform.GetLocation().ToString(), *SlotTransform.Rotator().ToString());
 			UE_LOG(LogTemp, Display, TEXT("[Coop] %s 检查点复活（槽位 %d/%d）"), *GetNameSafe(Character), Index + 1, Dead.Num());
 		}
 		else

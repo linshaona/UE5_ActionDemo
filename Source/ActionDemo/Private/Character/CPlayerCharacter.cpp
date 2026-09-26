@@ -344,10 +344,10 @@ void ACPlayerCharacter::RespawnAtTransform(const FTransform& SpawnTransform)
 	ApplyInitializeAttributesEffect();
 
 	// 传送到检查点（死亡时胶囊无碰撞，传送不会被阻挡）
-	const bool bTeleported = TeleportTo(SpawnTransform.GetLocation(), SpawnTransform.Rotator(), false, true);
-	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] %s TeleportTo=%d target=%s now=%s"),
-		*GetNameSafe(this), bTeleported ? 1 : 0,
-		*SpawnTransform.GetLocation().ToString(), *GetActorLocation().ToString());
+	TeleportTo(SpawnTransform.GetLocation(), SpawnTransform.Rotator(), false, true);
+	// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] %s TeleportTo=%d target=%s now=%s"),
+	// 	*GetNameSafe(this), bTeleported ? 1 : 0,
+	// 	*SpawnTransform.GetLocation().ToString(), *GetActorLocation().ToString());
 
 	// 复活表现经 GameplayCue 分发：ExecuteGameplayCue 在服务器本地执行并复制到所有客户端，
 	// 各端各自退出布娃娃 + 播起身蒙太奇。此前只在服务器 PlayAnimMontage，客户端收到的
@@ -363,11 +363,11 @@ void ACPlayerCharacter::RespawnAtTransform(const FTransform& SpawnTransform)
 	OnPlayerRespawned.Broadcast();
 
 	// 复活后状态快照（B1/B2 验证）：位置、碰撞、移动模式
-	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] revived snapshot %s: pos=%s capsule=%s movemode=%d"),
-		*GetNameSafe(this),
-		*GetActorLocation().ToString(),
-		*GetCapsuleComponent()->GetCollisionProfileName().ToString(),
-		static_cast<int32>(GetCharacterMovement()->MovementMode));
+	// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] revived snapshot %s: pos=%s capsule=%s movemode=%d"),
+	// 	*GetNameSafe(this),
+	// 	*GetActorLocation().ToString(),
+	// 	*GetCapsuleComponent()->GetCollisionProfileName().ToString(),
+	// 	static_cast<int32>(GetCharacterMovement()->MovementMode));
 }
 
 // Called every frame

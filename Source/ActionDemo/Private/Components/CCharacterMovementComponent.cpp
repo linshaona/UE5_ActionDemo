@@ -3,6 +3,7 @@
 #include "Components/CCharacterMovementComponent.h"
 #include "GameFramework/Character.h"
 #include "Character/CPlayerCharacter.h"
+#include "Character/CBaseCharacter.h"
 
 // ----------------------------------------------------------------------------------
 // FSavedMove_ActionDemo
@@ -182,9 +183,21 @@ void UCCharacterMovementComponent::UpdateCharacterStateBeforeMovement(float Delt
 
 void UCCharacterMovementComponent::UpdateRotationMode()
 {
-	RotationRate = FRotator(0.f, TurnRotationRate, 0.f);
-
 	ACPlayerCharacter* PlayerChar = Cast<ACPlayerCharacter>(GetCharacterOwner());
+
+	// 击飞滞空期冻结胶囊自动旋转：击飞蒙太奇接管表现，OrientRotationToMovement 会让胶囊随速度
+	// 方向原地掉头、锁定状态下 UseControllerDesiredRotation 会拧向镜头朝向，都破坏击飞观感
+	if (ACBaseCharacter* BaseChar = Cast<ACBaseCharacter>(GetCharacterOwner()))
+	{
+		if (BaseChar->IsBeingLaunched())
+		{
+			bOrientRotationToMovement = false;
+			bUseControllerDesiredRotation = false;
+			return;
+		}
+	}
+
+	RotationRate = FRotator(0.f, TurnRotationRate, 0.f);
 	const bool bTurningInPlace = PlayerChar && PlayerChar->GetIsTurningInPlace();
 	const bool bIsMoving = (Velocity.Size2D() > 10.0f) || (PlayerChar && PlayerChar->GetHasMoveInput());
 
@@ -221,4 +234,68 @@ void UCCharacterMovementComponent::SetLockedMovement(const bool Value)
 {
 	bIsLocked = Value;
 	UpdateRotationMode();
+}
+
+// ----------------------------------------------------------------------------------
+// [KnockupDiag] 垂直飞排查（验收通过后移除）
+// ----------------------------------------------------------------------------------
+void UCCharacterMovementComponent::CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration)
+{
+	const FVector PreVel = Velocity;
+
+	Super::CalcVelocity(DeltaTime, Friction, bFluid, BrakingDeceleration);
+
+	// 仅滞空且水平速度单帧骤降(>50%)时打印：正常跳跃/走跑不触发，只有丢水平分量的帧会命中
+	if (MovementMode == MOVE_Falling && PreVel.Size2D() > 100.f && Velocity.Size2D() < PreVel.Size2D() * 0.5f)
+	{
+		FString RmSources;
+		for (const TSharedPtr<FRootMotionSource>& Src : CurrentRootMotion.RootMotionSources)
+		{
+			if (Src.IsValid())
+			{
+				RmSources += FString::Printf(TEXT("%s(id=%u,t=%.2f) "), *Src->InstanceName.ToString(), Src->LocalID, Src->StartTime);
+			}
+		}
+
+		UE_LOG(LogTemp, Warning,
+			TEXT("[KnockupDiag] %s CalcVelocity水平骤降: (%.0f,%.0f)->(%.0f,%.0f) dt=%.3f 入参Friction=%.2f Braking=%.0f | animRM=%d overrideRM=%d additiveRM=%d RM源=[%s] | reqVel=%d(%.0f,%.0f) accel=(%.0f,%.0f) | MaxSpeed=%.0f MaxWalk=%.0f | brakeFall=%.0f latFric=%.2f fricFac=%.2f sepBrk=%d brkFric=%.2f airCtl=%.2f"),
+			*GetNameSafe(CharacterOwner),
+			PreVel.X, PreVel.Y, Velocity.X, Velocity.Y, DeltaTime, Friction, BrakingDeceleration,
+			HasAnimRootMotion() ? 1 : 0,
+			CurrentRootMotion.HasOverrideVelocity() ? 1 : 0,
+			CurrentRootMotion.HasAdditiveVelocity() ? 1 : 0,
+			*RmSources,
+			bHasRequestedVelocity ? 1 : 0, RequestedVelocity.X, RequestedVelocity.Y,
+			Acceleration.X, Acceleration.Y,
+			GetMaxSpeed(), MaxWalkSpeed,
+			BrakingDecelerationFalling, FallingLateralFriction, BrakingFrictionFactor,
+			bUseSeparateBrakingFriction ? 1 : 0, BrakingFriction, AirControl);
+	}
+}
+
+FString UCCharacterMovementComponent::GetKnockupDiag() const
+{
+	return FString::Printf(TEXT("brake=%.0f latFric=%.2f fac=%.2f sep=%d brk=%.2f maxWalk=%.0f airCtl=%.2f animRM=%d oRM=%d aRM=%d rm=%d req=%d accel=(%.0f,%.0f)"),
+		BrakingDecelerationFalling, FallingLateralFriction, BrakingFrictionFactor,
+		bUseSeparateBrakingFriction ? 1 : 0, BrakingFriction, MaxWalkSpeed, AirControl,
+		HasAnimRootMotion() ? 1 : 0, CurrentRootMotion.HasOverrideVelocity() ? 1 : 0,
+		CurrentRootMotion.HasAdditiveVelocity() ? 1 : 0, CurrentRootMotion.RootMotionSources.Num(),
+		bHasRequestedVelocity ? 1 : 0, Acceleration.X, Acceleration.Y);
+}
+
+// 击飞滞空期剥离蒙太奇动画根运动（原理见头文件注释）：
+// End 段序列的根运动标记让整条蒙太奇成为根运动提供者，滞空段恒等位移替换水平速度造成垂直飞。
+// 仅清空本帧提取结果，不动蒙太奇播放——落地 SetBeingLaunched(false) 后 End 段地面根运动照常生效
+void UCCharacterMovementComponent::TickCharacterPose(float DeltaTime)
+{
+	Super::TickCharacterPose(DeltaTime);
+
+	if (ACBaseCharacter* BaseChar = Cast<ACBaseCharacter>(GetCharacterOwner()))
+	{
+		if (BaseChar->IsBeingLaunched())
+		{
+			RootMotionParams.Clear();
+			AnimRootMotionVelocity = FVector::ZeroVector;
+		}
+	}
 }

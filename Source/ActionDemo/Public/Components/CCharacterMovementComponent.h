@@ -85,6 +85,17 @@ public:
 	virtual float GetMaxSpeed() const override;
 	float GetTargetMaxSpeed() const;
 
+	// [KnockupDiag] 垂直飞排查：CalcVelocity 覆写在滞空水平速度单帧骤降时打印现场（判定是动画根运动/
+	// 根运动源覆盖/输入clamp/刹车哪个分支吃掉水平分量）；GetKnockupDiag 供击飞 Tick 采样附加状态摘要
+	virtual void CalcVelocity(float DeltaTime, float Friction, bool bFluid, float BrakingDeceleration) override;
+	FString GetKnockupDiag() const;
+
+	// 击飞滞空期剥离蒙太奇动画根运动：击飞蒙太奇 End 段序列带根运动（落地表现需要），引擎按
+	// "任一段有序列开根运动→整条蒙太奇成为根运动提供者"处理，滞空中 Start/Loop 段每帧提取出
+	// 恒等位移，经 ConstrainAnimRootMotionVelocity 替换水平速度（Z 保留重力）——抛物线退化成直上直下。
+	// 此处在动画姿态 Tick 后清空本帧提取结果，击飞轨迹回归纯物理；落地解除击飞态后 End 段根运动照常驱动
+	virtual void TickCharacterPose(float DeltaTime) override;
+
 	// 网络预测接口
 	virtual class FNetworkPredictionData_Client* GetPredictionData_Client() const override;
 	virtual void UpdateFromCompressedFlags(uint8 Flags) override;

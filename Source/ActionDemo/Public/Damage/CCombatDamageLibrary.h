@@ -7,6 +7,8 @@
 #include "Damage/CDamageTypes.h"
 #include "CCombatDamageLibrary.generated.h"
 
+class ACharacter;
+
 /**
  * 战斗伤害与打击反馈统一分发静态库 (Combat Damage & Feedback Dispatcher)
  */
@@ -41,4 +43,14 @@ public:
 	// 角色 KnockupCueTag 指向的 cue（每类型一张）播放击飞蒙太奇；无敌由蒙太奇上的 UCInvincibleWindow 精确承载
 	UFUNCTION(BlueprintCallable, Category = "Combat|Feedback")
 	static void ApplyKnockupLaunch(AActor* Victim, const AActor* Attacker, EKnockupTier Tier = EKnockupTier::Medium);
+
+	/**
+	 * 跳跃滞空受击区精查：跳跃滞空 (非击飞) 的目标只有胶囊上半段 (约腰部以上) 可被命中，
+	 * 腰部以下为无敌区。物理胶囊不缩，由命中检测端 (近战扫掠/投射物 Overlap) 用命中点做二次过滤。
+	 * @param Target 被检目标 (非角色/空指针时不过滤，恒可命中)
+	 * @param TestPoint 命中检测点 (扫掠命中点 / 弹体中心)
+	 * @return true=该点落在可受击区 (或目标不适用缩小规则)
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Combat|Damage")
+	static bool IsInAirborneHurtZone(const ACharacter* Target, const FVector& TestPoint);
 };

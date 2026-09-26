@@ -5,11 +5,32 @@
 #include "AbilitySystemGlobals.h"
 #include "AbilitySystemComponent.h"
 #include "Character/CBaseCharacter.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Character.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "TimerManager.h"
 #include "GameplayTags/Tags.h"
 #include "Utils/CGameFunctionLibrary.h"
+
+namespace
+{
+	// 受击蒙太奇只做 4 个方向 Section (F_0/F_L_90/F_R_90/B_180), 斜 45° 就近折算: 前侧斜向归侧向, 后侧斜向归背面
+	FName GetHitSectionName(const ECustomDirection HitDirection)
+	{
+		switch (HitDirection)
+		{
+			case ECustomDirection::F_L_45:
+			case ECustomDirection::F_L_90: return FName(TEXT("F_L_90"));
+			case ECustomDirection::F_R_45:
+			case ECustomDirection::F_R_90: return FName(TEXT("F_R_90"));
+			case ECustomDirection::B_L_45:
+			case ECustomDirection::B_R_45:
+			case ECustomDirection::B_180:  return FName(TEXT("B_180"));
+			case ECustomDirection::F_0:
+			default:                       return FName(TEXT("F_0"));
+		}
+	}
+}
 
 UCGC_HitReact::UCGC_HitReact()
 {
@@ -46,28 +67,47 @@ bool UCGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCu
 	// 1. 获取受击等级 (通过 RawMagnitude 传递)
 	const EHitReactionLevel ReactionLevel = static_cast<EHitReactionLevel>(FMath::RoundToInt(Parameters.RawMagnitude));
 
-	// 2. 解析受击蒙太奇：击飞浮空中的目标跳过蒙太奇（会顶掉击飞位移的动画表现），
-	//    但顿帧反馈保留，维持打击感
-	const ACBaseCharacter* BaseTarget = Cast<ACBaseCharacter>(TargetCharacter);
-	const bool bSkipHitMontage = BaseTarget && BaseTarget->IsBeingLaunched();
+	// 2. 计算受击方向 (地面蒙太奇 Section 跳转与空中受击序列选择共用)
+	ECustomDirection HitDirection = ECustomDirection::F_0;
+	if (InstigatorActor)
+	{
+		const FVector AvatarForward = TargetCharacter->GetActorForwardVector();
+		const FVector AvatarLocation = TargetCharacter->GetActorLocation();
+		const FVector InstigatorLocation = InstigatorActor->GetActorLocation();
+		const FVector ToInstigator = (InstigatorLocation - AvatarLocation).GetSafeNormal2D();
 
-	UAnimMontage* MontageToPlay = bSkipHitMontage ? nullptr : GetHitMontage(TargetCharacter, ReactionLevel);
+		HitDirection = UCGameFunctionLibrary::GetHitDirection(AvatarForward, ToInstigator);
+	}
+
+	// 3. 解析受击表现:
+	//    - 击飞类等级 (KnockUp/BlowAway, 含伤害库把滞空目标的 Heavy 受击升级为 KnockUp 的情况)
+	//      表现由 UCGC_Knockup 全权接管: 按等级确定性跳过受击动画, 不依赖 IsBeingLaunched 的复制时序;
+	//    - 击飞浮空中的目标同样跳过受击动画 (会顶掉击飞位移的动画表现), 但顿帧反馈保留, 维持打击感
+	//    - 滞空目标 (跳跃/下落) 播空中受击蒙太奇: 按受击方向跳 Section (与地面蒙太奇同约定)
+	//    - 其余情况播地面受击蒙太奇
+	const ACBaseCharacter* BaseTarget = Cast<ACBaseCharacter>(TargetCharacter);
+	const bool bKnockupLevel = ReactionLevel == EHitReactionLevel::KnockUp || ReactionLevel == EHitReactionLevel::BlowAway;
+	const bool bSkipHitMontage = bKnockupLevel || (BaseTarget && BaseTarget->IsBeingLaunched());
+	const bool bTargetAirborne = !bSkipHitMontage && BaseTarget
+		&& BaseTarget->GetCharacterMovement()
+		&& BaseTarget->GetCharacterMovement()->IsFalling();
+
+	bool bPlayedAirHit = false;
+	if (bTargetAirborne)
+	{
+		bPlayedAirHit = PlayAirHitReact(TargetCharacter, HitDirection);
+	}
+
+	UAnimMontage* MontageToPlay = (bSkipHitMontage || bPlayedAirHit) ? nullptr : GetHitMontage(TargetCharacter, ReactionLevel);
 	if (MontageToPlay)
 	{
-		// 3. 计算受击方向 (根据受击者前向与受击者指向攻击者的向量计算 4 方向 Section: F_0, B_180, F_L_90, F_R_90)
+		// 4. 在各端本地按受击方向 Section 播放地面受击蒙太奇 (全端同步触发)
 		FName DirectionSectionName = NAME_None;
 		if (InstigatorActor)
 		{
-			const FVector AvatarForward = TargetCharacter->GetActorForwardVector();
-			const FVector AvatarLocation = TargetCharacter->GetActorLocation();
-			const FVector InstigatorLocation = InstigatorActor->GetActorLocation();
-			const FVector ToInstigator = (InstigatorLocation - AvatarLocation).GetSafeNormal2D();
-
-			const ECustomDirection HitDirection = UCGameFunctionLibrary::GetHitDirection(AvatarForward, ToInstigator);
-			DirectionSectionName = UCGameFunctionLibrary::GetDirectionName(HitDirection);
+			DirectionSectionName = GetHitSectionName(HitDirection);
 		}
 
-		// 4. 在各端本地播放受击蒙太奇 (全端同步触发)
 		TargetCharacter->PlayAnimMontage(MontageToPlay, 1.0f, DirectionSectionName);
 	}
 
@@ -137,4 +177,16 @@ UAnimMontage* UCGC_HitReact::GetHitMontage_Implementation(AActor* TargetActor, E
 	}
 
 	return DefaultHitMontage;
+}
+
+bool UCGC_HitReact::PlayAirHitReact(ACharacter* TargetCharacter, const ECustomDirection HitDirection) const
+{
+	if (!AirHitMontage)
+	{
+		return false;
+	}
+
+	// 与地面受击同约定: 按受击方向跳 Section (F_0/F_L_90/F_R_90/B_180, 斜 45° 就近折算)
+	TargetCharacter->PlayAnimMontage(AirHitMontage, 1.0f, GetHitSectionName(HitDirection));
+	return true;
 }

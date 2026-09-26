@@ -2,10 +2,12 @@
 
 #include "Notify/CAttackTraceWindow.h"
 #include "Components/CCombatComponent.h"
+#include "Damage/CCombatDamageLibrary.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "GameFramework/Character.h"
 #include "Utils/CDebugActor.h"
 #include "Utils/CGameFunctionLibrary.h"
 #include "Engine/World.h"
@@ -230,6 +232,17 @@ void UCAttackTraceWindow::PerformTrace(USkeletalMeshComponent* MeshComp, UCComba
 
 		// 联机队伍过滤：所有 Pawn 胶囊对 ECC_Enemy 扫掠默认 Overlap 返回，协作模式下会扫到队友胶囊，不可伤害目标直接跳过
 		if (!UCGameFunctionLibrary::CanDamage(OwnerActor, HitActor)) continue;
+
+		// 跳跃滞空目标受击区缩小：腰部以下 (无敌区) 的接触不计入。
+		// 必须放在 HitActors 去重之前，否则无敌区首触会占用名额、吞掉同窗口内后续上半身的有效命中
+		if (!UCCombatDamageLibrary::IsInAirborneHurtZone(Cast<ACharacter>(HitActor), Hit.ImpactPoint))
+		{
+			if (bActiveDebug)
+			{
+				DrawDebugSphere(World, Hit.ImpactPoint, TraceRadius, 8, FColor::Blue, false, ActualDuration);
+			}
+			continue;
+		}
 
 		// 检查该角色本次攻击是否已经在组件中记录过
 		if (TraceState.HitActors.Contains(HitActor)) continue;

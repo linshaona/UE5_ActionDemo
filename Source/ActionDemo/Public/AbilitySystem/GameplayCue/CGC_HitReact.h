@@ -8,6 +8,9 @@
 #include "CGC_HitReact.generated.h"
 
 class UAnimMontage;
+class ACharacter;
+
+enum class ECustomDirection : uint8;
 
 /**
  * 受击表现 GameplayCue Notify (全端同步播放受击动画、音效与受击反馈)
@@ -41,4 +44,14 @@ protected:
 	UFUNCTION(BlueprintNativeEvent, Category = "HitReact")
 	UAnimMontage* GetHitMontage(AActor* TargetActor, EHitReactionLevel ReactionLevel) const;
 	virtual UAnimMontage* GetHitMontage_Implementation(AActor* TargetActor, EHitReactionLevel ReactionLevel) const;
+
+	/** 空中受击动画蒙太奇 (滞空受击用, 按受击方向跳 Section, Section 命名约定与地面蒙太奇一致) */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HitReact|Air")
+	TObjectPtr<UAnimMontage> AirHitMontage;
+
+	/**
+	 * 滞空受击表现: 按受击方向跳空中蒙太奇 Section
+	 * @return true 表示已播放 (调用方跳过地面受击蒙太奇); false 表示未配置 (回退地面蒙太奇)
+	 */
+	bool PlayAirHitReact(ACharacter* TargetCharacter, ECustomDirection HitDirection) const;
 };

@@ -14,7 +14,7 @@ void UCNotify_KnockupRecover::Notify(USkeletalMeshComponent* MeshComp, UAnimSequ
 		return;
 	}
 
-	UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 解锁 Notify 触发,调用 ClearKnockdownState"), *Owner->GetName());
+	// UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 解锁 Notify 触发,调用 ClearKnockdownState"), *Owner->GetName());
 
 	// ClearKnockdownState 内部有 HasAuthority 守卫：只有服务端真正移除锁 GE，
 	// 客户端靠 tag 复制对齐，不在动画通知里本地动状态

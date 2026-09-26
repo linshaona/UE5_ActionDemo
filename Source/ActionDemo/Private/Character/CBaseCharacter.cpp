@@ -14,6 +14,7 @@
 #include "GameplayTags/Tags.h"
 #include "MaterialStatsCommon.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Components/CCharacterMovementComponent.h"
 #include "Net/UnrealNetwork.h"
 
 
@@ -61,9 +62,9 @@ void ACBaseCharacter::PostInitializeComponents()
 	if (USkeletalMeshComponent* MeshComp = GetMesh())
 	{
 		MeshCanonicalRelativeTransform = MeshComp->GetRelativeTransform();
-		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] canonical mesh transform captured: %s"),
-			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-			*MeshCanonicalRelativeTransform.ToString());
+		// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] canonical mesh transform captured: %s"),
+		// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+		// 	*MeshCanonicalRelativeTransform.ToString());
 	}
 }
 
@@ -146,12 +147,12 @@ void ACBaseCharacter::ApplyInitializeAttributesEffect()
 	}
 
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
-	const UCBaseAttributeSet* BaseASBefore = Cast<UCBaseAttributeSet>(GetAttributeSet());
-	const float HealthBefore = BaseASBefore ? BaseASBefore->GetHealth() : -1.0f;
+	// const UCBaseAttributeSet* BaseASBefore = Cast<UCBaseAttributeSet>(GetAttributeSet());
+	// const float HealthBefore = BaseASBefore ? BaseASBefore->GetHealth() : -1.0f;
 	ASC->ApplyGameplayEffectToSelf(InitializeAttributesEffect.GetDefaultObject(), 1.0f, ASC->MakeEffectContext());
-	const UCBaseAttributeSet* BaseASAfter = Cast<UCBaseAttributeSet>(GetAttributeSet());
-	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] applied InitAttributes GE, char=%s HP %.1f -> %.1f"),
-		*GetNameSafe(this), HealthBefore, BaseASAfter ? BaseASAfter->GetHealth() : -1.0f);
+	// const UCBaseAttributeSet* BaseASAfter = Cast<UCBaseAttributeSet>(GetAttributeSet());
+	// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] applied InitAttributes GE, char=%s HP %.1f -> %.1f"),
+	// 	*GetNameSafe(this), HealthBefore, BaseASAfter ? BaseASAfter->GetHealth() : -1.0f);
 }
 
 void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeChangeData)
@@ -163,9 +164,9 @@ void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeCha
 		// 仅在存活→死亡的边沿触发一次
 		if (bAlive)
 		{
-			UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] HP->0 death edge, char=%s"),
-				GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-				*GetNameSafe(this));
+			// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] HP->0 death edge, char=%s"),
+			// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+			// 	*GetNameSafe(this));
 			SetAlive(false);
 			// 死亡即解除击飞状态：浮空中被打死时状态可能永远等不到落地，
 			// 残留的 true 会让复活后的受击蒙太奇被误静默
@@ -179,9 +180,9 @@ void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeCha
 	}
 	else if (AttributeChangeData.OldValue <= 0.0f)
 	{
-		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] HP refill revive edge, char=%s"),
-			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-			*GetNameSafe(this));
+		// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] HP refill revive edge, char=%s"),
+		// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+		// 	*GetNameSafe(this));
 		SetAlive(true);
 		SetBeingLaunched(false);
 		// 复活顺带清可能残留的击飞技能锁
@@ -222,15 +223,15 @@ void ACBaseCharacter::EnableRagdollPhysics()
 	// 不再在死亡时保存：重复死亡/复活早于布娃娃定时器等竞态会把旧值或世界坐标带进恢复
 	if (bAlive)
 	{
-		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] late ragdoll timer SKIPPED (alive), char=%s"),
-			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-			*GetNameSafe(this));
+		// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] late ragdoll timer SKIPPED (alive), char=%s"),
+		// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+		// 	*GetNameSafe(this));
 		return;
 	}
 
-	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] EnableRagdollPhysics, char=%s"),
-		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-		*GetNameSafe(this));
+	// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] EnableRagdollPhysics, char=%s"),
+	// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+	// 	*GetNameSafe(this));
 
 	// 关闭胶囊体碰撞
 	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
@@ -252,9 +253,9 @@ void ACBaseCharacter::EnableRagdollPhysics()
 
 void ACBaseCharacter::RecoverFromRagdoll()
 {
-	UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] RecoverFromRagdoll, char=%s"),
-		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-		*GetNameSafe(this));
+	// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] RecoverFromRagdoll, char=%s"),
+	// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+	// 	*GetNameSafe(this));
 
 	// 胶囊体恢复默认 Pawn Profile（还原死亡时被改成 Ignore 的所有通道）
 	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
@@ -280,9 +281,10 @@ void ACBaseCharacter::RecoverFromRagdoll()
 	{
 		CMC->SetMovementMode(MOVE_Walking);
 		CMC->Velocity = FVector::ZeroVector;
-		// 空中死亡时 CMC 进 MOVE_None、Landed 不再触发：复活兜底恢复空中刹车，
-		// 否则击飞残留的 0 刹车会让复活后的普通跳跃丢失滞空阻尼
+		// 空中死亡时 CMC 进 MOVE_None、Landed 不再触发：复活兜底恢复空中刹车与 AirControl，
+		// 否则击飞残留的 0 刹车/0 空控会让复活后的普通跳跃丢失滞空阻尼与操控
 		CMC->BrakingDecelerationFalling = PreLaunchBrakingDeceleration;
+		CMC->AirControl = PreLaunchAirControl;
 	}
 
 	// 空中死亡会让击飞状态卡在 true（无 Landed、模拟端也无 OnRep false 沿），此处置位；
@@ -300,49 +302,53 @@ namespace
 {
 	// [Knockup][Tick] 击飞全过程采样（纯诊断，不改行为）：每 0.05s 记录 位置/速度/PendingLaunch/
 	// 动画冻结率/当前蒙太奇与位置，链式单次定时器自续，最长 4s 自动停止
-	void KnockupTickLogStep(TWeakObjectPtr<ACBaseCharacter> InSelf, double InStartReal);
-	void KnockupTickLogStep(TWeakObjectPtr<ACBaseCharacter> InSelf, double InStartReal)
-	{
-		ACBaseCharacter* Char = InSelf.Get();
-		if (!Char || (FPlatformTime::Seconds() - InStartReal) > 4.0)
-		{
-			return;
-		}
-
-		float AnimRate = -1.f;
-		float MontPos = -1.f;
-		FString MontName(TEXT("None"));
-		if (const USkeletalMeshComponent* Mesh = Char->GetMesh())
-		{
-			AnimRate = Mesh->GlobalAnimRateScale;
-			if (const UAnimInstance* Anim = Mesh->GetAnimInstance())
-			{
-				if (UAnimMontage* CurMontage = Anim->GetCurrentActiveMontage())
-				{
-					MontName = CurMontage->GetName();
-					MontPos = Anim->Montage_GetPosition(CurMontage);
-				}
-			}
-		}
-
-		const FVector Pos = Char->GetActorLocation();
-		const UCharacterMovementComponent* CMC = Char->GetCharacterMovement();
-		const FVector Vel = CMC ? CMC->Velocity : FVector::ZeroVector;
-		const FVector Pending = CMC ? CMC->PendingLaunchVelocity : FVector::ZeroVector;
-
-		UE_LOG(LogTemp, Display, TEXT("[Knockup][Tick] %s launch=%d pos=(%.0f,%.0f,%.0f) vel=(%.0f,%.0f,%.0f) pending=(%.0f,%.0f,%.0f) animRate=%.2f montage=%s@%.2f"),
-			*Char->GetName(), Char->IsBeingLaunched() ? 1 : 0,
-			Pos.X, Pos.Y, Pos.Z, Vel.X, Vel.Y, Vel.Z,
-			Pending.X, Pending.Y, Pending.Z, AnimRate, *MontName, MontPos);
-
-		FTimerHandle StepHandle;
-		Char->GetWorldTimerManager().SetTimer(StepHandle,
-			FTimerDelegate::CreateWeakLambda(Char, [InSelf, InStartReal]()
-			{
-				KnockupTickLogStep(InSelf, InStartReal);
-			}),
-			0.05f, false);
-	}
+	// void KnockupTickLogStep(TWeakObjectPtr<ACBaseCharacter> InSelf, double InStartReal);
+	// void KnockupTickLogStep(TWeakObjectPtr<ACBaseCharacter> InSelf, double InStartReal)
+	// {
+	// 	ACBaseCharacter* Char = InSelf.Get();
+	// 	if (!Char || (FPlatformTime::Seconds() - InStartReal) > 4.0)
+	// 	{
+	// 		return;
+	// 	}
+	//
+	// 	float AnimRate = -1.f;
+	// 	float MontPos = -1.f;
+	// 	FString MontName(TEXT("None"));
+	// 	if (const USkeletalMeshComponent* Mesh = Char->GetMesh())
+	// 	{
+	// 		AnimRate = Mesh->GlobalAnimRateScale;
+	// 		if (const UAnimInstance* Anim = Mesh->GetAnimInstance())
+	// 		{
+	// 			if (UAnimMontage* CurMontage = Anim->GetCurrentActiveMontage())
+	// 			{
+	// 				MontName = CurMontage->GetName();
+	// 				MontPos = Anim->Montage_GetPosition(CurMontage);
+	// 			}
+	// 		}
+	// 	}
+	//
+	// 	const FVector Pos = Char->GetActorLocation();
+	// 	const UCharacterMovementComponent* CMC = Char->GetCharacterMovement();
+	// 	const FVector Vel = CMC ? CMC->Velocity : FVector::ZeroVector;
+	// 	const FVector Pending = CMC ? CMC->PendingLaunchVelocity : FVector::ZeroVector;
+	//
+	// 	// [KnockupDiag] 附加 CMC 状态摘要（刹车/摩擦/根运动标志/寻路请求/输入加速度），定位水平速度丢失来源
+	// 	const UCCharacterMovementComponent* ActionCMC = Cast<UCCharacterMovementComponent>(CMC);
+	// 	const FString Diag = ActionCMC ? ActionCMC->GetKnockupDiag() : TEXT("(非自定义CMC)");
+	//
+	// 	UE_LOG(LogTemp, Display, TEXT("[Knockup][Tick] %s launch=%d pos=(%.0f,%.0f,%.0f) vel=(%.0f,%.0f,%.0f) pending=(%.0f,%.0f,%.0f) animRate=%.2f montage=%s@%.2f | %s"),
+	// 		*Char->GetName(), Char->IsBeingLaunched() ? 1 : 0,
+	// 		Pos.X, Pos.Y, Pos.Z, Vel.X, Vel.Y, Vel.Z,
+	// 		Pending.X, Pending.Y, Pending.Z, AnimRate, *MontName, MontPos, *Diag);
+	//
+	// 	FTimerHandle StepHandle;
+	// 	Char->GetWorldTimerManager().SetTimer(StepHandle,
+	// 		FTimerDelegate::CreateWeakLambda(Char, [InSelf, InStartReal]()
+	// 		{
+	// 			KnockupTickLogStep(InSelf, InStartReal);
+	// 		}),
+	// 		0.05f, false);
+	// }
 }
 
 void ACBaseCharacter::SetBeingLaunched(bool bNewLaunched)
@@ -352,7 +358,7 @@ void ACBaseCharacter::SetBeingLaunched(bool bNewLaunched)
 		return;
 	}
 
-	UE_LOG(LogTemp, Display, TEXT("[Knockup] %s SetBeingLaunched %d->%d"), *GetName(), bIsBeingLaunched ? 1 : 0, bNewLaunched ? 1 : 0);
+	// UE_LOG(LogTemp, Display, TEXT("[Knockup] %s SetBeingLaunched %d->%d"), *GetName(), bIsBeingLaunched ? 1 : 0, bNewLaunched ? 1 : 0);
 
 	bIsBeingLaunched = bNewLaunched;
 	OnLaunchStateChanged.Broadcast(bNewLaunched);
@@ -360,24 +366,29 @@ void ACBaseCharacter::SetBeingLaunched(bool bNewLaunched)
 	// 击飞期间临时清零空中刹车：BrakingDecelerationFalling(默认模板1500)会在滞空无输入时刹死水平速度，
 	// 把向后击飞的抛物线退化成原地直上直下。LaunchCharacter 延迟到下一帧 CMC tick 才进物理，
 	// 本处同帧更早执行，首帧滞空即为无刹车状态。转变沿触发（同值守卫挡住空中二段击飞的重复保存）
+	// 同时清零 AirControl：滞空期玩家/AI 输入经 GetAirControl 放大后偏转轨迹，且有输入时
+	// CalcVelocity 会把水平速度硬钳到 MaxWalkSpeed（高挡位击飞 750 被压到 500），击飞轨迹必须纯物理
 	if (UCharacterMovementComponent* CMC = GetCharacterMovement())
 	{
 		if (bNewLaunched)
 		{
 			PreLaunchBrakingDeceleration = CMC->BrakingDecelerationFalling;
 			CMC->BrakingDecelerationFalling = 0.f;
+			PreLaunchAirControl = CMC->AirControl;
+			CMC->AirControl = 0.f;
 		}
 		else
 		{
 			CMC->BrakingDecelerationFalling = PreLaunchBrakingDeceleration;
+			CMC->AirControl = PreLaunchAirControl;
 		}
 	}
 
 	// 诊断：起飞瞬间开始全程采样（速度衰减/动画冻结/蒙太奇推进一目了然）
-	if (bNewLaunched)
-	{
-		KnockupTickLogStep(TWeakObjectPtr<ACBaseCharacter>(this), FPlatformTime::Seconds());
-	}
+	// if (bNewLaunched)
+	// {
+	// 	KnockupTickLogStep(TWeakObjectPtr<ACBaseCharacter>(this), FPlatformTime::Seconds());
+	// }
 
 	// 落地：击飞蒙太奇从滞空 Loop 段跳到落地 End 段（模拟端经 OnRep 单独触发）
 	if (!bNewLaunched)
@@ -396,8 +407,18 @@ void ACBaseCharacter::BeginLaunchState()
 		return;
 	}
 
-	UE_LOG(LogTemp, Display, TEXT("[Knockup] %s BeginLaunchState 置位"), *GetName());
+	// UE_LOG(LogTemp, Display, TEXT("[Knockup] %s BeginLaunchState 置位"), *GetName());
 	SetBeingLaunched(true);
+}
+
+void ACBaseCharacter::ClientKnockupLaunch_Implementation(const FVector_NetQuantize10& LaunchVelocity)
+{
+	// 先置位击飞态（幂等）：确保本帧刹车/AirControl 清零先于本地起飞物理，与服务端轨迹一致
+	BeginLaunchState();
+
+	// UE_LOG(LogTemp, Display, TEXT("[Knockup] %s ClientKnockupLaunch 收到服务器初速=(%.0f,%.0f,%.0f),本地预测起飞"),
+	// 	*GetName(), LaunchVelocity.X, LaunchVelocity.Y, LaunchVelocity.Z);
+	LaunchCharacter(FVector(LaunchVelocity), true, true);
 }
 
 void ACBaseCharacter::Landed(const FHitResult& Hit)
@@ -421,19 +442,19 @@ void ACBaseCharacter::Landed(const FHitResult& Hit)
 			{
 				BounceDir = -GetActorForwardVector().GetSafeNormal2D();
 			}
-			UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 落在角色[%s]头顶,弹开重新滞空"), *GetName(), *FloorActor->GetName());
+			// UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 落在角色[%s]头顶,弹开重新滞空"), *GetName(), *FloorActor->GetName());
 			LaunchCharacter(BounceDir * GetKnockupHorizontalSpeed() * 0.6f + FVector::UpVector * GetKnockupZVelocity() * 0.5f, true, true);
 			return;
 		}
 	}
 
 	// 诊断：落地位置+速度（与 Launch 日志的位置差 = 击飞水平位移，判定轨迹是直线还是抛物线）
-	if (UCharacterMovementComponent* LandedCMC = GetCharacterMovement())
-	{
-		UE_LOG(LogTemp, Display, TEXT("[Knockup] %s Landed数据: 位置=(%.0f,%.0f,%.0f) 速度=(%.0f,%.0f,%.0f)"),
-			*GetName(), GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z,
-			LandedCMC->Velocity.X, LandedCMC->Velocity.Y, LandedCMC->Velocity.Z);
-	}
+	// if (UCharacterMovementComponent* LandedCMC = GetCharacterMovement())
+	// {
+	// 	UE_LOG(LogTemp, Display, TEXT("[Knockup] %s Landed数据: 位置=(%.0f,%.0f,%.0f) 速度=(%.0f,%.0f,%.0f)"),
+	// 		*GetName(), GetActorLocation().X, GetActorLocation().Y, GetActorLocation().Z,
+	// 		LandedCMC->Velocity.X, LandedCMC->Velocity.Y, LandedCMC->Velocity.Z);
+	// }
 
 	// 落地削减残余水平速度，避免击飞落地后长距离滑步；状态解除后受击蒙太奇恢复
 	if (UCharacterMovementComponent* CMC = GetCharacterMovement())
@@ -441,7 +462,7 @@ void ACBaseCharacter::Landed(const FHitResult& Hit)
 		CMC->Velocity.X *= 0.25f;
 		CMC->Velocity.Y *= 0.25f;
 	}
-	UE_LOG(LogTemp, Display, TEXT("[Knockup] %s Landed 触发,解除击飞状态"), *GetName());
+	// UE_LOG(LogTemp, Display, TEXT("[Knockup] %s Landed 触发,解除击飞状态"), *GetName());
 	SetBeingLaunched(false);
 }
 
@@ -457,6 +478,7 @@ void ACBaseCharacter::OnRep_IsBeingLaunched()
 		if (UCharacterMovementComponent* CMC = GetCharacterMovement())
 		{
 			CMC->BrakingDecelerationFalling = PreLaunchBrakingDeceleration;
+			CMC->AirControl = PreLaunchAirControl;
 		}
 		FinishKnockupMontage();
 	}
@@ -499,8 +521,8 @@ void ACBaseCharacter::CacheLaunchedMontages(UAnimMontage* InMontage, UAnimMontag
 {
 	// 各端本地缓存本次击飞表现（cue 全端执行，信号天然同步）；引用过期无害，
 	// FinishKnockupMontage 有 Montage_IsActive 守卫
-	UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 缓存蒙太奇: 击飞=%s, 起身=%s"),
-		*GetName(), *GetNameSafe(InMontage), *GetNameSafe(InGetupMontage));
+	// UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 缓存蒙太奇: 击飞=%s, 起身=%s"),
+	// 	*GetName(), *GetNameSafe(InMontage), *GetNameSafe(InGetupMontage));
 	ActiveKnockupMontage = InMontage;
 	ActiveKnockupGetupMontage = InGetupMontage;
 }
@@ -530,8 +552,8 @@ void ACBaseCharacter::FinishKnockupMontage()
 	{
 		// 滞空 Loop 自循环中，跳到落地段；End 段末尾的 UCNotify_PlayGetup 触发起身蒙太奇
 		// 诊断：跳段前位置 vs 蒙太奇总长——若跳段前已越过 End 段，说明 Loop 自循环失效
-		UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 击飞蒙太奇[%s]跳到 End 落地段 (跳段前位置=%.2f, 蒙太奇总长=%.2f)"),
-			*GetName(), *Montage->GetName(), AnimInstance->Montage_GetPosition(Montage), Montage->GetPlayLength());
+		// UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 击飞蒙太奇[%s]跳到 End 落地段 (跳段前位置=%.2f, 蒙太奇总长=%.2f)"),
+		// 	*GetName(), *Montage->GetName(), AnimInstance->Montage_GetPosition(Montage), Montage->GetPlayLength());
 		AnimInstance->Montage_JumpToSection(CKnockupSections::End, Montage);
 	}
 	else
@@ -548,11 +570,11 @@ void ACBaseCharacter::OnRep_Alive()
 	// 初始复制的 true 与类默认值相同不会触发 OnRep，只有死亡→复活边沿进入
 	if (bAlive)
 	{
-		const UCBaseAttributeSet* BaseAS = Cast<UCBaseAttributeSet>(GetAttributeSet());
-		UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] OnRep_Alive true -> RecoverFromRagdoll, char=%s HP=%.1f"),
-			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-			*GetNameSafe(this),
-			BaseAS ? BaseAS->GetHealth() : -1.0f);
+		// const UCBaseAttributeSet* BaseAS = Cast<UCBaseAttributeSet>(GetAttributeSet());
+		// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] OnRep_Alive true -> RecoverFromRagdoll, char=%s HP=%.1f"),
+		// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
+		// 	*GetNameSafe(this),
+		// 	BaseAS ? BaseAS->GetHealth() : -1.0f);
 		RecoverFromRagdoll();
 	}
 }

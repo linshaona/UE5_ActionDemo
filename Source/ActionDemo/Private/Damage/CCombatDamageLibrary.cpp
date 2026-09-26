@@ -6,6 +6,7 @@
 #include "Character/CBaseCharacter.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Components/CCharacterMovementComponent.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "GameplayTags/Tags.h"
@@ -52,7 +53,7 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 	// 若目标处于翻滚无敌帧或起身保护等状态，完全免疫伤害与受击表现
 	if (TargetASC->HasMatchingGameplayTag(CTags::Abilities::State::Invincible))
 	{
-		UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 无敌窗口生效,本次伤害被拦截"), *TargetActor->GetName());
+		// UE_LOG(LogTemp, Display, TEXT("[Knockup] %s 无敌窗口生效,本次伤害被拦截"), *TargetActor->GetName());
 		return false;
 	}
 
@@ -102,23 +103,38 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 	// 死亡 Cue 已接管表现层，此刻再播受击蒙太奇会在同一动画槽位上顶掉死亡蒙太奇
 	const bool bKillingBlow = TargetASC->HasMatchingGameplayTag(CTags::Status::Dead);
 
-	// 3.5 【击飞类受击】服务端：施加向后击飞位移 + 套技能锁 GE（Abilities.State.Knockdown，
+	// 3.5 【空中重受击升级】滞空 (跳跃/下落/击飞浮空中) 目标吃到 Heavy 级受击时，表现与 KnockUp 一致：
+	// 服务端就地升级为 KnockUp，走下方击飞分支（位移 + 技能锁 + 击飞 Cue）。
+	// 伤害 GE 里的 HitReaction 保持 Heavy 不变——致死大击杀判定（GA_Dead 与 LargeHit 同源）不受表现升级影响
+	bool bAirHeavyAsKnockup = false;
+	if (DamageParams.HitReaction == EHitReactionLevel::Heavy)
+	{
+		if (const ACharacter* TargetCharacter = Cast<ACharacter>(TargetActor))
+		{
+			const UCharacterMovementComponent* TargetMovement = TargetCharacter->GetCharacterMovement();
+			bAirHeavyAsKnockup = TargetMovement && TargetMovement->IsFalling();
+		}
+	}
+	const EHitReactionLevel CueHitReaction = bAirHeavyAsKnockup ? EHitReactionLevel::KnockUp : DamageParams.HitReaction;
+
+	// 3.6 【击飞类受击】服务端：施加向后击飞位移 + 套技能锁 GE（Abilities.State.Knockdown，
 	// UCBaseAbility::CanActivateAbility 据此硬闸其他技能）；随后全端发击飞表现 Cue
 	// （击飞/起身蒙太奇由 UCGC_Knockup 各端本地播放，无敌由蒙太奇上的 UCInvincibleWindow 承载）。
 	// 致死一击交给布娃娃表现，不再击飞
 	if (!bKillingBlow && (DamageParams.HitReaction == EHitReactionLevel::KnockUp
-		|| DamageParams.HitReaction == EHitReactionLevel::BlowAway))
+		|| DamageParams.HitReaction == EHitReactionLevel::BlowAway || bAirHeavyAsKnockup))
 	{
 		if (ACBaseCharacter* BaseTarget = Cast<ACBaseCharacter>(TargetActor))
 		{
-			UE_LOG(LogTemp, Display, TEXT("[Knockup] 伤害库进入击飞分支: 目标=%s, HitReaction=%d, Tier=%d, 派发CueTag=%s"),
-				*TargetActor->GetName(), static_cast<int32>(DamageParams.HitReaction),
-				static_cast<int32>(DamageParams.KnockupTier), *BaseTarget->GetKnockupCueTag().ToString());
+			// UE_LOG(LogTemp, Display, TEXT("[Knockup] 伤害库进入击飞分支: 目标=%s, HitReaction=%d, 空中Heavy升级=%d, Tier=%d, 派发CueTag=%s"),
+			// 	*TargetActor->GetName(), static_cast<int32>(DamageParams.HitReaction),
+			// 	bAirHeavyAsKnockup ? 1 : 0,
+			// 	static_cast<int32>(DamageParams.KnockupTier), *BaseTarget->GetKnockupCueTag().ToString());
 
 			ApplyKnockupLaunch(TargetActor, SourceActor, DamageParams.KnockupTier);
 
-			UE_LOG(LogTemp, Display, TEXT("[Knockup] 击飞锁GE类=%s (设计应为无限时长tag锁,若为空/Instant则锁不住技能)"),
-				*GetNameSafe(BaseTarget->GetKnockdownStateEffect()));
+			// UE_LOG(LogTemp, Display, TEXT("[Knockup] 击飞锁GE类=%s (设计应为无限时长tag锁,若为空/Instant则锁不住技能)"),
+			// 	*GetNameSafe(BaseTarget->GetKnockdownStateEffect()));
 			if (TSubclassOf<UGameplayEffect> KnockdownGE = BaseTarget->GetKnockdownStateEffect())
 			{
 			FGameplayEffectSpecHandle KnockdownSpec = TargetASC->MakeOutgoingSpec(KnockdownGE, 1.0f, ContextHandle);
@@ -135,7 +151,7 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 			KnockupCueParams.EffectCauser = SourceActor;
 			KnockupCueParams.Instigator = SourceActor;
 			KnockupCueParams.SourceObject = SourceActor;
-			KnockupCueParams.RawMagnitude = static_cast<float>(DamageParams.HitReaction);
+			KnockupCueParams.RawMagnitude = static_cast<float>(CueHitReaction);
 			KnockupCueParams.EffectContext = ContextHandle;
 			// 每角色类型一张击飞 cue：标签由角色自带（C++ 子类构造函数给默认，蓝图可改），伤害库按它派发
 			TargetASC->ExecuteGameplayCue(BaseTarget->GetKnockupCueTag(), KnockupCueParams);
@@ -146,9 +162,10 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 				*TargetActor->GetName(), *GetNameSafe(TargetActor));
 		}
 	}
-	else if (DamageParams.HitReaction == EHitReactionLevel::KnockUp || DamageParams.HitReaction == EHitReactionLevel::BlowAway)
+	else if (!bKillingBlow && (DamageParams.HitReaction == EHitReactionLevel::KnockUp
+		|| DamageParams.HitReaction == EHitReactionLevel::BlowAway || bAirHeavyAsKnockup))
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[Knockup] 击飞分支被跳过: bKillingBlow=%d (致死一击不击飞)"), bKillingBlow ? 1 : 0);
+		// UE_LOG(LogTemp, Warning, TEXT("[Knockup] 击飞分支被跳过: bKillingBlow=%d (致死一击不击飞)"), bKillingBlow ? 1 : 0);
 	}
 
 	// 4. 触发受击与卡肉表现 GameplayCue (广播给全端: Server, AutonomousProxy, SimulatedProxy)
@@ -159,7 +176,9 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 		CueParams.EffectCauser = SourceActor;
 		CueParams.Instigator = SourceActor;
 		CueParams.SourceObject = SourceActor;
-		CueParams.RawMagnitude = static_cast<float>(DamageParams.HitReaction);
+		// 升级后的等级随 Cue 下发：受击表现层 (CGC_HitReact) 据此确定性跳过击飞类等级的蒙太奇，
+		// 避免与击飞蒙太奇互相顶掉（不依赖 IsBeingLaunched 的复制时序）
+		CueParams.RawMagnitude = static_cast<float>(CueHitReaction);
 		// 将卡肉时长注入 NormalizedMagnitude，交由各端本地表现层执行局部骨骼动画慢放/顿帧
 		CueParams.NormalizedMagnitude = DamageParams.HitStopDuration;
 		CueParams.EffectContext = ContextHandle;
@@ -198,6 +217,33 @@ void UCCombatDamageLibrary::TriggerHitStop(AActor* Attacker, AActor* Victim, flo
 	// 废弃直接修改 Actor->CustomTimeDilation 的物理级卡肉，防止多人网络同步时移动组件出现位置撕裂与拉回
 }
 
+bool UCCombatDamageLibrary::IsInAirborneHurtZone(const ACharacter* Target, const FVector& TestPoint)
+{
+	// 无角色上下文 (可破坏物等) 不过滤，恒可命中
+	if (!Target)
+	{
+		return true;
+	}
+
+	const UCharacterMovementComponent* TargetMovement = Target->GetCharacterMovement();
+	// 非滞空 (地面/已落地) 全身可命中
+	if (!TargetMovement || !TargetMovement->IsFalling())
+	{
+		return true;
+	}
+
+	// 击飞浮空不缩小: 空中追击是击飞设计的核心，浮空目标全身保留受击区
+	const ACBaseCharacter* BaseTarget = Cast<ACBaseCharacter>(Target);
+	if (BaseTarget && BaseTarget->IsBeingLaunched())
+	{
+		return true;
+	}
+
+	// 跳跃滞空: 受击区 = 胶囊上半段。ActorLocation 即胶囊中心 (半高 96cm，约腰部高度)，
+	// 其以上可命中、以下为无敌区；只过滤命中判定，物理胶囊不动
+	return TestPoint.Z >= Target->GetActorLocation().Z;
+}
+
 void UCCombatDamageLibrary::ApplyKnockupLaunch(AActor* Victim, const AActor* Attacker, const EKnockupTier Tier)
 {
 	ACBaseCharacter* BaseChar = Cast<ACBaseCharacter>(Victim);
@@ -226,20 +272,31 @@ void UCCombatDamageLibrary::ApplyKnockupLaunch(AActor* Victim, const AActor* Att
 	const FVector LaunchVelocity = LaunchDir * BaseChar->GetKnockupHorizontalSpeed() * TierMultiplier
 		+ FVector::UpVector * BaseChar->GetKnockupZVelocity() * TierMultiplier;
 
-	UE_LOG(LogTemp, Display, TEXT("[Knockup] %s Launch: 方向=(%.2f,%.2f) 计划速度=(%.0f,%.0f,%.0f) 挡位倍率=%.2f"),
-		*Victim->GetName(), LaunchDir.X, LaunchDir.Y,
-		LaunchVelocity.X, LaunchVelocity.Y, LaunchVelocity.Z, TierMultiplier);
+	// UE_LOG(LogTemp, Display, TEXT("[Knockup] %s Launch: 方向=(%.2f,%.2f) 计划速度=(%.0f,%.0f,%.0f) 挡位倍率=%.2f"),
+	// 	*Victim->GetName(), LaunchDir.X, LaunchDir.Y,
+	// 	LaunchVelocity.X, LaunchVelocity.Y, LaunchVelocity.Z, TierMultiplier);
 
 	Char->LaunchCharacter(LaunchVelocity, true, true);
 
-	// 诊断：Launch 后立刻回读 CMC 速度——若实际速度与计划不符，说明有东西在吃水平分量
-	if (UCharacterMovementComponent* VictimCMC = Char->GetCharacterMovement())
+	// 自主代理同步：客户端移动自权威，必须把初速发给拥有者本地预测，
+	// 否则客户端不知道起飞、只能靠服务器位置纠错拉扯（击飞表现为一卡一卡）。
+	// 仅客户端拥有的 pawn（RemoteRole=AutonomousProxy）需要；主机/敌人由服务器物理+常规移动复制覆盖
+	if (BaseChar->GetRemoteRole() == ROLE_AutonomousProxy)
 	{
-		UE_LOG(LogTemp, Display, TEXT("[Knockup] %s Launch后: 位置=(%.0f,%.0f,%.0f) 实际CMC速度=(%.0f,%.0f,%.0f)"),
-			*Victim->GetName(),
-			Char->GetActorLocation().X, Char->GetActorLocation().Y, Char->GetActorLocation().Z,
-			VictimCMC->Velocity.X, VictimCMC->Velocity.Y, VictimCMC->Velocity.Z);
+		BaseChar->ClientKnockupLaunch(LaunchVelocity);
 	}
+
+	// 诊断：Launch 后立刻回读 CMC 速度——若实际速度与计划不符，说明有东西在吃水平分量；
+	// 状态摘要捕捉击飞开始前就存在的根运动源/蒙太奇标志（如上一招 MotionWarping 残留）
+	// if (UCharacterMovementComponent* VictimCMC = Char->GetCharacterMovement())
+	// {
+	// 	const UCCharacterMovementComponent* ActionCMC = Cast<UCCharacterMovementComponent>(VictimCMC);
+	// 	const FString Diag = ActionCMC ? ActionCMC->GetKnockupDiag() : TEXT("(非自定义CMC)");
+	// 	UE_LOG(LogTemp, Display, TEXT("[Knockup] %s Launch后: 位置=(%.0f,%.0f,%.0f) 实际CMC速度=(%.0f,%.0f,%.0f) | %s"),
+	// 		*Victim->GetName(),
+	// 		Char->GetActorLocation().X, Char->GetActorLocation().Y, Char->GetActorLocation().Z,
+	// 		VictimCMC->Velocity.X, VictimCMC->Velocity.Y, VictimCMC->Velocity.Z, *Diag);
+	// }
 }
 
 // 旧版击飞物理函数（ApplyKnockback / ApplyReactionLaunch）已移除：击飞位移统一走
