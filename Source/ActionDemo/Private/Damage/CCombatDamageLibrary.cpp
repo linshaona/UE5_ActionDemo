@@ -302,3 +302,63 @@ void UCCombatDamageLibrary::ApplyKnockupLaunch(AActor* Victim, const AActor* Att
 // 旧版击飞物理函数（ApplyKnockback / ApplyReactionLaunch）已移除：击飞位移统一走
 // ApplyKnockupLaunch（方向默认向攻击者后方，力度 = 角色基础配置 × 攻击挡位倍率），
 // 击飞蒙太奇表现走 GameplayCue.Combat.Knockup（UCGC_Knockup 各端本地播放）
+
+TArray<AActor*> UCCombatDamageLibrary::ApplyRadialKnockback(AActor* CenterActor, const TArray<AActor*>& Targets,
+                                                            const float InnerRadius, const float OuterRadius,
+                                                            const float LaunchForceMagnitude, const float RotationAngle)
+{
+	TArray<AActor*> KnockedActors;
+	if (!CenterActor || OuterRadius <= 0.0f)
+	{
+		return KnockedActors;
+	}
+
+	const FVector CenterLocation = CenterActor->GetActorLocation();
+	for (AActor* Target : Targets)
+	{
+		ACharacter* TargetCharacter = Cast<ACharacter>(Target);
+		if (!TargetCharacter || Target == CenterActor)
+		{
+			continue;
+		}
+
+		const float Distance = FVector::Dist(CenterLocation, TargetCharacter->GetActorLocation());
+		if (Distance > OuterRadius)
+		{
+			continue;
+		}
+
+		// 力度：内圈满额，内圈→外圈线性衰减到 0
+		const float LaunchForce = Distance <= InnerRadius
+			? LaunchForceMagnitude
+			: FMath::GetMappedRangeValueClamped(FVector2D(InnerRadius, OuterRadius), FVector2D(LaunchForceMagnitude, 0.0f), Distance);
+		if (LaunchForce <= 0.0f)
+		{
+			continue;
+		}
+
+		// 方向：爆心→目标的水平径向，绕右轴上抬 RotationAngle 形成抛物线击退
+		FVector RadialDir = (TargetCharacter->GetActorLocation() - CenterLocation).GetSafeNormal2D();
+		if (RadialDir.IsNearlyZero())
+		{
+			RadialDir = CenterActor->GetActorForwardVector().GetSafeNormal2D();
+		}
+		const FVector Right = RadialDir.RotateAngleAxis(90.0f, FVector::UpVector);
+		const FVector LaunchVelocity = RadialDir.RotateAngleAxis(-RotationAngle, Right) * LaunchForce;
+
+		TargetCharacter->LaunchCharacter(LaunchVelocity, true, true);
+
+		// 自主代理同步：与 ApplyKnockupLaunch 同款，初速镜像给拥有端本地预测，避免位置拉扯
+		if (ACBaseCharacter* BaseTarget = Cast<ACBaseCharacter>(TargetCharacter))
+		{
+			if (BaseTarget->GetRemoteRole() == ROLE_AutonomousProxy)
+			{
+				BaseTarget->ClientKnockupLaunch(LaunchVelocity);
+			}
+		}
+
+		KnockedActors.Add(Target);
+	}
+
+	return KnockedActors;
+}

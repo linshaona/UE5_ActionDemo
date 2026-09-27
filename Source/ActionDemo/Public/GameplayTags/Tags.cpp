@@ -74,6 +74,33 @@ namespace CTags
 					UE_DEFINE_GAMEPLAY_TAG_COMMENT(Normal,"CTags.Abilities.Enemy.NormalEnemy.Normal","Normal Attack A");
 				}
 			}
+
+			namespace Area1
+			{
+				namespace Boss
+				{
+					namespace Melee
+					{
+						UE_DEFINE_GAMEPLAY_TAG_COMMENT(M01,"CTags.Abilities.Enemy.Area1.Boss.Melee.M01","Area1 Boss melee attack variant 01");
+						UE_DEFINE_GAMEPLAY_TAG_COMMENT(M02,"CTags.Abilities.Enemy.Area1.Boss.Melee.M02","Area1 Boss melee attack variant 02");
+					}
+
+					namespace Special
+					{
+						UE_DEFINE_GAMEPLAY_TAG_COMMENT(Blast,"CTags.Abilities.Enemy.Area1.Boss.Special.Blast","Area1 Boss special blast attack");
+					}
+				}
+
+				namespace Enemy_Melee_Dark
+				{
+					UE_DEFINE_GAMEPLAY_TAG_COMMENT(Normal,"CTags.Abilities.Enemy.Area1.Enemy_Melee_Dark.Normal","Area1 Dark Melee Minion Attack");
+				}
+
+				namespace Enemy_Range_light
+				{
+					UE_DEFINE_GAMEPLAY_TAG_COMMENT(Normal,"CTags.Abilities.Enemy.Area1.Enemy_Range_light.Normal","Area1 Light Ranged Minion Attack");
+				}
+			}
 		}
 	}
 
@@ -132,6 +159,7 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SpawnProjectile,"CTags.Event.Combat.SpawnProjectile","Spawn Projectile Event Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodgeTriggered,"CTags.Event.Combat.PerfectDodgeTriggered","Perfect Dodge Triggered Event Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dead,"CTags.Event.Combat.Dead","Combat Death Event Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Blast,"CTags.Event.Combat.Blast","Boss Blast Impact Frame Event Tag");
 		}
 	}
 

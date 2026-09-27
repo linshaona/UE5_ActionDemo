@@ -76,6 +76,38 @@ namespace CTags
 					UE_DECLARE_GAMEPLAY_TAG_EXTERN(Normal);
 				}
 			}
+
+			// 区域化敌人技能 tag：每个讨伐区域一个命名空间，区域间互不干扰、可整区匹配
+			namespace Area1
+			{
+				// 区域1 Boss：招式按攻击池再分一层（近战池/远程池/特殊技）
+				namespace Boss
+				{
+					namespace Melee
+					{
+						UE_DECLARE_GAMEPLAY_TAG_EXTERN(M01);
+						UE_DECLARE_GAMEPLAY_TAG_EXTERN(M02);
+					}
+
+					// 特殊技池（Boss 爆发等）
+					namespace Special
+					{
+						UE_DECLARE_GAMEPLAY_TAG_EXTERN(Blast);
+					}
+				}
+
+				// 区域1 暗系近战小兵
+				namespace Enemy_Melee_Dark
+				{
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(Normal);
+				}
+
+				// 区域1 光系远程小兵
+				namespace Enemy_Range_light
+				{
+					UE_DECLARE_GAMEPLAY_TAG_EXTERN(Normal);
+				}
+			}
 		}
 	}
 
@@ -140,6 +172,8 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodgeTriggered);
 			// 死亡事件：由属性集在服务端血量归零时派发，EventMagnitude 携带致死伤害量
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dead);
+			// Boss 爆发技冲击帧事件：蒙太奇内 AN_SendEventToActor 发出，UCSecondaryBlast 监听后统一结算
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Blast);
 		}
 	}
 

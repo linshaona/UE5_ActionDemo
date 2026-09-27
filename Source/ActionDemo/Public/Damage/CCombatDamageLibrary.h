@@ -45,6 +45,18 @@ public:
 	static void ApplyKnockupLaunch(AActor* Victim, const AActor* Attacker, EKnockupTier Tier = EKnockupTier::Medium);
 
 	/**
+	 * 爆点径向击退：以 CenterActor 为爆心，对目标按距离施加径向位移——内圈满力度，
+	 * 内圈→外圈线性衰减到 0，超出外圈不作用；径向方向上抬 RotationAngle 形成抛物线击退。
+	 * 适用于非击飞类受击等级的径向推动（击飞类位移统一由 ApplyKnockupLaunch 挡位体系承担），
+	 * 自主代理同步与 ApplyKnockupLaunch 同款（ClientKnockupLaunch 镜像初速）。
+	 * @return 实际被推动的目标列表
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Combat|Damage")
+	static TArray<AActor*> ApplyRadialKnockback(AActor* CenterActor, const TArray<AActor*>& Targets,
+	                                            float InnerRadius, float OuterRadius,
+	                                            float LaunchForceMagnitude, float RotationAngle = 45.0f);
+
+	/**
 	 * 跳跃滞空受击区精查：跳跃滞空 (非击飞) 的目标只有胶囊上半段 (约腰部以上) 可被命中，
 	 * 腰部以下为无敌区。物理胶囊不缩，由命中检测端 (近战扫掠/投射物 Overlap) 用命中点做二次过滤。
 	 * @param Target 被检目标 (非角色/空指针时不过滤，恒可命中)
