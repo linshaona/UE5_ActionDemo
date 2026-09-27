@@ -38,6 +38,9 @@ ACPlayerCharacter::ACPlayerCharacter(const FObjectInitializer& ObjectInitializer
 	// 击飞表现路由：玩家类型用 Player cue（每角色类型一张 cue 资产）
 	KnockupCueTag = CTags::GameplayCue::Combat::KnockupPlayer;
 
+	// 受击表现路由：玩家类型用 Player cue（玩家资产含滞空受击表现）
+	HitReactCueTag = CTags::GameplayCue::Combat::HitReactPlayer;
+
 	// Set size for collision capsule
 	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
 

@@ -54,7 +54,7 @@ public:
 	// -------------------------------------------------------------
 	// 伤害与打击感配置
 	// -------------------------------------------------------------
-	/** 命中事件标签（与 UCAttackTraceWindow 保持一致） */
+	/** 命中事件标签（与 UCBaseAttackTraceWindow 保持一致） */
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|Hit")
 	FGameplayTag HitEventTag;
 

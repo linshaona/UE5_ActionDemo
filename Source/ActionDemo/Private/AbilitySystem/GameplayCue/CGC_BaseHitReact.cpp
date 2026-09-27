@@ -1,6 +1,7 @@
 // make by linshao
 
-#include "AbilitySystem/GameplayCue/CGC_HitReact.h"
+
+#include "AbilitySystem/GameplayCue/CGC_BaseHitReact.h"
 
 #include "AbilitySystemGlobals.h"
 #include "AbilitySystemComponent.h"
@@ -32,15 +33,7 @@ namespace
 	}
 }
 
-UCGC_HitReact::UCGC_HitReact()
-{
-	// 绑定 GameplayCue 标签 (以 GameplayCue. 开头)
-	//GameplayCueTag = CTags::GameplayCue::Combat::HitReact;
-
-	
-}
-
-bool UCGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
+bool UCGC_BaseHitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
 {
 	//UE_LOG(LogTemp,Display,TEXT("Execute"));
 	ACharacter* TargetCharacter = Cast<ACharacter>(MyTarget);
@@ -67,7 +60,7 @@ bool UCGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCu
 	// 1. 获取受击等级 (通过 RawMagnitude 传递)
 	const EHitReactionLevel ReactionLevel = static_cast<EHitReactionLevel>(FMath::RoundToInt(Parameters.RawMagnitude));
 
-	// 2. 计算受击方向 (地面蒙太奇 Section 跳转与空中受击序列选择共用)
+	// 2. 计算受击方向 (地面蒙太奇 Section 跳转与空中受击共用)
 	ECustomDirection HitDirection = ECustomDirection::F_0;
 	if (InstigatorActor)
 	{
@@ -83,7 +76,7 @@ bool UCGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCu
 	//    - 击飞类等级 (KnockUp/BlowAway, 含伤害库把滞空目标的 Heavy 受击升级为 KnockUp 的情况)
 	//      表现由 UCGC_Knockup 全权接管: 按等级确定性跳过受击动画, 不依赖 IsBeingLaunched 的复制时序;
 	//    - 击飞浮空中的目标同样跳过受击动画 (会顶掉击飞位移的动画表现), 但顿帧反馈保留, 维持打击感
-	//    - 滞空目标 (跳跃/下落) 播空中受击蒙太奇: 按受击方向跳 Section (与地面蒙太奇同约定)
+	//    - 滞空目标 (跳跃/下落) 走空中受击钩子: 基类不处理 (回退地面蒙太奇), 玩家子类按方向 Section 播空中蒙太奇
 	//    - 其余情况播地面受击蒙太奇
 	const ACBaseCharacter* BaseTarget = Cast<ACBaseCharacter>(TargetCharacter);
 	const bool bKnockupLevel = ReactionLevel == EHitReactionLevel::KnockUp || ReactionLevel == EHitReactionLevel::BlowAway;
@@ -92,22 +85,22 @@ bool UCGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCu
 		&& BaseTarget->GetCharacterMovement()
 		&& BaseTarget->GetCharacterMovement()->IsFalling();
 
+	FName DirectionSectionName = NAME_None;
+	if (InstigatorActor)
+	{
+		DirectionSectionName = GetHitSectionName(HitDirection);
+	}
+
 	bool bPlayedAirHit = false;
 	if (bTargetAirborne)
 	{
-		bPlayedAirHit = PlayAirHitReact(TargetCharacter, HitDirection);
+		bPlayedAirHit = PlayAirHitReact(TargetCharacter, DirectionSectionName);
 	}
 
 	UAnimMontage* MontageToPlay = (bSkipHitMontage || bPlayedAirHit) ? nullptr : GetHitMontage(TargetCharacter, ReactionLevel);
 	if (MontageToPlay)
 	{
 		// 4. 在各端本地按受击方向 Section 播放地面受击蒙太奇 (全端同步触发)
-		FName DirectionSectionName = NAME_None;
-		if (InstigatorActor)
-		{
-			DirectionSectionName = GetHitSectionName(HitDirection);
-		}
-
 		TargetCharacter->PlayAnimMontage(MontageToPlay, 1.0f, DirectionSectionName);
 	}
 
@@ -162,7 +155,7 @@ bool UCGC_HitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCu
 	return true;
 }
 
-UAnimMontage* UCGC_HitReact::GetHitMontage_Implementation(AActor* TargetActor, EHitReactionLevel ReactionLevel) const
+UAnimMontage* UCGC_BaseHitReact::GetHitMontage_Implementation(AActor* TargetActor, EHitReactionLevel ReactionLevel) const
 {
 	// 击飞类等级（KnockUp/BlowAway）的受击表现完全由 UCGC_Knockup 接管（位移 + 专属蒙太奇 +
 	// 起身衔接），此处不播受击蒙太奇，避免与击飞蒙太奇在同帧互相顶掉
@@ -179,14 +172,8 @@ UAnimMontage* UCGC_HitReact::GetHitMontage_Implementation(AActor* TargetActor, E
 	return DefaultHitMontage;
 }
 
-bool UCGC_HitReact::PlayAirHitReact(ACharacter* TargetCharacter, const ECustomDirection HitDirection) const
+bool UCGC_BaseHitReact::PlayAirHitReact(ACharacter* /*TargetCharacter*/, FName /*DirectionSectionName*/) const
 {
-	if (!AirHitMontage)
-	{
-		return false;
-	}
-
-	// 与地面受击同约定: 按受击方向跳 Section (F_0/F_L_90/F_R_90/B_180, 斜 45° 就近折算)
-	TargetCharacter->PlayAnimMontage(AirHitMontage, 1.0f, GetHitSectionName(HitDirection));
-	return true;
+	// 基类无空中受击表现: 滞空目标回退地面受击蒙太奇; 玩家子类 UCGC_PlayerHitReact 覆盖实现
+	return false;
 }

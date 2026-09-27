@@ -66,6 +66,7 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(RunAttack);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(AirAttack);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(WaveAttack);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Shockwave);
 		}
 		namespace Enemy
 		{
@@ -174,6 +175,8 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dead);
 			// Boss 爆发技冲击帧事件：蒙太奇内 AN_SendEventToActor 发出，UCSecondaryBlast 监听后统一结算
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Blast);
+			// 爆炸波生成帧事件：玩家蒙太奇内 Send Gameplay Event 发出，UCShockwaveGA 监听后生成波实体
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Shockwave);
 		}
 	}
 
@@ -198,6 +201,10 @@ namespace CTags
 		namespace Combat
 		{
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReact);
+			// 受击表现 Cue 子标签：每角色类型一张 cue 资产（GC_Combat_HitReact_Player/Enemy），
+			// 由 ACBaseCharacter::HitReactCueTag 路由派发；父标签保留为未配置角色的兜底
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReactPlayer);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReactEnemy);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(WeaponTrail);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SwordWaveBurst);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodgeCue);

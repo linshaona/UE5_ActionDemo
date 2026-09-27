@@ -176,7 +176,7 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 		CueParams.EffectCauser = SourceActor;
 		CueParams.Instigator = SourceActor;
 		CueParams.SourceObject = SourceActor;
-		// 升级后的等级随 Cue 下发：受击表现层 (CGC_HitReact) 据此确定性跳过击飞类等级的蒙太奇，
+		// 升级后的等级随 Cue 下发：受击表现层 (UCGC_BaseHitReact) 据此确定性跳过击飞类等级的蒙太奇，
 		// 避免与击飞蒙太奇互相顶掉（不依赖 IsBeingLaunched 的复制时序）
 		CueParams.RawMagnitude = static_cast<float>(CueHitReaction);
 		// 将卡肉时长注入 NormalizedMagnitude，交由各端本地表现层执行局部骨骼动画慢放/顿帧
@@ -193,7 +193,19 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 			CueParams.Normal = (SourceActor->GetActorLocation() - TargetActor->GetActorLocation()).GetSafeNormal2D();
 		}
 
-		TargetASC->ExecuteGameplayCue(CTags::GameplayCue::Combat::HitReact, CueParams);
+		// 每角色类型一张受击 cue：标签由角色自带（C++ 子类构造函数给默认，蓝图可改），
+		// 敌人不再误播玩家受击蒙太奇；非角色目标（可破坏物等）回退通用父标签
+		FGameplayTag RoutedHitReactCueTag = CTags::GameplayCue::Combat::HitReact;
+		if (const ACBaseCharacter* HitReactTarget = Cast<ACBaseCharacter>(TargetActor))
+		{
+			const FGameplayTag TargetHitReactCueTag = HitReactTarget->GetHitReactCueTag();
+			if (TargetHitReactCueTag.IsValid())
+			{
+				RoutedHitReactCueTag = TargetHitReactCueTag;
+			}
+		}
+
+		TargetASC->ExecuteGameplayCue(RoutedHitReactCueTag, CueParams);
 	}
 
 	// 5. 向受击目标派发 Hit GameplayEvent，保留给其他可能监听 Hit 事件的系统使用

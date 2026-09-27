@@ -35,6 +35,9 @@ ACBaseCharacter::ACBaseCharacter(const FObjectInitializer& ObjectInitializer): S
 	// 击飞表现 cue 兜底标签（父标签本身无 cue 资产；玩家/敌人子类构造函数覆写为各自子标签）
 	KnockupCueTag = CTags::GameplayCue::Combat::Knockup;
 
+	// 受击表现 cue 兜底标签（未配置角色回退父标签；玩家/敌人子类构造函数覆写为各自子标签）
+	HitReactCueTag = CTags::GameplayCue::Combat::HitReact;
+
 	// 击飞技能锁 GE 默认载体：C++ 类自配置（Infinite 时长 + 授予 Knockdown tag），各角色 BP 零配置，
 	// 特殊角色可在 BP 的 Combat|Launch 分类下覆盖
 	KnockdownStateEffect = UCKnockdownState::StaticClass();

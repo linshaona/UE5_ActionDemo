@@ -1,6 +1,6 @@
 // make by linshao
 
-#include "Notify/CAttackTraceWindow.h"
+#include "Notify/CBaseAttackTraceWindow.h"
 #include "Components/CCombatComponent.h"
 #include "Damage/CCombatDamageLibrary.h"
 #include "AbilitySystemBlueprintLibrary.h"
@@ -14,7 +14,7 @@
 #include "DrawDebugHelpers.h"
 #include "GameplayTags/Tags.h"
 
-UCAttackTraceWindow::UCAttackTraceWindow()
+UCBaseAttackTraceWindow::UCBaseAttackTraceWindow()
 {
 	HitEventTag = CTags::Event::Combat::Hit;
 
@@ -23,7 +23,7 @@ UCAttackTraceWindow::UCAttackTraceWindow()
 #endif
 }
 
-void UCAttackTraceWindow::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference)
+void UCBaseAttackTraceWindow::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float TotalDuration, const FAnimNotifyEventReference& EventReference)
 {
 	Super::NotifyBegin(MeshComp, Animation, TotalDuration, EventReference);
 
@@ -57,7 +57,7 @@ void UCAttackTraceWindow::NotifyBegin(USkeletalMeshComponent* MeshComp, UAnimSeq
 	}
 }
 
-void UCAttackTraceWindow::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference)
+void UCBaseAttackTraceWindow::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference)
 {
 	Super::NotifyTick(MeshComp, Animation, FrameDeltaTime, EventReference);
 
@@ -73,7 +73,7 @@ void UCAttackTraceWindow::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequ
 	}
 }
 
-void UCAttackTraceWindow::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference)
+void UCBaseAttackTraceWindow::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, const FAnimNotifyEventReference& EventReference)
 {
 	Super::NotifyEnd(MeshComp, Animation, EventReference);
 
@@ -95,41 +95,85 @@ void UCAttackTraceWindow::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimSeque
 	}
 }
 
-bool UCAttackTraceWindow::TryGetSocketsFromComponent(const USceneComponent* Comp, FVector& OutStart, FVector& OutEnd) const
+bool UCBaseAttackTraceWindow::TryGetSocketFromComponent(const USceneComponent* Comp, FName SocketName, FVector& OutPoint) const
+{
+	if (!Comp || !Comp->DoesSocketExist(SocketName)) return false;
+
+	OutPoint = Comp->GetSocketLocation(SocketName);
+	return true;
+}
+
+bool UCBaseAttackTraceWindow::TryGetSocketsFromComponent(const USceneComponent* Comp, FVector& OutStart, FVector& OutEnd) const
 {
 	if (!Comp) return false;
 
-	if (Comp->DoesSocketExist(SocketStart) && Comp->DoesSocketExist(SocketEnd))
-	{
-		OutStart = Comp->GetSocketLocation(SocketStart);
-		OutEnd = Comp->GetSocketLocation(SocketEnd);
-		return true;
-	}
-	return false;
+	return TryGetSocketFromComponent(Comp, SocketStart, OutStart)
+		&& TryGetSocketFromComponent(Comp, SocketEnd, OutEnd);
 }
 
-bool UCAttackTraceWindow::ResolveWeaponSockets(USkeletalMeshComponent* MeshComp, UCCombatComponent* CombatComp, FVector& OutStart, FVector& OutEnd) const
+bool UCBaseAttackTraceWindow::ResolveAttackSockets(USkeletalMeshComponent* MeshComp, UCCombatComponent* CombatComp, FVector& OutStart, FVector& OutEnd) const
 {
-	if (!MeshComp || !CombatComp) return false;
-	USceneComponent* SocketComp = CombatComp->ResolveAndCacheWeaponSocketComponent(WeaponClass, SocketStart, SocketEnd);
-	if (SocketComp)
+	// 勾选武器路径：从挂在角色身上的武器 Actor 解析（原玩家行为）
+	if (bUseWeaponSockets)
 	{
-		OutStart = SocketComp->GetSocketLocation(SocketStart);
-		OutEnd = SocketComp->GetSocketLocation(SocketEnd);
-		return true;
+		if (USceneComponent* SocketComp = ResolveWeaponSocketComponent(MeshComp, CombatComp, SocketStart, SocketEnd))
+		{
+			OutStart = SocketComp->GetSocketLocation(SocketStart);
+			OutEnd = SocketComp->GetSocketLocation(SocketEnd);
+			return true;
+		}
+		return false;
 	}
-	return false;
+
+	// 默认：网格本体上的 SocketStart / SocketEnd 插槽
+	// （空手角色/敌人以骨骼插槽定位打击段；槽名不匹配时静默返回 false，不产生判定）
+	return TryGetSocketsFromComponent(MeshComp, OutStart, OutEnd);
 }
 
-void UCAttackTraceWindow::CalculateCurrentSamplePoints(USkeletalMeshComponent* MeshComp, UCCombatComponent* CombatComp, TArray<FVector>& OutPoints) const
+bool UCBaseAttackTraceWindow::ResolveSingleSocket(USkeletalMeshComponent* MeshComp, UCCombatComponent* CombatComp, FVector& OutPoint) const
+{
+	// 勾选武器路径：仅校验武器上的 SocketStart 插槽（把 Start 同时传给起止校验）
+	if (bUseWeaponSockets)
+	{
+		if (USceneComponent* SocketComp = ResolveWeaponSocketComponent(MeshComp, CombatComp, SocketStart, SocketStart))
+		{
+			OutPoint = SocketComp->GetSocketLocation(SocketStart);
+			return true;
+		}
+		return false;
+	}
+
+	// 默认：网格本体上的 SocketStart 插槽（单球心沿运动轨迹扫掠）
+	return TryGetSocketFromComponent(MeshComp, SocketStart, OutPoint);
+}
+
+USceneComponent* UCBaseAttackTraceWindow::ResolveWeaponSocketComponent(USkeletalMeshComponent* MeshComp, UCCombatComponent* CombatComp, FName InSocketStart, FName InSocketEnd) const
+{
+	if (!MeshComp || !CombatComp) return nullptr;
+	return CombatComp->ResolveAndCacheWeaponSocketComponent(WeaponClass, InSocketStart, InSocketEnd);
+}
+
+void UCBaseAttackTraceWindow::CalculateCurrentSamplePoints(USkeletalMeshComponent* MeshComp, UCCombatComponent* CombatComp, TArray<FVector>& OutPoints) const
 {
 	OutPoints.Reset();
 	if (!MeshComp || !CombatComp) return;
 
+	// 单插槽模式：仅 SocketStart 一个采样球，忽略 SampleCount，
+	// 判定范围 = TraceRadius，轨迹由动画驱动（适配出拳/踢腿的末端轨迹判定）
+	if (SocketMode == EAttackTraceSocketMode::Single)
+	{
+		FVector Point = FVector::ZeroVector;
+		if (ResolveSingleSocket(MeshComp, CombatComp, Point))
+		{
+			OutPoints.Add(Point);
+		}
+		return;
+	}
+
 	FVector StartLoc = FVector::ZeroVector;
 	FVector EndLoc = FVector::ZeroVector;
 
-	if (!ResolveWeaponSockets(MeshComp, CombatComp, StartLoc, EndLoc))
+	if (!ResolveAttackSockets(MeshComp, CombatComp, StartLoc, EndLoc))
 	{
 		return;
 	}
@@ -146,7 +190,7 @@ void UCAttackTraceWindow::CalculateCurrentSamplePoints(USkeletalMeshComponent* M
 	}
 }
 
-void UCAttackTraceWindow::PerformTrace(USkeletalMeshComponent* MeshComp, UCCombatComponent* CombatComp)
+void UCBaseAttackTraceWindow::PerformTrace(USkeletalMeshComponent* MeshComp, UCCombatComponent* CombatComp)
 {
 	if (!MeshComp || !CombatComp || !MeshComp->GetWorld()) return;
 

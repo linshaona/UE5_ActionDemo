@@ -195,7 +195,7 @@ void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		);
 	}
 
-	// 7. 监听攻击命中事件 (由 UCAttackTraceWindow 发送，支持多段多目标扫掠)
+	// 7. 监听攻击命中事件 (由 UCBaseAttackTraceWindow 发送，支持多段多目标扫掠)
 	WaitHitEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
 		this,
 		HitEventTag,

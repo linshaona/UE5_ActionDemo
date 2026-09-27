@@ -63,6 +63,7 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(RunAttack,"CTags.Abilities.Player.RunAttack","Run Attack Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(AirAttack,"CTags.Abilities.Player.AirAttack","Air Attack Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(WaveAttack,"CTags.Abilities.Player.WaveAttack","Wave Attack Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Shockwave,"CTags.Abilities.Player.Shockwave","Player Shockwave Attack Tag (accelerating ground ring wave)");
 		}
 
 		namespace Enemy
@@ -160,6 +161,7 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodgeTriggered,"CTags.Event.Combat.PerfectDodgeTriggered","Perfect Dodge Triggered Event Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dead,"CTags.Event.Combat.Dead","Combat Death Event Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Blast,"CTags.Event.Combat.Blast","Boss Blast Impact Frame Event Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Shockwave,"CTags.Event.Combat.Shockwave","Shockwave spawn frame event: player montage Send Gameplay Event fires it, UCShockwaveGA spawns the wave actor");
 		}
 	}
 
@@ -182,7 +184,10 @@ namespace CTags
 	{
 		namespace Combat
 		{
-			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReact, "GameplayCue.Combat.HitReact", "Hit React GameplayCue Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReact, "GameplayCue.Combat.HitReact", "Hit React GameplayCue Tag (parent fallback tag, not dispatched directly)");
+			// 每角色类型一张受击 cue 资产，由 ACBaseCharacter::HitReactCueTag 路由派发
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReactPlayer, "GameplayCue.Combat.HitReact.Player", "HitReact cue for player-type characters");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReactEnemy, "GameplayCue.Combat.HitReact.Enemy", "HitReact cue for enemy-type characters");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(WeaponTrail, "GameplayCue.Combat.WeaponTrail", "Weapon Trail GameplayCue Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SwordWaveBurst, "GameplayCue.Combat.SwordWave.Burst", "Sword Wave Burst GameplayCue Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodgeCue, "GameplayCue.Combat.PerfectDodge", "Perfect Dodge Visual and Audio Cue");

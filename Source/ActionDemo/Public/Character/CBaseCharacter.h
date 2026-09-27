@@ -132,6 +132,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Combat|Launch")
 	FGameplayTag GetKnockupCueTag() const { return KnockupCueTag; }
 
+	/** 受击表现 Cue 标签（每角色类型一张 cue 资产；C++ 子类构造函数给默认，蓝图可改） */
+	UFUNCTION(BlueprintPure, Category = "Combat|HitReact")
+	FGameplayTag GetHitReactCueTag() const { return HitReactCueTag; }
+
 	/** 各端缓存本次击飞表现（UCGC_Knockup 播放时回写，非配置项） */
 	void CacheLaunchedMontages(UAnimMontage* InMontage, UAnimMontage* InGetupMontage);
 
@@ -159,6 +163,10 @@ protected:
 	/** 击飞表现 Cue 标签（每角色类型一张 cue 资产；ACPlayerCharacter 默认 Player，ACBaseEnemyCharacter 默认 Enemy） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Launch")
 	FGameplayTag KnockupCueTag;
+
+	/** 受击表现 Cue 标签（每角色类型一张 cue 资产；ACPlayerCharacter 默认 Player，ACBaseEnemyCharacter 默认 Enemy） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|HitReact")
+	FGameplayTag HitReactCueTag;
 
 	/** 当前击飞蒙太奇运行时缓存（UCGC_Knockup 各端播放时回写，死亡边沿清空；非配置项） */
 	UPROPERTY(Transient)

@@ -181,7 +181,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "WaveAttack|Damage")
 	TSubclassOf<UGameplayEffect> DamageEffectClass;
 
-	/** 命中事件标签（与 UCAttackTraceWindow 保持一致） */
+	/** 命中事件标签（与 UCBaseAttackTraceWindow 保持一致） */
 	UPROPERTY(EditDefaultsOnly, Category = "WaveAttack|Hit")
 	FGameplayTag HitEventTag;
 

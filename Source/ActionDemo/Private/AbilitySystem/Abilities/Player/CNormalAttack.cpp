@@ -76,7 +76,7 @@ void UCNormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		);
 	}
 
-	// 4. 监听攻击扫掠命中的 GameplayEvent (由 UCAttackTraceWindow 发送，支持多段多段伤害)
+	// 4. 监听攻击扫掠命中的 GameplayEvent (由 UCBaseAttackTraceWindow 发送，支持多段多段伤害)
 	WaitHitEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
 		this,
 		HitEventTag,

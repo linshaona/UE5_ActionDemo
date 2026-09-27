@@ -29,7 +29,7 @@ struct FOnAttributeChangeData;
  *  - 激活 Ability -> 施加 Infinite + Period=0.05s 的充能 GE (ChargingStateGEClass)，平滑累加 ChargeEnergy 能量。
  *  - 蓄力期间施加持续消耗体力的 GE (StaminaCostGEClass，与冲刺同款：激活时施加，出招/结束时移除)。
  *  - 监听松手 (ReleaseEventTag) 或 满蓄超时 -> 立即移除充能 GE，跳转至出招 Section (End_Normal / End)。
- *  - 挥刀扫掠 (UCAttackTraceWindow) -> 触发 OnAttackHit，通过 UCCombatDamageLibrary 对接统一伤害中枢。
+ *  - 挥刀扫掠 (UCBaseAttackTraceWindow) -> 触发 OnAttackHit，通过 UCCombatDamageLibrary 对接统一伤害中枢。
  *  - 出招蒙太奇完全播放完毕 (OnMontageCompleted) -> 正式 EndAbility。
  */
 UCLASS()
@@ -108,7 +108,7 @@ protected:
 	// -------------------------------------------------------------
 	// 伤害计算与打击预留接口
 	// -------------------------------------------------------------
-	/** 命中事件标签（与 UCAttackTraceWindow 保持一致） */
+	/** 命中事件标签（与 UCBaseAttackTraceWindow 保持一致） */
 	UPROPERTY(EditDefaultsOnly, Category = "HeavyAttack|Hit")
 	FGameplayTag HitEventTag;
 

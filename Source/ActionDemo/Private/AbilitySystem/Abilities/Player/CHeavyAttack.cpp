@@ -176,7 +176,7 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		WaitReleaseEventTask->ReadyForActivation();
 	}
 
-	// 8. 监听攻击命中事件 (由 UCAttackTraceWindow 发送，支持多段伤害)
+	// 8. 监听攻击命中事件 (由 UCBaseAttackTraceWindow 发送，支持多段伤害)
 	WaitHitEventTask = UAbilityTask_WaitGameplayEvent::WaitGameplayEvent(
 		this,
 		HitEventTag,
