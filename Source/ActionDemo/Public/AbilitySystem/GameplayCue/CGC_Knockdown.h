@@ -1,0 +1,44 @@
+// make by linshao
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameplayCueNotify_Static.h"
+#include "CGC_Knockdown.generated.h"
+
+class UAnimMontage;
+
+/**
+ * 破韧倒地表现 GameplayCue Notify（全端本地：移动锁 + 倒地蒙太奇 + 定时起身蒙太奇）
+ *
+ * 服务器逻辑（Knockdown 锁 GE / 韧性复位 / 解锁）由 GA_PoiseBreak 权威处理，本 cue 只负责各端表现自治。
+ * 每角色类型一张本类资产（GC_Combat_Knockdown_Player / GC_Combat_Knockdown_Enemy / 未来的 Boss），
+ * 各自配置该类型的两张蒙太奇；GA_PoiseBreak 按 ACBaseCharacter::KnockdownCueTag 派发对应 cue，
+ * 倒地时长（GA 的服务器权威配置）随 cue 参数 NormalizedMagnitude 下发，参数缺失时用本资产的
+ * FallbackDuration 兜底。
+ *
+ * 流程：OnExecute 调 ACBaseCharacter::BeginKnockdownPresentation → 锁移动输入 + 播倒地蒙太奇
+ *       （自循环段覆盖任意时长，约定同击飞 Loop 段）→ 各端本地定时器到期播起身蒙太奇并解除移动锁。
+ *       死亡/复活边沿的清理由 ACBaseCharacter::OnHealthChanged 统一处理，不依赖本 cue
+ */
+UCLASS()
+class ACTIONDEMO_API UCGC_Knockdown : public UGameplayCueNotify_Static
+{
+	GENERATED_BODY()
+
+public:
+	virtual bool OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const override;
+
+protected:
+	/** 本类型角色的倒地蒙太奇（自循环段覆盖任意倒地时长） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown")
+	TObjectPtr<UAnimMontage> KnockdownMontage;
+
+	/** 本类型角色的起身蒙太奇（倒地时长到期后各端本地播放） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown")
+	TObjectPtr<UAnimMontage> KnockdownGetupMontage;
+
+	/** 倒地时长兜底（仅 cue 参数缺失时使用；正常流程服务器 GA 随参数下发权威值） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown", meta = (ForceUnits = "s"))
+	float FallbackDuration = 2.5f;
+};

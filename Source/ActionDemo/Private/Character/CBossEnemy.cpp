@@ -4,11 +4,17 @@
 
 #include "AbilitySystem/CBaseAttributeSet.h"
 #include "AbilitySystemComponent.h"
+#include "GameplayTags/Tags.h"
 
 ACBossEnemy::ACBossEnemy()
 {
 	// Boss 默认不显示头顶血条：血条与名字走 HUD 底部的 UCBossHealthBarWidget（三种模式通用）
 	bShowOverheadHealthBar = false;
+
+	// 受击表现路由：Boss 骨骼独立（Boris），在 Enemy 下按区域细分标签并覆写基类默认的
+	// Enemy 子标签——否则会命中 GC_HitReact_NormalEnemy，普通敌人（小人骨骼）的蒙太奇
+	// 在 Boris 骨架上无法驱动，Boss 受击表现为无动画
+	HitReactCueTag = CTags::GameplayCue::Combat::HitReactEnemyArea1Boss;
 }
 
 void ACBossEnemy::ApplyPlayerCountScaling(ACBaseEnemyCharacter* Boss, int32 NumPlayers, float PerExtraPlayerHealthScale)

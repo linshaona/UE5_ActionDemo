@@ -55,6 +55,14 @@ public:
 	
 	UPROPERTY(BlueprintReadOnly,ReplicatedUsing = OnRep_Defense/*网络同步的回调函数*/)
 	FGameplayAttributeData Defense;
+
+	// 韧性槽当前值：被攻击方削韧 GE 消减（SetByCaller.Data.Damage.Poise），归零触发受击硬直升级
+	UPROPERTY(BlueprintReadOnly,ReplicatedUsing = OnRep_Poise/*网络同步的回调函数*/)
+	FGameplayAttributeData Poise;
+
+	// 韧性槽上限
+	UPROPERTY(BlueprintReadOnly,ReplicatedUsing = OnRep_MaxPoise/*网络同步的回调函数*/)
+	FGameplayAttributeData MaxPoise;
 		
 	
 	UFUNCTION()
@@ -63,12 +71,21 @@ public:
 	void OnRep_MaxHealth(const FGameplayAttributeData& OldValue);
 	UFUNCTION()
 	void OnRep_Defense(const FGameplayAttributeData& OldValue);
+	UFUNCTION()
+	void OnRep_Poise(const FGameplayAttributeData& OldValue);
+	UFUNCTION()
+	void OnRep_MaxPoise(const FGameplayAttributeData& OldValue);
 	
 	ATTRIBUTE_ACCESSORS(ThisClass, Health);
 	ATTRIBUTE_ACCESSORS(ThisClass, MaxHealth);
 	ATTRIBUTE_ACCESSORS(ThisClass, Defense);
+	ATTRIBUTE_ACCESSORS(ThisClass, Poise);
+	ATTRIBUTE_ACCESSORS(ThisClass, MaxPoise);
 
 private:
 	/** 服务端死亡判定：血量归零时派发 Event.Combat.Dead（EventMagnitude 携带大击杀结论），由 GA_Dead 的 AbilityTriggers 激活 */
 	void TryTriggerDeath(const struct FGameplayEffectModCallbackData& Data) const;
+
+	/** 服务端破韧判定：韧性被扣至 0 时派发 Event.Combat.PoiseBreak，由 GA_PoiseBreak 的 AbilityTriggers 激活 */
+	void TryTriggerPoiseBreak(const struct FGameplayEffectModCallbackData& Data) const;
 };

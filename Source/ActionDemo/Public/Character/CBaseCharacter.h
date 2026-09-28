@@ -202,6 +202,29 @@ protected:
 	/** 击飞锁超时兜底 Timer（只在蒙太奇异常中断导致 Notify 丢失时触发，正常流程走不到） */
 	FTimerHandle KnockdownUnlockTimerHandle;
 
+	//~ 破韧倒地成员
+
+	/** 破韧倒地表现 Cue 标签（每角色类型一张 cue 资产；ACPlayerCharacter 默认 Player，ACBaseEnemyCharacter 默认 Enemy） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Knockdown")
+	FGameplayTag KnockdownCueTag;
+
+	/** 本次破韧倒地蒙太奇运行时缓存（UCGC_Knockdown 各端播放时回写；非配置项） */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> ActiveKnockdownMontage;
+
+	/** 本次破韧起身蒙太奇运行时缓存（同上，起身定时器到期时播放） */
+	UPROPERTY(Transient)
+	TObjectPtr<UAnimMontage> ActiveKnockdownGetupMontage;
+
+	/** 破韧倒地移动锁标记（各端本地；幂等守卫，防止死亡边沿与起身定时器重复配对） */
+	bool bKnockdownMovementLocked{false};
+
+	/** 破韧起身表现定时器（各端本地：到期播起身蒙太奇并解除移动锁；服务器解锁/复位由 GA 定时驱动，不依赖本定时器） */
+	FTimerHandle KnockdownGetupTimerHandle;
+
+	/** 起身定时器回调：播起身蒙太奇并解除移动锁 */
+	void OnKnockdownGetupTimer();
+
 	/** 击飞落地：击飞蒙太奇从滞空 Loop 段跳到落地 End 段（服务器/拥有者在 Landed 触发，模拟端在 OnRep 触发） */
 	void FinishKnockupMontage();
 
@@ -209,8 +232,23 @@ public:
 	/** 击飞落地（服务端与拥有者客户端各触发一次）：削减残余水平速度并解除状态 */
 	virtual void Landed(const FHitResult& Hit) override;
 
+	//~ 破韧倒地 (Poise Break Knockdown)：韧性归零触发的地面倒地，与击飞共用 KnockdownState 锁 GE。
+	//~ 服务器逻辑（锁/韧性复位/解锁）由 GA_PoiseBreak 权威驱动；表现（倒地/起身蒙太奇+移动锁）
+	//~ 由 UCGC_Knockdown cue 各端本地执行，起身时机 = 各端本地定时器（时长随 cue 参数下发）
+
+	/** 破韧倒地表现 Cue 标签（每角色类型一张 cue 资产；C++ 子类构造函数给默认，蓝图可改） */
+	UFUNCTION(BlueprintPure, Category = "Combat|Knockdown")
+	FGameplayTag GetKnockdownCueTag() const { return KnockdownCueTag; }
+
+	/** 破韧倒地表现开始（UCGC_Knockdown 各端本地调用）：锁移动 + 播倒地蒙太奇 + 起身定时器到期播起身蒙太奇并解锁移动。
+	 *  倒地时长由 GA_PoiseBreak（服务器权威配置）随 cue 参数下发，不在角色上配置 */
+	void BeginKnockdownPresentation(UAnimMontage* DownMontage, UAnimMontage* GetupMontage, float Duration);
+
+	/** 解除破韧倒地移动锁（幂等，各端本地）：起身定时器到期/死亡/复活边沿调用 */
+	void EndKnockdownMovementLock();
+
 	/** 服务器→拥有者客户端：同步击飞初速供本地 LaunchCharacter 预测。客户端移动自权威，
-	 * 不发这个客户端根本不知道起飞速度，只能靠服务器位置纠错拉扯（表现为击飞一卡一卡） */
+	 不发这个客户端根本不知道起飞速度，只能靠服务器位置纠错拉扯（表现为击飞一卡一卡） */
 	UFUNCTION(Client, Reliable)
 	void ClientKnockupLaunch(const FVector_NetQuantize10& LaunchVelocity);
 

@@ -66,7 +66,6 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(RunAttack);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(AirAttack);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(WaveAttack);
-			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Shockwave);
 		}
 		namespace Enemy
 		{
@@ -175,8 +174,8 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dead);
 			// Boss 爆发技冲击帧事件：蒙太奇内 AN_SendEventToActor 发出，UCSecondaryBlast 监听后统一结算
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Blast);
-			// 爆炸波生成帧事件：玩家蒙太奇内 Send Gameplay Event 发出，UCShockwaveGA 监听后生成波实体
-			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Shockwave);
+			// 破韧事件：由属性集在服务端检测到韧性被扣至 0 后派发，GA_PoiseBreak 经 AbilityTriggers 激活
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PoiseBreak);
 		}
 	}
 
@@ -189,6 +188,11 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Poise);
 			// 受击等级 (EHitReactionLevel)：随伤害 Spec 注入，致死结算时用于判定大击杀死亡
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReaction);
+		}
+		// 破韧恢复：GA_PoiseBreak 起身时经 UCKnockdownRecover GE 注入 MaxPoise 复位韧性槽
+		namespace Poise
+		{
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Recover);
 		}
 		namespace Cooldown
 		{
@@ -205,6 +209,9 @@ namespace CTags
 			// 由 ACBaseCharacter::HitReactCueTag 路由派发；父标签保留为未配置角色的兜底
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReactPlayer);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReactEnemy);
+			// Boss 骨骼独立（Boris 等），在 Enemy 下按区域细分：Enemy.Area1.Boss、Enemy.Area2.Boss…，
+			// 每区域一张 cue 资产（GC_Combat_HitReact_Boss_Area1）
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReactEnemyArea1Boss);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(WeaponTrail);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SwordWaveBurst);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodgeCue);
@@ -218,6 +225,12 @@ namespace CTags
 			// 由 ACBaseCharacter::KnockupCueTag 路由派发
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockupPlayer);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockupEnemy);
+			// 破韧倒地表现 Cue：父标签/命名空间根，GA_PoiseBreak 不直接派发——按角色类型的子标签路由
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Knockdown);
+			// 破韧倒地表现 Cue 子标签：每角色类型一张 cue 资产（GC_Combat_Knockdown_Player/Enemy），
+			// 由 ACBaseCharacter::KnockdownCueTag 路由派发
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockdownPlayer);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockdownEnemy);
 			// 切换武器模式表现 Cue
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SwitchMode);
 		}

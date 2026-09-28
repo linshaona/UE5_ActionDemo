@@ -14,6 +14,7 @@
 #include "GameplayTags/Tags.h"
 #include "MaterialStatsCommon.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/Controller.h"
 #include "Components/CCharacterMovementComponent.h"
 #include "Net/UnrealNetwork.h"
 
@@ -37,6 +38,9 @@ ACBaseCharacter::ACBaseCharacter(const FObjectInitializer& ObjectInitializer): S
 
 	// 受击表现 cue 兜底标签（未配置角色回退父标签；玩家/敌人子类构造函数覆写为各自子标签）
 	HitReactCueTag = CTags::GameplayCue::Combat::HitReact;
+
+	// 破韧倒地表现 cue 兜底标签（父标签本身无 cue 资产；玩家/敌人子类构造函数覆写为各自子标签）
+	KnockdownCueTag = CTags::GameplayCue::Combat::Knockdown;
 
 	// 击飞技能锁 GE 默认载体：C++ 类自配置（Infinite 时长 + 授予 Knockdown tag），各角色 BP 零配置，
 	// 特殊角色可在 BP 的 Combat|Launch 分类下覆盖
@@ -178,6 +182,11 @@ void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeCha
 			ActiveKnockupMontage = nullptr;
 			ActiveKnockupGetupMontage = nullptr;
 			ClearKnockdownState();
+			// 死亡顺带清破韧倒地表现：起身定时器作废（死亡表现接管）、移动锁恢复
+			GetWorldTimerManager().ClearTimer(KnockdownGetupTimerHandle);
+			ActiveKnockdownMontage = nullptr;
+			ActiveKnockdownGetupMontage = nullptr;
+			EndKnockdownMovementLock();
 			OnDied();
 		}
 	}
@@ -188,8 +197,12 @@ void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeCha
 		// 	*GetNameSafe(this));
 		SetAlive(true);
 		SetBeingLaunched(false);
-		// 复活顺带清可能残留的击飞技能锁
+		// 复活顺带清可能残留的击飞技能锁与破韧倒地表现（幂等：正常死亡边沿已清过）
 		ClearKnockdownState();
+		GetWorldTimerManager().ClearTimer(KnockdownGetupTimerHandle);
+		ActiveKnockdownMontage = nullptr;
+		ActiveKnockdownGetupMontage = nullptr;
+		EndKnockdownMovementLock();
 	}
 }
 
@@ -422,6 +435,80 @@ void ACBaseCharacter::ClientKnockupLaunch_Implementation(const FVector_NetQuanti
 	// UE_LOG(LogTemp, Display, TEXT("[Knockup] %s ClientKnockupLaunch 收到服务器初速=(%.0f,%.0f,%.0f),本地预测起飞"),
 	// 	*GetName(), LaunchVelocity.X, LaunchVelocity.Y, LaunchVelocity.Z);
 	LaunchCharacter(FVector(LaunchVelocity), true, true);
+}
+
+void ACBaseCharacter::BeginKnockdownPresentation(UAnimMontage* DownMontage, UAnimMontage* GetupMontage, float Duration)
+{
+	// 各端本地执行（UCGC_Knockdown cue 触发）：死亡目标忽略——死亡 cue/布娃娃接管表现
+	if (!bAlive)
+	{
+		return;
+	}
+
+	// 移动锁：清残余速度 + 忽略移动输入（技能激活由 Knockdown 锁 GE 的 tag 硬闸负责，这里只管位移）。
+	// SetIgnoreMoveInput 为堆栈式，与 EndKnockdownMovementLock 严格配对
+	if (!bKnockdownMovementLocked)
+	{
+		bKnockdownMovementLocked = true;
+		if (UCharacterMovementComponent* CMC = GetCharacterMovement())
+		{
+			CMC->StopMovementImmediately();
+		}
+		if (AController* OwnerController = GetController())
+		{
+			OwnerController->StopMovement();
+			OwnerController->SetIgnoreMoveInput(true);
+		}
+	}
+
+	ActiveKnockdownMontage = DownMontage;
+	ActiveKnockdownGetupMontage = GetupMontage;
+
+	// 倒地蒙太奇（自循环段覆盖任意倒地时长，约定同击飞 Loop 段）
+	if (DownMontage)
+	{
+		PlayAnimMontage(DownMontage);
+	}
+
+	// 起身表现定时器（各端本地）：服务器 GA 按同一配置时长做复位/解锁，漂移仅毫秒级
+	Duration = FMath::Max(Duration, 0.1f);
+	GetWorldTimerManager().SetTimer(KnockdownGetupTimerHandle, this, &ACBaseCharacter::OnKnockdownGetupTimer, Duration, false);
+}
+
+void ACBaseCharacter::OnKnockdownGetupTimer()
+{
+	GetWorldTimerManager().ClearTimer(KnockdownGetupTimerHandle);
+
+	// 死亡边沿已接管表现（布娃娃/死亡蒙太奇），不再起身
+	if (!bAlive)
+	{
+		return;
+	}
+
+	// 起身蒙太奇（本地播放）。服务器侧锁 GE 移除与韧性复位由 GA_PoiseBreak 定时路径权威处理，
+	// 本回调只管各端表现，因此起身动画初期角色即可行动（可提前取消起身进攻）
+	if (ActiveKnockdownGetupMontage)
+	{
+		PlayAnimMontage(ActiveKnockdownGetupMontage);
+	}
+	ActiveKnockdownMontage = nullptr;
+	ActiveKnockdownGetupMontage = nullptr;
+
+	EndKnockdownMovementLock();
+}
+
+void ACBaseCharacter::EndKnockdownMovementLock()
+{
+	if (!bKnockdownMovementLocked)
+	{
+		return;
+	}
+	bKnockdownMovementLocked = false;
+
+	if (AController* OwnerController = GetController())
+	{
+		OwnerController->SetIgnoreMoveInput(false);
+	}
 }
 
 void ACBaseCharacter::Landed(const FHitResult& Hit)

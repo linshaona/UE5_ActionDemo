@@ -76,11 +76,15 @@ bool UCGC_BaseHitReact::OnExecute_Implementation(AActor* MyTarget, const FGamepl
 	//    - 击飞类等级 (KnockUp/BlowAway, 含伤害库把滞空目标的 Heavy 受击升级为 KnockUp 的情况)
 	//      表现由 UCGC_Knockup 全权接管: 按等级确定性跳过受击动画, 不依赖 IsBeingLaunched 的复制时序;
 	//    - 击飞浮空中的目标同样跳过受击动画 (会顶掉击飞位移的动画表现), 但顿帧反馈保留, 维持打击感
+	//    - 破韧倒地/击飞锁内 (Abilities.State.Knockdown) 的目标跳过受击动画:
+	//      倒地/起身蒙太奇由 UCGC_Knockdown 接管, 普通受击蒙太奇会把它们顶出蒙太奇槽位
 	//    - 滞空目标 (跳跃/下落) 走空中受击钩子: 基类不处理 (回退地面蒙太奇), 玩家子类按方向 Section 播空中蒙太奇
 	//    - 其余情况播地面受击蒙太奇
 	const ACBaseCharacter* BaseTarget = Cast<ACBaseCharacter>(TargetCharacter);
 	const bool bKnockupLevel = ReactionLevel == EHitReactionLevel::KnockUp || ReactionLevel == EHitReactionLevel::BlowAway;
-	const bool bSkipHitMontage = bKnockupLevel || (BaseTarget && BaseTarget->IsBeingLaunched());
+	const UAbilitySystemComponent* TargetASC = BaseTarget ? BaseTarget->GetAbilitySystemComponent() : nullptr;
+	const bool bSkipHitMontage = bKnockupLevel || (BaseTarget && BaseTarget->IsBeingLaunched())
+		|| (TargetASC && TargetASC->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown));
 	const bool bTargetAirborne = !bSkipHitMontage && BaseTarget
 		&& BaseTarget->GetCharacterMovement()
 		&& BaseTarget->GetCharacterMovement()->IsFalling();

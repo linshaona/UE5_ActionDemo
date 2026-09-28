@@ -36,10 +36,31 @@ void ACShockwaveActor::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// 自举：Notify 直出生成时不经 InitializeShockwave，从自身资产默认值组装伤害参数
+	// （SourceActor 取 Instigator——由 UCSpawnShockwaveNotify 以蒙太奇拥有者设置）
+	if (!bInitialized)
+	{
+		DamageEffectParams.SourceActor = GetInstigator();
+		DamageEffectParams.BaseDamage = BaseDamage;
+		DamageEffectParams.ChargeMultiplier = 1.0f;
+		DamageEffectParams.PoiseDamage = PoiseDamage;
+		DamageEffectParams.HitStopDuration = HitStopDuration;
+		DamageEffectParams.HitReaction = HitReactionLevel;
+		DamageEffectParams.KnockupTier = KnockupTier;
+		DamageEffectParams.DamageEffectClass = DamageEffectClass;
+	}
+
 	// 波前状态初始化：环带内沿从 0 起——首帧环带 (0, InitialRadius] 覆盖爆心近旁目标
 	PrevRadius = 0.0f;
 	CurrentRadius = InitialRadius;
 	CurrentSpeed = InitialSpeed;
+
+	// 类默认值携带的波环特效（BP_Shockwave 上配置，双端一致，无需依赖复制）
+	if (NiagaraComponent && WaveFX)
+	{
+		NiagaraComponent->SetAsset(WaveFX);
+		NiagaraComponent->Activate(true);
+	}
 
 	// 安全兜底：按最大加速度推导的极限时间之外强制销毁（正常由半径到顶销毁）
 	SetLifeSpan(10.0f);
@@ -71,6 +92,7 @@ void ACShockwaveActor::InitializeShockwave(const FCDamageEffectParams& InDamageP
 	bDowngradeTierByDistance = bInDowngradeTierByDistance;
 	FullTierRadius = InFullTierRadius;
 	bDrawDebug = bInDrawDebug;
+	bInitialized = true;
 
 	// 特效（复制属性，客户端经 OnRep_WaveFX 挂载）
 	if (InWaveFX)

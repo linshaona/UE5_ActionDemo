@@ -71,6 +71,9 @@ void UCHitReact::OnGameplayEventReceived(FGameplayEventData Payload)
 		if (BaseAvatar->IsBeingLaunched()) return;
 	}
 
+	// 破韧倒地/击飞锁内（Abilities.State.Knockdown）同样跳过：倒地/起身蒙太奇不被受击逻辑干扰
+	if (ASC->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown)) return;
+
 	const AActor* Avatar = GetAvatarActorFromActorInfo();
 	if (!Avatar) return;
 

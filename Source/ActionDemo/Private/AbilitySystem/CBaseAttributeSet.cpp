@@ -18,6 +18,8 @@ void UCBaseAttributeSet::GetLifetimeReplicatedProps(TArray<class FLifetimeProper
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Health, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, MaxHealth, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Defense, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Poise, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, MaxPoise, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, bAttributesInitialized, COND_None, REPNOTIFY_Always);
 }
 
@@ -29,6 +31,12 @@ void UCBaseAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute,
 	if (Attribute == GetHealthAttribute())
 	{
 		const float EffectiveMax = (GetMaxHealth() > 0.0f) ? GetMaxHealth() : NewValue;
+		NewValue = FMath::Clamp(NewValue, 0.0f, EffectiveMax);
+	}
+	// Poise 截断到 [0, MaxPoise]：MaxPoise 尚未初始化（=0）时不做上限截断，避免初始化顺序把韧性清零
+	else if (Attribute == GetPoiseAttribute())
+	{
+		const float EffectiveMax = (GetMaxPoise() > 0.0f) ? GetMaxPoise() : NewValue;
 		NewValue = FMath::Clamp(NewValue, 0.0f, EffectiveMax);
 	}
 }
@@ -56,6 +64,14 @@ void UCBaseAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectM
 		{
 			TryTriggerDeath(Data);
 		}
+	}
+	// 韧性变化：钳制到 [0, MaxPoise]（GE 削韧不得把韧性打成负数或溢出上限），归零时做服务端破韧判定
+	else if (Data.EvaluatedData.Attribute == GetPoiseAttribute())
+	{
+		const float EffectiveMax = (GetMaxPoise() > 0.0f) ? GetMaxPoise() : GetPoise();
+		SetPoise(FMath::Clamp(GetPoise(), 0.0f, EffectiveMax));
+
+		TryTriggerPoiseBreak(Data);
 	}
 }
 
@@ -87,6 +103,49 @@ void UCBaseAttributeSet::TryTriggerDeath(const struct FGameplayEffectModCallback
 	ASC->HandleGameplayEvent(CTags::Event::Combat::Dead, &Payload);
 }
 
+void UCBaseAttributeSet::TryTriggerPoiseBreak(const struct FGameplayEffectModCallbackData& Data) const
+{
+	// 韧性系统未启用（MaxPoise 未配置）或未被真正扣至 0：不触发
+	if (GetMaxPoise() <= 0.0f || GetPoise() > 0.0f)
+	{
+		return;
+	}
+
+	// 只对「本次结算实际扣减」触发：排除属性初始化、起身复位等正向修改
+	if (Data.EvaluatedData.Magnitude >= 0.0f)
+	{
+		return;
+	}
+
+	AActor* OwnerActor = GetOwningActor();
+	UAbilitySystemComponent* ASC = OwnerActor ? UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(OwnerActor) : nullptr;
+	if (!ASC)
+	{
+		return;
+	}
+
+	// 致死一击不破韧：死亡流程（GA_Dead）优先接管；GetHealth 判定兜底 Status.Dead 标签的添加时序
+	if (GetHealth() <= 0.0f || ASC->HasMatchingGameplayTag(CTags::Status::Dead))
+	{
+		return;
+	}
+
+	// 已在击飞/倒地锁中不重复派发：锁内韧性恒 0，否则锁期间每次受击都会重复广播破韧事件
+	// （击飞有独立的位移表现与起身流程，不能被倒地打断）
+	if (ASC->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown))
+	{
+		return;
+	}
+
+	FGameplayEventData Payload;
+	Payload.EventTag = CTags::Event::Combat::PoiseBreak;
+	Payload.Instigator = Data.EffectSpec.GetEffectContext().GetInstigator();
+	Payload.Target = ASC->GetAvatarActor();
+	Payload.ContextHandle = Data.EffectSpec.GetEffectContext();
+
+	ASC->HandleGameplayEvent(CTags::Event::Combat::PoiseBreak, &Payload);
+}
+
 void UCBaseAttributeSet::OnRep_AttributesInitialized()
 {
 	if (bAttributesInitialized)
@@ -108,4 +167,14 @@ void UCBaseAttributeSet::OnRep_MaxHealth(const FGameplayAttributeData& OldValue)
 void UCBaseAttributeSet::OnRep_Defense(const FGameplayAttributeData& OldValue)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass,Defense,OldValue);
+}
+
+void UCBaseAttributeSet::OnRep_Poise(const FGameplayAttributeData& OldValue)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass,Poise,OldValue);
+}
+
+void UCBaseAttributeSet::OnRep_MaxPoise(const FGameplayAttributeData& OldValue)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass,MaxPoise,OldValue);
 }

@@ -106,4 +106,16 @@ void UCDamageExecutionCalculation::Execute_Implementation(const FGameplayEffectC
 	OutExecutionOutput.AddOutputModifier(
 		FGameplayModifierEvaluatedData(UCBaseAttributeSet::GetHealthAttribute(), EGameplayModOp::Additive, -CalculatedDamage)
 	);
+
+	// 7. 削韧：同一个 GE 同步消减目标韧性槽（SetByCaller.Data.Damage.Poise，攻击 GA 经伤害库注入正值）。
+	// 缺省 0 = 本次不削韧（未注入 Poise 的 GE 走此 ExecCalc 时不会误扣）；受击方的 [0, MaxPoise] 钳制
+	// 由 UCBaseAttributeSet::PreAttributeChange / PostGameplayEffectExecute 统一处理。
+	// 完美闪避/无敌已在上方提前 return，均不会削韧
+	const float PoiseDamage = Spec.GetSetByCallerMagnitude(CTags::Data::Damage::Poise, false, 0.0f);
+	if (PoiseDamage != 0.0f)
+	{
+		OutExecutionOutput.AddOutputModifier(
+			FGameplayModifierEvaluatedData(UCBaseAttributeSet::GetPoiseAttribute(), EGameplayModOp::Additive, -PoiseDamage)
+		);
+	}
 }
