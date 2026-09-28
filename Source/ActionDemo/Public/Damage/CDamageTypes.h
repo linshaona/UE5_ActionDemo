@@ -104,7 +104,7 @@ struct ACTIONDEMO_API FCDamageEffectParams
 	UPROPERTY(BlueprintReadWrite, Category = "Damage")
 	float ChargeMultiplier = 1.0f;
 
-	/** 破韧值 / 破防削韧值 (用于削减目标的架势槽/韧性, 注入 SetByCaller.Data.Damage.Poise) */
+	/** 削韧值 (累加进目标韧性槽，达到 MaxPoise 触发破韧倒地；注入 SetByCaller.Data.Damage.Poise) */
 	UPROPERTY(BlueprintReadWrite, Category = "Damage")
 	float PoiseDamage = 10.0f;
 

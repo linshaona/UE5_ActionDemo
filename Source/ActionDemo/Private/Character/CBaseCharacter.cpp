@@ -49,11 +49,11 @@ ACBaseCharacter::ACBaseCharacter(const FObjectInitializer& ObjectInitializer): S
 	//更新和刷新骨骼变化
 	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 
-	// 锁定标记：Screen 空间挂在头顶，默认隐藏，由锁定者本地控制显隐
-	//（放基类：敌人与 PvP 玩家目标都能显示；标记的显示内容（WidgetClass）与显隐路径均由各角色蓝图配置）
+	// 锁定标记：Screen 空间，默认隐藏，由锁定者本地控制显隐
+	//（放基类：敌人与 PvP 玩家目标都能显示；标记的显示内容（WidgetClass）、位置偏移与显隐路径均由各角色蓝图配置——
+	// 位置不写死：各角色胶囊尺寸差异大，统一默认值会在改胶囊后错位，蓝图里手动调 Relative Location）
 	LockOnWidget = CreateDefaultSubobject<UWidgetComponent>(TEXT("LockOnWidget"));
 	LockOnWidget->SetupAttachment(GetCapsuleComponent());
-	LockOnWidget->SetRelativeLocation(FVector(0.0f, 0.0f, 110.0f));
 	LockOnWidget->SetWidgetSpace(EWidgetSpace::Screen);
 	LockOnWidget->SetDrawAtDesiredSize(true);
 	LockOnWidget->SetVisibility(false);
@@ -485,7 +485,7 @@ void ACBaseCharacter::OnKnockdownGetupTimer()
 		return;
 	}
 
-	// 起身蒙太奇（本地播放）。服务器侧锁 GE 移除与韧性复位由 GA_PoiseBreak 定时路径权威处理，
+	// 起身蒙太奇（本地播放）。服务器侧锁 GE 移除由 GA_PoiseBreak 定时路径权威处理（韧性已在破韧瞬间清零），
 	// 本回调只管各端表现，因此起身动画初期角色即可行动（可提前取消起身进攻）
 	if (ActiveKnockdownGetupMontage)
 	{

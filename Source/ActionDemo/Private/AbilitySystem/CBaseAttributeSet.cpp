@@ -33,7 +33,7 @@ void UCBaseAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute,
 		const float EffectiveMax = (GetMaxHealth() > 0.0f) ? GetMaxHealth() : NewValue;
 		NewValue = FMath::Clamp(NewValue, 0.0f, EffectiveMax);
 	}
-	// Poise 截断到 [0, MaxPoise]：MaxPoise 尚未初始化（=0）时不做上限截断，避免初始化顺序把韧性清零
+	// Poise 截断到 [0, MaxPoise]（削韧累加不得为负或溢出上限）：MaxPoise 尚未初始化（=0）时不做上限截断，避免初始化顺序把累加值清零
 	else if (Attribute == GetPoiseAttribute())
 	{
 		const float EffectiveMax = (GetMaxPoise() > 0.0f) ? GetMaxPoise() : NewValue;
@@ -65,7 +65,7 @@ void UCBaseAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectM
 			TryTriggerDeath(Data);
 		}
 	}
-	// 韧性变化：钳制到 [0, MaxPoise]（GE 削韧不得把韧性打成负数或溢出上限），归零时做服务端破韧判定
+	// 韧性变化：钳制到 [0, MaxPoise]（GE 削韧累加不得打成负数或溢出上限），饱和时做服务端破韧判定
 	else if (Data.EvaluatedData.Attribute == GetPoiseAttribute())
 	{
 		const float EffectiveMax = (GetMaxPoise() > 0.0f) ? GetMaxPoise() : GetPoise();
@@ -105,14 +105,14 @@ void UCBaseAttributeSet::TryTriggerDeath(const struct FGameplayEffectModCallback
 
 void UCBaseAttributeSet::TryTriggerPoiseBreak(const struct FGameplayEffectModCallbackData& Data) const
 {
-	// 韧性系统未启用（MaxPoise 未配置）或未被真正扣至 0：不触发
-	if (GetMaxPoise() <= 0.0f || GetPoise() > 0.0f)
+	// 韧性系统未启用（MaxPoise 未配置）或削韧尚未累加至 MaxPoise：不触发
+	if (GetMaxPoise() <= 0.0f || GetPoise() < GetMaxPoise())
 	{
 		return;
 	}
 
-	// 只对「本次结算实际扣减」触发：排除属性初始化、起身复位等正向修改
-	if (Data.EvaluatedData.Magnitude >= 0.0f)
+	// 只对「本次结算实际累加」触发：排除破韧清零（-MaxPoise）等负向修改
+	if (Data.EvaluatedData.Magnitude <= 0.0f)
 	{
 		return;
 	}
@@ -130,8 +130,8 @@ void UCBaseAttributeSet::TryTriggerPoiseBreak(const struct FGameplayEffectModCal
 		return;
 	}
 
-	// 已在击飞/倒地锁中不重复派发：锁内韧性恒 0，否则锁期间每次受击都会重复广播破韧事件
-	// （击飞有独立的位移表现与起身流程，不能被倒地打断）
+	// 已在击飞/倒地锁中不重复派发：破韧瞬间已清零、锁内削韧被 ExecCalc 跳过，累加值恒低于 Max，
+	// 兜底防止锁期间饱和累积导致的重复广播（击飞有独立的位移表现与起身流程，不能被倒地打断）
 	if (ASC->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown))
 	{
 		return;

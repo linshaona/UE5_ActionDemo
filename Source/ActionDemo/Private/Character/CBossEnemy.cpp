@@ -15,6 +15,12 @@ ACBossEnemy::ACBossEnemy()
 	// Enemy 子标签——否则会命中 GC_HitReact_NormalEnemy，普通敌人（小人骨骼）的蒙太奇
 	// 在 Boris 骨架上无法驱动，Boss 受击表现为无动画
 	HitReactCueTag = CTags::GameplayCue::Combat::HitReactEnemyArea1Boss;
+
+	// 击飞/破韧倒地表现路由：同受击，Boss 骨骼独立，覆写为 Boss 子标签——否则命中
+	// GC_Combat_Knockup_Enemy / GC_Combat_Knockdown_Enemy，其中配置的小人骨骼蒙太奇
+	// 在 Boris 骨架上无法驱动，Boss 击飞/倒地表现为无动画
+	KnockupCueTag = CTags::GameplayCue::Combat::KnockupEnemyArea1Boss;
+	KnockdownCueTag = CTags::GameplayCue::Combat::KnockdownEnemyArea1Boss;
 }
 
 void ACBossEnemy::ApplyPlayerCountScaling(ACBaseEnemyCharacter* Boss, int32 NumPlayers, float PerExtraPlayerHealthScale)

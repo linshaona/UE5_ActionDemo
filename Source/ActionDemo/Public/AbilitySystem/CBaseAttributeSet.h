@@ -56,7 +56,8 @@ public:
 	UPROPERTY(BlueprintReadOnly,ReplicatedUsing = OnRep_Defense/*网络同步的回调函数*/)
 	FGameplayAttributeData Defense;
 
-	// 韧性槽当前值：被攻击方削韧 GE 消减（SetByCaller.Data.Damage.Poise），归零触发受击硬直升级
+	// 韧性累加值：被攻击方削韧 GE 正向累加（SetByCaller.Data.Damage.Poise），累加至 MaxPoise 触发破韧倒地后清零；
+	// UI 韧性条取反显示（MaxPoise - Poise），表现为「满条削减」的剩余韧性
 	UPROPERTY(BlueprintReadOnly,ReplicatedUsing = OnRep_Poise/*网络同步的回调函数*/)
 	FGameplayAttributeData Poise;
 
@@ -86,6 +87,6 @@ private:
 	/** 服务端死亡判定：血量归零时派发 Event.Combat.Dead（EventMagnitude 携带大击杀结论），由 GA_Dead 的 AbilityTriggers 激活 */
 	void TryTriggerDeath(const struct FGameplayEffectModCallbackData& Data) const;
 
-	/** 服务端破韧判定：韧性被扣至 0 时派发 Event.Combat.PoiseBreak，由 GA_PoiseBreak 的 AbilityTriggers 激活 */
+	/** 服务端破韧判定：削韧累加至 MaxPoise 时派发 Event.Combat.PoiseBreak，由 GA_PoiseBreak 的 AbilityTriggers 激活 */
 	void TryTriggerPoiseBreak(const struct FGameplayEffectModCallbackData& Data) const;
 };

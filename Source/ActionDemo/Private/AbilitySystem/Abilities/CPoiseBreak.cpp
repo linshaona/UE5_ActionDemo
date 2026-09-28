@@ -17,7 +17,7 @@ UCPoiseBreak::UCPoiseBreak()
 	// 纯服务器逻辑（锁 GE/复位/解锁全在服务端，表现经 cue 下发到各端本地）：无需镜像到拥有端
 	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerOnly;
 
-	// 通过 GameplayEvent 激活：属性集在服务端检测到韧性被扣至 0 时派发 Event.Combat.PoiseBreak
+	// 通过 GameplayEvent 激活：属性集在服务端检测到削韧累加至 MaxPoise 时派发 Event.Combat.PoiseBreak
 	FAbilityTriggerData PoiseBreakTrigger;
 	PoiseBreakTrigger.TriggerTag = CTags::Event::Combat::PoiseBreak;
 	PoiseBreakTrigger.TriggerSource = EGameplayAbilityTriggerSource::GameplayEvent;
@@ -57,7 +57,20 @@ void UCPoiseBreak::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 		}
 	}
 
-	// 2. 广播破韧倒地表现 cue（全端本地执行：锁移动 + 播倒地蒙太奇 + 起身定时器）
+	// 2. 破韧瞬间清零韧性累加：UCKnockdownRecover 为 Instant GE，注入 -MaxPoise——累加值已饱和至
+	//    MaxPoise（钳制上限），减去 Max 后恰好清零；走 GE 才复制到各端，UI 韧性条随之立即回满。
+	//    锁内削韧被 ExecCalc 跳过，倒地期间不累加，起身满条重来
+	{
+		const FGameplayEffectSpecHandle RecoverSpec = ASC->MakeOutgoingSpec(UCKnockdownRecover::StaticClass(), 1.0f, ASC->MakeEffectContext());
+		if (RecoverSpec.IsValid())
+		{
+			RecoverSpec.Data->SetSetByCallerMagnitude(CTags::Data::Poise::Recover,
+				-ASC->GetNumericAttribute(UCBaseAttributeSet::GetMaxPoiseAttribute()));
+			ASC->ApplyGameplayEffectSpecToSelf(*RecoverSpec.Data.Get());
+		}
+	}
+
+	// 3. 广播破韧倒地表现 cue（全端本地执行：锁移动 + 播倒地蒙太奇 + 起身定时器）
 	FGameplayCueParameters CueParams;
 	if (TriggerEventData)
 	{
@@ -69,7 +82,7 @@ void UCPoiseBreak::ActivateAbility(const FGameplayAbilitySpecHandle Handle, cons
 	CueParams.NormalizedMagnitude = KnockdownDuration;
 	ASC->ExecuteGameplayCue(Avatar->GetKnockdownCueTag(), CueParams);
 
-	// 3. 倒地计时：到期复位韧性并解锁（起身蒙太奇由各端本地定时器播放，服务器不依赖动画 notify，
+	// 4. 倒地计时：到期解锁（起身蒙太奇由各端本地定时器播放，服务器不依赖动画 notify，
 	//    专用服务器无动画推进也能准时解锁）
 	WaitKnockdownTask = UAbilityTask_WaitDelay::WaitDelay(this, FMath::Max(KnockdownDuration, 0.1f));
 	if (WaitKnockdownTask)
@@ -101,18 +114,8 @@ void UCPoiseBreak::OnKnockdownDurationElapsed()
 
 	if (Avatar->GetAlive())
 	{
-		// 韧性复位必须经 GE：SetNumericAttributeBase 只改服务端本地，客户端韧性变化收不到（同复活流程约束）。
-		// UCKnockdownRecover 为 Instant GE：Additive + SetByCaller(Data.Poise.Recover)，注入 MaxPoise——
-		// 当前韧性非负，加上 Max 后由属性集 PreAttributeChange 的 [0, MaxPoise] 钳制恰好回满
-		const FGameplayEffectSpecHandle RecoverSpec = ASC->MakeOutgoingSpec(UCKnockdownRecover::StaticClass(), 1.0f, ASC->MakeEffectContext());
-		if (RecoverSpec.IsValid())
-		{
-			RecoverSpec.Data->SetSetByCallerMagnitude(CTags::Data::Poise::Recover,
-				ASC->GetNumericAttribute(UCBaseAttributeSet::GetMaxPoiseAttribute()));
-			ASC->ApplyGameplayEffectSpecToSelf(*RecoverSpec.Data.Get());
-		}
-
-		// 解锁：移除 Knockdown 锁 GE、清 8s 超时兜底。与各端本地起身定时器同配置时长，
+		// 韧性已在破韧激活瞬间经 UCKnockdownRecover 清零，起身无需再动；这里只解锁：
+		// 移除 Knockdown 锁 GE、清 8s 超时兜底。与各端本地起身定时器同配置时长，
 		// 能力在起身动画初期即恢复（起身可被进攻取消，动作游戏常规手感）
 		Avatar->ClearKnockdownState();
 	}

@@ -232,8 +232,8 @@ public:
 	/** 击飞落地（服务端与拥有者客户端各触发一次）：削减残余水平速度并解除状态 */
 	virtual void Landed(const FHitResult& Hit) override;
 
-	//~ 破韧倒地 (Poise Break Knockdown)：韧性归零触发的地面倒地，与击飞共用 KnockdownState 锁 GE。
-	//~ 服务器逻辑（锁/韧性复位/解锁）由 GA_PoiseBreak 权威驱动；表现（倒地/起身蒙太奇+移动锁）
+	//~ 破韧倒地 (Poise Break Knockdown)：削韧累加至 MaxPoise 触发的地面倒地，与击飞共用 KnockdownState 锁 GE。
+	//~ 服务器逻辑（锁/破韧瞬间韧性清零/解锁）由 GA_PoiseBreak 权威驱动；表现（倒地/起身蒙太奇+移动锁）
 	//~ 由 UCGC_Knockdown cue 各端本地执行，起身时机 = 各端本地定时器（时长随 cue 参数下发）
 
 	/** 破韧倒地表现 Cue 标签（每角色类型一张 cue 资产；C++ 子类构造函数给默认，蓝图可改） */

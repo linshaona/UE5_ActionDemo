@@ -21,6 +21,8 @@ struct FOnAttributeChangeData;
  * 2. 子类 WBP 只需按名摆放可选控件：ProgressBar 命名 "HealthBar"、TextBlock 命名 "HealthText"，
  *    缺省控件则跳过对应显示，WBP 只负责样式。
  * 3. 血量归零/死亡自动隐藏整条血条，复活回血后自动恢复显示。
+ * 4. 可选韧性条（ProgressBar "PoiseBar"，HUD Boss 血条使用）：内部为削韧累加值（0=满韧，Max=破韧），
+ *    显示取反为「满条削减」的剩余韧性；MaxPoise 未配置（<=0）自动隐藏，头顶血条不摆该控件即不受影响。
  */
 UCLASS(Abstract)
 class ACTIONDEMO_API UCEnemyHealthBarWidget : public UUserWidget
@@ -48,12 +50,22 @@ protected:
 	/** 最大血量属性变化回调 */
 	void OnMaxHealthChanged(const FOnAttributeChangeData& Data);
 
+	/** 韧性累加值属性变化回调 */
+	void OnPoiseChanged(const FOnAttributeChangeData& Data);
+
+	/** 韧性上限属性变化回调 */
+	void OnMaxPoiseChanged(const FOnAttributeChangeData& Data);
+
 	/** 按当前 Health/MaxHealth 刷新控件显示与死亡隐藏 */
 	void RefreshDisplay();
 
 	/** 按当前 Health/MaxHealth 计算血量百分比 (0~1，无 ASC 或 Max<=0 返回 0) */
 	UFUNCTION(BlueprintPure, Category = "EnemyHealthBar")
 	float GetHealthPercent() const;
+
+	/** 按当前 Poise/MaxPoise 计算剩余韧性百分比 (0~1，取反显示为满条削减；无 ASC 或 MaxPoise<=0 返回 0) */
+	UFUNCTION(BlueprintPure, Category = "EnemyHealthBar")
+	float GetPoisePercent() const;
 
 	// -------------------------------------------------------------
 	// 可选绑定控件（子类 WBP 按名摆放即可自动绑定，缺省则跳过对应显示）
@@ -63,6 +75,10 @@ protected:
 
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UTextBlock> HealthText;
+
+	/** 可选韧性条：MaxPoise>0 时显示为满条削减的剩余韧性，未配置自动隐藏（当前仅 HUD Boss 血条使用） */
+	UPROPERTY(meta = (BindWidgetOptional))
+	TObjectPtr<UProgressBar> PoiseBar;
 
 	/** 血量归零（死亡）时是否自动隐藏整条血条 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "EnemyHealthBar")
@@ -79,4 +95,6 @@ private:
 	TWeakObjectPtr<UAbilitySystemComponent> BoundASC;
 	FDelegateHandle HealthChangedHandle;
 	FDelegateHandle MaxHealthChangedHandle;
+	FDelegateHandle PoiseChangedHandle;
+	FDelegateHandle MaxPoiseChangedHandle;
 };

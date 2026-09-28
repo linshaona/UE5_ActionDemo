@@ -72,6 +72,16 @@ void UCEnemyHealthBarWidget::OnMaxHealthChanged(const FOnAttributeChangeData& Da
 	RefreshDisplay();
 }
 
+void UCEnemyHealthBarWidget::OnPoiseChanged(const FOnAttributeChangeData& Data)
+{
+	RefreshDisplay();
+}
+
+void UCEnemyHealthBarWidget::OnMaxPoiseChanged(const FOnAttributeChangeData& Data)
+{
+	RefreshDisplay();
+}
+
 void UCEnemyHealthBarWidget::RefreshDisplay()
 {
 	const float Percent = GetHealthPercent();
@@ -90,6 +100,24 @@ void UCEnemyHealthBarWidget::RefreshDisplay()
 			FText::AsNumber(FMath::RoundToInt(Health)),
 			FText::AsNumber(FMath::RoundToInt(MaxHealth))
 		));
+	}
+
+	// 韧性条（可选控件，仅摆放了 PoiseBar 的 WBP 生效，如 HUD Boss 血条）：
+	// 内部为削韧累加值（0=满韧，Max=破韧），显示取反 = 1 - Poise/MaxPoise 的满条削减；
+	// MaxPoise 未配置（<=0）整条隐藏——头顶血条不摆该控件则完全不受影响
+	if (PoiseBar)
+	{
+		const UAbilitySystemComponent* ASC = BoundASC.Get();
+		const float MaxPoise = ASC ? ASC->GetNumericAttribute(UCBaseAttributeSet::GetMaxPoiseAttribute()) : 0.0f;
+		if (MaxPoise > 0.0f)
+		{
+			PoiseBar->SetPercent(GetPoisePercent());
+			PoiseBar->SetVisibility(ESlateVisibility::HitTestInvisible);
+		}
+		else
+		{
+			PoiseBar->SetVisibility(ESlateVisibility::Collapsed);
+		}
 	}
 
 	// 死亡（或血量归零）自动隐藏，复活回血后恢复显示；
@@ -115,6 +143,19 @@ float UCEnemyHealthBarWidget::GetHealthPercent() const
 	return FMath::Clamp(Health / MaxHealth, 0.0f, 1.0f);
 }
 
+float UCEnemyHealthBarWidget::GetPoisePercent() const
+{
+	const UAbilitySystemComponent* ASC = BoundASC.Get();
+	if (!ASC) return 0.0f;
+
+	const float MaxPoise = ASC->GetNumericAttribute(UCBaseAttributeSet::GetMaxPoiseAttribute());
+	if (MaxPoise <= 0.0f) return 0.0f;
+
+	// 内部为削韧累加值（0=满韧，MaxPoise=破韧），显示取反为剩余韧性
+	const float Poise = ASC->GetNumericAttribute(UCBaseAttributeSet::GetPoiseAttribute());
+	return FMath::Clamp(1.0f - Poise / MaxPoise, 0.0f, 1.0f);
+}
+
 void UCEnemyHealthBarWidget::BindToASC(UAbilitySystemComponent* ASC)
 {
 	if (!ASC || (BoundASC.IsValid() && BoundASC.Get() == ASC)) return;
@@ -126,6 +167,10 @@ void UCEnemyHealthBarWidget::BindToASC(UAbilitySystemComponent* ASC)
 		.AddUObject(this, &UCEnemyHealthBarWidget::OnHealthChanged);
 	MaxHealthChangedHandle = ASC->GetGameplayAttributeValueChangeDelegate(UCBaseAttributeSet::GetMaxHealthAttribute())
 		.AddUObject(this, &UCEnemyHealthBarWidget::OnMaxHealthChanged);
+	PoiseChangedHandle = ASC->GetGameplayAttributeValueChangeDelegate(UCBaseAttributeSet::GetPoiseAttribute())
+		.AddUObject(this, &UCEnemyHealthBarWidget::OnPoiseChanged);
+	MaxPoiseChangedHandle = ASC->GetGameplayAttributeValueChangeDelegate(UCBaseAttributeSet::GetMaxPoiseAttribute())
+		.AddUObject(this, &UCEnemyHealthBarWidget::OnMaxPoiseChanged);
 }
 
 void UCEnemyHealthBarWidget::UnbindFromASC()
@@ -134,6 +179,8 @@ void UCEnemyHealthBarWidget::UnbindFromASC()
 	{
 		ASC->GetGameplayAttributeValueChangeDelegate(UCBaseAttributeSet::GetHealthAttribute()).Remove(HealthChangedHandle);
 		ASC->GetGameplayAttributeValueChangeDelegate(UCBaseAttributeSet::GetMaxHealthAttribute()).Remove(MaxHealthChangedHandle);
+		ASC->GetGameplayAttributeValueChangeDelegate(UCBaseAttributeSet::GetPoiseAttribute()).Remove(PoiseChangedHandle);
+		ASC->GetGameplayAttributeValueChangeDelegate(UCBaseAttributeSet::GetMaxPoiseAttribute()).Remove(MaxPoiseChangedHandle);
 	}
 	BoundASC = nullptr;
 }

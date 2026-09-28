@@ -189,7 +189,7 @@ namespace CTags
 			// 受击等级 (EHitReactionLevel)：随伤害 Spec 注入，致死结算时用于判定大击杀死亡
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReaction);
 		}
-		// 破韧恢复：GA_PoiseBreak 起身时经 UCKnockdownRecover GE 注入 MaxPoise 复位韧性槽
+		// 破韧清零：GA_PoiseBreak 破韧瞬间经 UCKnockdownRecover GE 注入 -MaxPoise 清零韧性累加值
 		namespace Poise
 		{
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Recover);
@@ -225,12 +225,17 @@ namespace CTags
 			// 由 ACBaseCharacter::KnockupCueTag 路由派发
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockupPlayer);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockupEnemy);
+			// Boss 骨骼独立（Boris 等），在 Enemy 下按区域细分：Enemy.Area1.Boss、Enemy.Area2.Boss…，
+			// 每区域一张 cue 资产（GC_Knockup_Boris）
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockupEnemyArea1Boss);
 			// 破韧倒地表现 Cue：父标签/命名空间根，GA_PoiseBreak 不直接派发——按角色类型的子标签路由
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Knockdown);
 			// 破韧倒地表现 Cue 子标签：每角色类型一张 cue 资产（GC_Combat_Knockdown_Player/Enemy），
 			// 由 ACBaseCharacter::KnockdownCueTag 路由派发
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockdownPlayer);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockdownEnemy);
+			// Boss 骨骼独立，在 Enemy 下按区域细分，每区域一张 cue 资产（GC_Knockdown_Boris）
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockdownEnemyArea1Boss);
 			// 切换武器模式表现 Cue
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SwitchMode);
 		}

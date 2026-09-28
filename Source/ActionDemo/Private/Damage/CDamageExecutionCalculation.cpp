@@ -107,15 +107,17 @@ void UCDamageExecutionCalculation::Execute_Implementation(const FGameplayEffectC
 		FGameplayModifierEvaluatedData(UCBaseAttributeSet::GetHealthAttribute(), EGameplayModOp::Additive, -CalculatedDamage)
 	);
 
-	// 7. 削韧：同一个 GE 同步消减目标韧性槽（SetByCaller.Data.Damage.Poise，攻击 GA 经伤害库注入正值）。
-	// 缺省 0 = 本次不削韧（未注入 Poise 的 GE 走此 ExecCalc 时不会误扣）；受击方的 [0, MaxPoise] 钳制
+	// 7. 削韧：同一个 GE 同步累加目标韧性槽（SetByCaller.Data.Damage.Poise，攻击 GA 经伤害库注入正值）。
+	// 语义为「从 0 累加到 MaxPoise 触发破韧」，UI 取反显示为满条削减的剩余韧性；缺省 0 = 本次不削韧
+	// （未注入 Poise 的 GE 走此 ExecCalc 时不会误加）。倒地/击飞锁中不累加：破韧瞬间即清零、起身满条重来，
+	// 倒地期间的输出对韧性是浪费的。受击方的 [0, MaxPoise] 钳制
 	// 由 UCBaseAttributeSet::PreAttributeChange / PostGameplayEffectExecute 统一处理。
 	// 完美闪避/无敌已在上方提前 return，均不会削韧
 	const float PoiseDamage = Spec.GetSetByCallerMagnitude(CTags::Data::Damage::Poise, false, 0.0f);
-	if (PoiseDamage != 0.0f)
+	if (PoiseDamage != 0.0f && !TargetOwnedTags.HasTag(CTags::Abilities::State::Knockdown))
 	{
 		OutExecutionOutput.AddOutputModifier(
-			FGameplayModifierEvaluatedData(UCBaseAttributeSet::GetPoiseAttribute(), EGameplayModOp::Additive, -PoiseDamage)
+			FGameplayModifierEvaluatedData(UCBaseAttributeSet::GetPoiseAttribute(), EGameplayModOp::Additive, PoiseDamage)
 		);
 	}
 }

@@ -175,7 +175,7 @@ namespace CTags
 		}
 		namespace Poise
 		{
-			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Recover, "CTags.Data.Poise.Recover", "Poise Recover Amount (SetByCaller): GA_PoiseBreak injects MaxPoise through UCKnockdownRecover to refill the poise bar on getup");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Recover, "CTags.Data.Poise.Recover", "Poise Reset Amount (SetByCaller): GA_PoiseBreak injects -MaxPoise through UCKnockdownRecover to clear the accumulated poise the moment it breaks");
 		}
 		namespace Cooldown
 		{
@@ -202,10 +202,14 @@ namespace CTags
 			// 每角色类型一张击飞 cue 资产，由 ACBaseCharacter::KnockupCueTag 路由派发
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockupPlayer, "GameplayCue.Combat.Knockup.Player", "Knockup cue for player-type characters");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockupEnemy, "GameplayCue.Combat.Knockup.Enemy", "Knockup cue for enemy-type characters");
+			// Boss 骨骼独立（Boris 等），在 Enemy 下按区域细分，每区域一张 cue 资产
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockupEnemyArea1Boss, "GameplayCue.Combat.Knockup.Enemy.Area1.Boss", "Knockup cue for Area1 boss characters");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Knockdown, "GameplayCue.Combat.Knockdown", "Poise Break Knockdown cue parent tag (namespace root, not dispatched directly)");
 			// 每角色类型一张破韧倒地 cue 资产，由 ACBaseCharacter::KnockdownCueTag 路由派发
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockdownPlayer, "GameplayCue.Combat.Knockdown.Player", "Poise Break Knockdown cue for player-type characters");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockdownEnemy, "GameplayCue.Combat.Knockdown.Enemy", "Poise Break Knockdown cue for enemy-type characters");
+			// Boss 骨骼独立，在 Enemy 下按区域细分，每区域一张 cue 资产
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockdownEnemyArea1Boss, "GameplayCue.Combat.Knockdown.Enemy.Area1.Boss", "Poise Break Knockdown cue for Area1 boss characters");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SwitchMode, "GameplayCue.Combat.SwitchMode", "Switch Weapon Mode GameplayCue Tag");
 		}
 	}
