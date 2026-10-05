@@ -70,6 +70,17 @@ namespace CKnockupSections
 }
 
 /**
+ * 破韧倒地蒙太奇段名约定（UCGC_Knockdown 播放整段，倒地期间 Loop 自循环，
+ * 倒地时长到期跳 End 段起身；Start→Loop 与 Loop→Loop 的自循环衔接在蒙太奇资产的 CompositeSections 内配置）
+ */
+namespace CKnockdownSections
+{
+	constexpr const TCHAR* Start = TEXT("Start");
+	constexpr const TCHAR* Loop = TEXT("Loop");
+	constexpr const TCHAR* End = TEXT("End");
+}
+
+/**
  * 大击杀死亡的致死伤害阈值：致死伤害 >= 该值，或致死一击的受击等级 >= Heavy 时，
  * 死亡表现按大击杀死亡 (Large Death, AM_Large_Death) 处理（见 UCBaseAttributeSet::TryTriggerDeath）
  */

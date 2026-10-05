@@ -103,11 +103,16 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 	// 死亡 Cue 已接管表现层，此刻再播受击蒙太奇会在同一动画槽位上顶掉死亡蒙太奇
 	const bool bKillingBlow = TargetASC->HasMatchingGameplayTag(CTags::Status::Dead);
 
-	// 3.5 【空中重受击升级】滞空 (跳跃/下落/击飞浮空中) 目标吃到 Heavy 级受击时，表现与 KnockUp 一致：
+	// 3.5 【击飞免疫】目标带 KnockupImmune tag（GE 授予）时击飞类受击整体降级：击飞位移/技能锁/击飞 Cue
+	// 全部不施加，空中 Heavy 升级失效，受击表现退化为 Heavy 级蒙太奇；伤害 GE 照常生效。
+	// 只挡击飞不挡伤害，与上方 Invincible（完全免伤）语义不同
+	const bool bKnockupImmune = TargetASC->HasMatchingGameplayTag(CTags::Abilities::State::KnockupImmune);
+
+	// 3.6 【空中重受击升级】滞空 (跳跃/下落/击飞浮空中) 目标吃到 Heavy 级受击时，表现与 KnockUp 一致：
 	// 服务端就地升级为 KnockUp，走下方击飞分支（位移 + 技能锁 + 击飞 Cue）。
 	// 伤害 GE 里的 HitReaction 保持 Heavy 不变——致死大击杀判定（GA_Dead 与 LargeHit 同源）不受表现升级影响
 	bool bAirHeavyAsKnockup = false;
-	if (DamageParams.HitReaction == EHitReactionLevel::Heavy)
+	if (!bKnockupImmune && DamageParams.HitReaction == EHitReactionLevel::Heavy)
 	{
 		if (const ACharacter* TargetCharacter = Cast<ACharacter>(TargetActor))
 		{
@@ -115,14 +120,20 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 			bAirHeavyAsKnockup = TargetMovement && TargetMovement->IsFalling();
 		}
 	}
-	const EHitReactionLevel CueHitReaction = bAirHeavyAsKnockup ? EHitReactionLevel::KnockUp : DamageParams.HitReaction;
 
-	// 3.6 【击飞类受击】服务端：施加向后击飞位移 + 套技能锁 GE（Abilities.State.Knockdown，
+	// 击飞类受击 = KnockUp/BlowAway 或空中升级的 Heavy；免疫时受击表现退化为 Heavy——否则受击层会按
+	// 击飞级跳过受击蒙太奇（以为击飞 Cue 会接管），免疫目标被打将毫无受击表现
+	const bool bKnockupClassHit = DamageParams.HitReaction == EHitReactionLevel::KnockUp
+		|| DamageParams.HitReaction == EHitReactionLevel::BlowAway || bAirHeavyAsKnockup;
+	const EHitReactionLevel CueHitReaction = (bKnockupImmune && bKnockupClassHit)
+		? EHitReactionLevel::Heavy
+		: (bAirHeavyAsKnockup ? EHitReactionLevel::KnockUp : DamageParams.HitReaction);
+
+	// 3.7 【击飞类受击】服务端：施加向后击飞位移 + 套技能锁 GE（Abilities.State.Knockdown，
 	// UCBaseAbility::CanActivateAbility 据此硬闸其他技能）；随后全端发击飞表现 Cue
 	// （击飞/起身蒙太奇由 UCGC_Knockup 各端本地播放，无敌由蒙太奇上的 UCInvincibleWindow 承载）。
-	// 致死一击交给布娃娃表现，不再击飞
-	if (!bKillingBlow && (DamageParams.HitReaction == EHitReactionLevel::KnockUp
-		|| DamageParams.HitReaction == EHitReactionLevel::BlowAway || bAirHeavyAsKnockup))
+	// 致死一击交给布娃娃表现，不再击飞；击飞免疫目标整个分支跳过
+	if (!bKillingBlow && !bKnockupImmune && bKnockupClassHit)
 	{
 		if (ACBaseCharacter* BaseTarget = Cast<ACBaseCharacter>(TargetActor))
 		{
@@ -162,10 +173,10 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 				*TargetActor->GetName(), *GetNameSafe(TargetActor));
 		}
 	}
-	else if (!bKillingBlow && (DamageParams.HitReaction == EHitReactionLevel::KnockUp
-		|| DamageParams.HitReaction == EHitReactionLevel::BlowAway || bAirHeavyAsKnockup))
+	else if (!bKillingBlow && bKnockupClassHit)
 	{
-		// UE_LOG(LogTemp, Warning, TEXT("[Knockup] 击飞分支被跳过: bKillingBlow=%d (致死一击不击飞)"), bKillingBlow ? 1 : 0);
+		// UE_LOG(LogTemp, Warning, TEXT("[Knockup] 击飞分支被跳过: bKillingBlow=%d bKnockupImmune=%d (致死一击不击飞/击飞免疫)"),
+		//	bKillingBlow ? 1 : 0, bKnockupImmune ? 1 : 0);
 	}
 
 	// 4. 触发受击与卡肉表现 GameplayCue (广播给全端: Server, AutonomousProxy, SimulatedProxy)

@@ -20,6 +20,7 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Invincible);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodge);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Knockdown);
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockupImmune);
 		}
 
 		namespace Player

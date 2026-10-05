@@ -23,6 +23,20 @@ ACBossEnemy::ACBossEnemy()
 	KnockdownCueTag = CTags::GameplayCue::Combat::KnockdownEnemyArea1Boss;
 }
 
+void ACBossEnemy::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// Boss 默认免疫击飞：伤害库击飞分支按 Abilities.State.KnockupImmune 拦截（击飞位移/技能锁 GE/击飞 Cue
+	// 全部跳过，空中 Heavy 不升级，受击表现退化为 Heavy 级），伤害与削韧照常结算。
+	// loose tag 不复制：免疫判定在伤害库于服务端与攻击方预测端都会执行，故不加 authority 门、
+	// 各端本地各挂一次保证判定一致。类级常量、全程免疫；未来若要阶段化开关改用 GE 承载
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		ASC->AddLooseGameplayTag(CTags::Abilities::State::KnockupImmune);
+	}
+}
+
 void ACBossEnemy::ApplyPlayerCountScaling(ACBaseEnemyCharacter* Boss, int32 NumPlayers, float PerExtraPlayerHealthScale)
 {
 	if (!Boss || !Boss->HasAuthority() || NumPlayers <= 0)

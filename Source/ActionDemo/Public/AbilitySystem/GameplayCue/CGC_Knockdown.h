@@ -9,16 +9,17 @@
 class UAnimMontage;
 
 /**
- * 破韧倒地表现 GameplayCue Notify（全端本地：移动锁 + 倒地蒙太奇 + 定时起身蒙太奇）
+ * 破韧倒地表现 GameplayCue Notify（全端本地：移动锁 + 倒地蒙太奇 + 定时跳 End 段起身）
  *
  * 服务器逻辑（Knockdown 锁 GE / 韧性复位 / 解锁）由 GA_PoiseBreak 权威处理，本 cue 只负责各端表现自治。
  * 每角色类型一张本类资产（GC_Combat_Knockdown_Player / GC_Combat_Knockdown_Enemy / 未来的 Boss），
- * 各自配置该类型的两张蒙太奇；GA_PoiseBreak 按 ACBaseCharacter::KnockdownCueTag 派发对应 cue，
+ * 各自配置该类型的倒地蒙太奇；GA_PoiseBreak 按 ACBaseCharacter::KnockdownCueTag 派发对应 cue，
  * 倒地时长（GA 的服务器权威配置）随 cue 参数 NormalizedMagnitude 下发，参数缺失时用本资产的
  * FallbackDuration 兜底。
  *
- * 流程：OnExecute 调 ACBaseCharacter::BeginKnockdownPresentation → 锁移动输入 + 播倒地蒙太奇
- *       （自循环段覆盖任意时长，约定同击飞 Loop 段）→ 各端本地定时器到期播起身蒙太奇并解除移动锁。
+ * 流程：OnExecute 调 ACBaseCharacter::BeginKnockdownPresentation → 锁移动 + 播倒地蒙太奇
+ *       （Start→Loop 与 Loop→Loop 自循环衔接配置在蒙太奇资产内，覆盖任意倒地时长，约定同击飞 Loop 段）→
+ *       各端本地定时器到期跳蒙太奇 End 段起身（起身动画即倒地蒙太奇的 End 段，无独立起身蒙太奇）并解除移动锁。
  *       死亡/复活边沿的清理由 ACBaseCharacter::OnHealthChanged 统一处理，不依赖本 cue
  */
 UCLASS()
@@ -30,13 +31,9 @@ public:
 	virtual bool OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const override;
 
 protected:
-	/** 本类型角色的倒地蒙太奇（自循环段覆盖任意倒地时长） */
+	/** 本类型角色的倒地蒙太奇（Loop 段自循环覆盖任意倒地时长；End 段即起身动画） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown")
 	TObjectPtr<UAnimMontage> KnockdownMontage;
-
-	/** 本类型角色的起身蒙太奇（倒地时长到期后各端本地播放） */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown")
-	TObjectPtr<UAnimMontage> KnockdownGetupMontage;
 
 	/** 倒地时长兜底（仅 cue 参数缺失时使用；正常流程服务器 GA 随参数下发权威值） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown", meta = (ForceUnits = "s"))

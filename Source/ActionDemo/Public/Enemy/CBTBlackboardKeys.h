@@ -1,0 +1,27 @@
+// make by linshao
+
+#pragma once
+
+#include "CoreMinimal.h"
+
+/**
+ * 敌人 AI 黑板键名常量（唯一权威）：BB 资产（BB_NormalEnemy / BB_Boris 等）照此建键，
+ * C++ 侧一律引用本头文件，禁止裸字符串——改键名 = 改这里 + 改资产两处
+ */
+namespace CBTBlackboardKeys
+{
+	/** Object：自己（感知/控制器写入） */
+	constexpr const TCHAR* SelfActor = TEXT("SelfActor");
+
+	/** Object：当前目标（感知写入，追击/攻击分支读） */
+	constexpr const TCHAR* Enemy = TEXT("Enemy");
+
+	/** Vector：巡逻随机落点（UCBTService_RandomLocation 写入，MoveTo 绑定） */
+	constexpr const TCHAR* Location = TEXT("Location");
+
+	/** Bool：越界标记（UCBTService_PatrolLeashMonitor 独占写入，回家/追击分流用） */
+	constexpr const TCHAR* OutOfPatrolBounds = TEXT("OutOfRange");
+
+	/** Vector：巡逻锚点（区域包围盒中心或出生点；回家分支 MoveTo 绑定） */
+	constexpr const TCHAR* PatrolAnchor = TEXT("PatrolAnchor");
+}

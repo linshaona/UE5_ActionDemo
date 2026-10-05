@@ -23,7 +23,7 @@ public class ActionDemo : ModuleRules
 			"MotionWarping"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] {"AIModule", "AnimGraphRuntime", "AnimGraphRuntime" });
+		PrivateDependencyModuleNames.AddRange(new string[] {"AIModule", "NavigationSystem", "AnimGraphRuntime", "AnimGraphRuntime" });
 
 		// 联机对局 HUD（UCMatchOverlayWidget）在 C++ 中构建 UMG 控件树需要 Slate
 		PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });

@@ -6,6 +6,8 @@
 #include "Perception/AIPerceptionComponent.h"
 #include "Perception/AIPerceptionTypes.h"
 #include "Perception/AISenseConfig_Sight.h"
+#include "Enemy/CPatrolZone.h"
+#include "NavigationSystem.h"
 
 
 // Sets default values
@@ -52,7 +54,60 @@ void ACBaseEnemyController::BeginPlay()
 void ACBaseEnemyController::OnPossess(APawn* InPawn)
 {
 	Super::OnPossess(InPawn);
+
+	// 巡逻兜底锚点：未指认 PatrolZone 时以出生位置为圆心做圆形随机
+	if (InPawn)
+	{
+		HomeLocation = InPawn->GetActorLocation();
+	}
 	// 如果后续要运行行为树 (BehaviorTree)，在此处调用 RunBehaviorTree(BTAsset);
+}
+
+bool ACBaseEnemyController::GetRandomPatrolPoint(float SearchRadius, FNavLocation& OutPoint) const
+{
+	UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+	if (!NavSys)
+	{
+		return false;
+	}
+
+	// 指认了巡逻区域：区域内随机采样；否则出生点圆形可达随机兜底
+	if (PatrolZone)
+	{
+		return PatrolZone->GetRandomNavigablePoint(NavSys, OutPoint);
+	}
+
+	return NavSys->GetRandomReachablePointInRadius(HomeLocation, SearchRadius, OutPoint);
+}
+
+float ACBaseEnemyController::GetPatrolOvershootDistance() const
+{
+	const APawn* ControlledPawn = GetPawn();
+	if (!ControlledPawn)
+	{
+		return 0.0f;
+	}
+
+	if (PatrolZone)
+	{
+		return PatrolZone->GetDistanceOutside(ControlledPawn->GetActorLocation());
+	}
+
+	return FVector::Dist(ControlledPawn->GetActorLocation(), HomeLocation);
+}
+
+FVector ACBaseEnemyController::GetPatrolAnchor() const
+{
+	if (PatrolZone)
+	{
+		const FBox ZoneBounds = PatrolZone->GetComponentsBoundingBox(true);
+		if (ZoneBounds.IsValid)
+		{
+			return ZoneBounds.GetCenter();
+		}
+	}
+
+	return HomeLocation;
 }
 
 void ACBaseEnemyController::OnTargetPerceptionUpdated(AActor* Actor, FAIStimulus Stimulus)

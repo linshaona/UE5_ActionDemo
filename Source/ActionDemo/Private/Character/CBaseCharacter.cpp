@@ -185,7 +185,6 @@ void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeCha
 			// 死亡顺带清破韧倒地表现：起身定时器作废（死亡表现接管）、移动锁恢复
 			GetWorldTimerManager().ClearTimer(KnockdownGetupTimerHandle);
 			ActiveKnockdownMontage = nullptr;
-			ActiveKnockdownGetupMontage = nullptr;
 			EndKnockdownMovementLock();
 			OnDied();
 		}
@@ -201,7 +200,6 @@ void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeCha
 		ClearKnockdownState();
 		GetWorldTimerManager().ClearTimer(KnockdownGetupTimerHandle);
 		ActiveKnockdownMontage = nullptr;
-		ActiveKnockdownGetupMontage = nullptr;
 		EndKnockdownMovementLock();
 	}
 }
@@ -437,7 +435,7 @@ void ACBaseCharacter::ClientKnockupLaunch_Implementation(const FVector_NetQuanti
 	LaunchCharacter(FVector(LaunchVelocity), true, true);
 }
 
-void ACBaseCharacter::BeginKnockdownPresentation(UAnimMontage* DownMontage, UAnimMontage* GetupMontage, float Duration)
+void ACBaseCharacter::BeginKnockdownPresentation(UAnimMontage* DownMontage, float Duration)
 {
 	// 各端本地执行（UCGC_Knockdown cue 触发）：死亡目标忽略——死亡 cue/布娃娃接管表现
 	if (!bAlive)
@@ -462,9 +460,9 @@ void ACBaseCharacter::BeginKnockdownPresentation(UAnimMontage* DownMontage, UAni
 	}
 
 	ActiveKnockdownMontage = DownMontage;
-	ActiveKnockdownGetupMontage = GetupMontage;
 
-	// 倒地蒙太奇（自循环段覆盖任意倒地时长，约定同击飞 Loop 段）
+	// 倒地蒙太奇（Start→Loop 与 Loop→Loop 自循环衔接在蒙太奇资产内，倒地任意时长停留在 Loop；
+	// 起身 = 定时器到期跳 End 段，起身动画即本蒙太奇的 End 段，无独立起身蒙太奇）
 	if (DownMontage)
 	{
 		PlayAnimMontage(DownMontage);
@@ -485,14 +483,28 @@ void ACBaseCharacter::OnKnockdownGetupTimer()
 		return;
 	}
 
-	// 起身蒙太奇（本地播放）。服务器侧锁 GE 移除由 GA_PoiseBreak 定时路径权威处理（韧性已在破韧瞬间清零），
-	// 本回调只管各端表现，因此起身动画初期角色即可行动（可提前取消起身进攻）
-	if (ActiveKnockdownGetupMontage)
+	// 起身 = 跳到倒地蒙太奇的 End 段（同击飞落地跳段约定）。服务器侧锁 GE 移除由 GA_PoiseBreak 定时路径权威处理
+	//（韧性已在破韧瞬间清零），本回调只管各端表现，因此起身动画初期角色即可行动（可提前取消起身进攻）
+	UAnimMontage* Montage = ActiveKnockdownMontage;
+	if (Montage)
 	{
-		PlayAnimMontage(ActiveKnockdownGetupMontage);
+		if (USkeletalMeshComponent* MeshComp = GetMesh())
+		{
+			if (UAnimInstance* AnimInstance = MeshComp->GetAnimInstance())
+			{
+				if (AnimInstance->Montage_IsActive(Montage))
+				{
+					AnimInstance->Montage_JumpToSection(CKnockdownSections::End, Montage);
+				}
+				else
+				{
+					UE_LOG(LogTemp, Warning, TEXT("[KnockdownCue] %s OnKnockdownGetupTimer: 蒙太奇[%s]不在播放中,跳过起身跳段"),
+						*GetName(), *Montage->GetName());
+				}
+			}
+		}
 	}
 	ActiveKnockdownMontage = nullptr;
-	ActiveKnockdownGetupMontage = nullptr;
 
 	EndKnockdownMovementLock();
 }

@@ -17,6 +17,7 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Invincible,"CTags.Abilities.State.Invincible","Invincible Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodge,"CTags.Abilities.State.PerfectDodge","Perfect Dodge State Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Knockdown,"CTags.Abilities.State.Knockdown","Knockdown State Tag (击飞+起身全程：无敌 + 阻断其他技能激活)");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockupImmune,"CTags.Abilities.State.KnockupImmune","Knockup Immune State Tag (免疫击飞：击飞/吹飞位移与击飞Cue不施加、空中Heavy不升级，受击表现退化为Heavy级，伤害照常结算；由GE授予，见 CCombatDamageLibrary 击飞分支)");
 		}
 
 		namespace Player

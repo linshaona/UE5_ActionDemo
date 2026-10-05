@@ -212,17 +212,13 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> ActiveKnockdownMontage;
 
-	/** 本次破韧起身蒙太奇运行时缓存（同上，起身定时器到期时播放） */
-	UPROPERTY(Transient)
-	TObjectPtr<UAnimMontage> ActiveKnockdownGetupMontage;
-
 	/** 破韧倒地移动锁标记（各端本地；幂等守卫，防止死亡边沿与起身定时器重复配对） */
 	bool bKnockdownMovementLocked{false};
 
-	/** 破韧起身表现定时器（各端本地：到期播起身蒙太奇并解除移动锁；服务器解锁/复位由 GA 定时驱动，不依赖本定时器） */
+	/** 破韧起身表现定时器（各端本地：到期跳倒地蒙太奇 End 段（起身）并解除移动锁；服务器解锁/复位由 GA 定时驱动，不依赖本定时器） */
 	FTimerHandle KnockdownGetupTimerHandle;
 
-	/** 起身定时器回调：播起身蒙太奇并解除移动锁 */
+	/** 起身定时器回调：跳倒地蒙太奇 End 段（起身）并解除移动锁 */
 	void OnKnockdownGetupTimer();
 
 	/** 击飞落地：击飞蒙太奇从滞空 Loop 段跳到落地 End 段（服务器/拥有者在 Landed 触发，模拟端在 OnRep 触发） */
@@ -233,16 +229,16 @@ public:
 	virtual void Landed(const FHitResult& Hit) override;
 
 	//~ 破韧倒地 (Poise Break Knockdown)：削韧累加至 MaxPoise 触发的地面倒地，与击飞共用 KnockdownState 锁 GE。
-	//~ 服务器逻辑（锁/破韧瞬间韧性清零/解锁）由 GA_PoiseBreak 权威驱动；表现（倒地/起身蒙太奇+移动锁）
-	//~ 由 UCGC_Knockdown cue 各端本地执行，起身时机 = 各端本地定时器（时长随 cue 参数下发）
+	//~ 服务器逻辑（锁/破韧瞬间韧性清零/解锁）由 GA_PoiseBreak 权威驱动；表现（倒地蒙太奇+移动锁）
+	//~ 由 UCGC_Knockdown cue 各端本地执行，起身时机 = 各端本地定时器到期跳蒙太奇 End 段（起身即倒地蒙太奇的 End 段，无独立起身蒙太奇）
 
 	/** 破韧倒地表现 Cue 标签（每角色类型一张 cue 资产；C++ 子类构造函数给默认，蓝图可改） */
 	UFUNCTION(BlueprintPure, Category = "Combat|Knockdown")
 	FGameplayTag GetKnockdownCueTag() const { return KnockdownCueTag; }
 
-	/** 破韧倒地表现开始（UCGC_Knockdown 各端本地调用）：锁移动 + 播倒地蒙太奇 + 起身定时器到期播起身蒙太奇并解锁移动。
+	/** 破韧倒地表现开始（UCGC_Knockdown 各端本地调用）：锁移动 + 播倒地蒙太奇（Loop 段自循环）+ 起身定时器到期跳 End 段起身并解锁移动。
 	 *  倒地时长由 GA_PoiseBreak（服务器权威配置）随 cue 参数下发，不在角色上配置 */
-	void BeginKnockdownPresentation(UAnimMontage* DownMontage, UAnimMontage* GetupMontage, float Duration);
+	void BeginKnockdownPresentation(UAnimMontage* DownMontage, float Duration);
 
 	/** 解除破韧倒地移动锁（幂等，各端本地）：起身定时器到期/死亡/复活边沿调用 */
 	void EndKnockdownMovementLock();
