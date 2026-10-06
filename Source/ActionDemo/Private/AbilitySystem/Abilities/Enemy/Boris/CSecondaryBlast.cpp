@@ -127,7 +127,10 @@ void UCSecondaryBlast::OnBlast_Implementation(const FGameplayEventData& Payload)
 			InnerRadius, OuterRadius, LaunchForceMagnitude, RotationAngle);
 	}
 
-	// 2b. 逐目标统一伤害结算；击飞类等级按爆点距离对挡位降挡（内圈满挡，外圈降一挡）
+	// 2b. 逐目标统一伤害结算，按爆点距离分区：内圈(0~InnerRadius)按配置等级满挡击飞，
+	// 外圈(InnerRadius~OuterRadius)降级 Heavy（伤害+削韧+Heavy受击，不产生击飞位移；
+	// 滞空目标会被伤害库空中 Heavy 升级规则自动抬回击飞，Boss 等击飞免疫目标稳定 Heavy 受击）。
+	// Overlap 半径即 OuterRadius，r2 外目标根本不会进入本列表
 	for (AActor* Target : Targets)
 	{
 		const float Distance = FVector::Dist(BlastCenter, Target->GetActorLocation());
@@ -143,10 +146,10 @@ void UCSecondaryBlast::OnBlast_Implementation(const FGameplayEventData& Payload)
 		DamageParams.ChargeMultiplier = 1.0f;
 		DamageParams.PoiseDamage = PoiseDamage;
 		DamageParams.HitStopDuration = HitStopDuration;
-		DamageParams.HitReaction = HitReactionLevel;
-		DamageParams.KnockupTier = bKnockupClass && Distance > InnerRadius
-			? (KnockupTier == EKnockupTier::Large ? EKnockupTier::Medium : EKnockupTier::Small)
-			: KnockupTier;
+		DamageParams.HitReaction = (bKnockupClass && Distance > InnerRadius)
+			? EHitReactionLevel::Heavy
+			: HitReactionLevel;
+		DamageParams.KnockupTier = KnockupTier;
 		DamageParams.DamageEffectClass = DamageEffectClass;
 
 		UCCombatDamageLibrary::ApplyDamageEffect(DamageParams);

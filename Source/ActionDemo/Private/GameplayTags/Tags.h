@@ -218,6 +218,11 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodgeCue);
 			// 死亡表现 Cue：全端本地播放死亡蒙太奇并进布娃娃
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dead);
+			// 死亡表现 Cue 子标签：每角色类型一张 cue 资产（GC_Combat_Dead_Enemy 等），
+			// 由 ACBaseCharacter::DeathCueTag 路由派发；父标签保留为玩家/未配置角色的兜底
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(DeadEnemy);
+			// Boss 骨骼独立（Boris 等），在 Enemy 下按区域细分，每区域一张 cue 资产
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(DeadEnemyArea1Boss);
 			// 复活表现 Cue：全端本地退出布娃娃并播放起身蒙太奇（服务器 ExecuteGameplayCue 分发）
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Revive);
 			// 击飞表现 Cue：父标签/命名空间根，伤害库不再直接派发——按角色类型的子标签路由

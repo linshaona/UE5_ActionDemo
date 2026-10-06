@@ -21,6 +21,10 @@ ACBossEnemy::ACBossEnemy()
 	// 在 Boris 骨架上无法驱动，Boss 击飞/倒地表现为无动画
 	KnockupCueTag = CTags::GameplayCue::Combat::KnockupEnemyArea1Boss;
 	KnockdownCueTag = CTags::GameplayCue::Combat::KnockdownEnemyArea1Boss;
+
+	// 死亡表现路由：同受击，Boss 骨骼独立，覆写为 Boss 子标签——否则命中玩家 GC_Death，
+	// 其中配置的玩家死亡蒙太奇在 Boris 骨架上无法驱动
+	DeathCueTag = CTags::GameplayCue::Combat::DeadEnemyArea1Boss;
 }
 
 void ACBossEnemy::BeginPlay()

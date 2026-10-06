@@ -7,6 +7,7 @@
 #include "CGC_Knockdown.generated.h"
 
 class UAnimMontage;
+class UMaterialInterface;
 
 /**
  * 破韧倒地表现 GameplayCue Notify（全端本地：移动锁 + 倒地蒙太奇 + 定时跳 End 段起身）
@@ -34,6 +35,11 @@ protected:
 	/** 本类型角色的倒地蒙太奇（Loop 段自循环覆盖任意倒地时长；End 段即起身动画） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown")
 	TObjectPtr<UAnimMontage> KnockdownMontage;
+
+	/** 无倒地蒙太奇时的轮廓兜底表现（Overlay 材质，倒地期间罩彩色轮廓，起身/死亡/复活边沿清除）。
+	 *  暂缺该类型倒地动画的类型（如 Area1 Boss）先用彩色轮廓代替；动画到位后配 KnockdownMontage 即自动停用（蒙太奇优先） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown")
+	TObjectPtr<UMaterialInterface> OutlineOverlay;
 
 	/** 倒地时长兜底（仅 cue 参数缺失时使用；正常流程服务器 GA 随参数下发权威值） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown", meta = (ForceUnits = "s"))

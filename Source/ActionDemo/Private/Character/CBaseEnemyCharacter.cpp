@@ -39,6 +39,9 @@ ACBaseEnemyCharacter::ACBaseEnemyCharacter()
 	// 破韧倒地表路由：敌人类型用 Enemy cue（每角色类型一张 cue 资产）
 	KnockdownCueTag = CTags::GameplayCue::Combat::KnockdownEnemy;
 
+	// 死亡表现路由：敌人类型用 Enemy cue（不再误播玩家死亡蒙太奇；无蒙太奇时由 CGC_Death 直接进布娃娃）
+	DeathCueTag = CTags::GameplayCue::Combat::DeadEnemy;
+
 	// 旋转朝向配置：不跟随控制器旋转，跟随移动方向旋转
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = false;

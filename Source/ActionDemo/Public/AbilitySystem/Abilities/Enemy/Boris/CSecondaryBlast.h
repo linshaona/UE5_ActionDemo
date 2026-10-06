@@ -19,8 +19,9 @@ class UCameraShakeBase;
  * 流程：Commit → 播放爆发蒙太奇 → 蒙太奇冲击帧上的 AN_SendEventToActor 发出 BlastEventTag →
  * 爆点径向球形 Overlap 收集目标 → 逐目标交 UCCombatDamageLibrary::ApplyDamageEffect 统一结算：
  * 击飞类等级（KnockUp/BlowAway）的径向位移由伤害库自带击飞分支承担（爆点即 SourceActor，
- * 攻击者→受击者方向天然径向，且走技能锁/起身蒙太奇/击飞 Cue 完整管线），并按爆点距离对挡位降挡衰减；
- * 非击飞类等级先经 ApplyRadialKnockback 做带衰减的径向推动，伤害库端不再产生位移。
+ * 攻击者→受击者方向天然径向，且走技能锁/起身蒙太奇/击飞 Cue 完整管线），并按爆点距离分区：
+ * 内圈(0~InnerRadius)按配置等级满挡击飞，外圈(InnerRadius~OuterRadius)降级 Heavy 不击飞，
+ * OuterRadius 外不命中；非击飞类等级先经 ApplyRadialKnockback 做带衰减的径向推动，伤害库端不再产生位移。
  */
 UCLASS()
 class ACTIONDEMO_API UCSecondaryBlast : public UCBaseAbility
@@ -91,7 +92,7 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Damage")
 	EHitReactionLevel HitReactionLevel = EHitReactionLevel::KnockUp;
 
-	/** 击飞强度挡位（内圈满挡，随爆点距离降挡衰减） */
+	/** 击飞强度挡位（内圈 0~InnerRadius 满挡；外圈降级 Heavy 不产生击飞，挡位不参与） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Damage")
 	EKnockupTier KnockupTier = EKnockupTier::Large;
 
@@ -101,11 +102,11 @@ public:
 
 	// ---- 径向范围与衰减 ----
 
-	/** 满挡/满推力半径：内圈目标按配置力度结算 */
+	/** 击飞/满推力分界半径：0~InnerRadius 按配置等级结算（击飞类满挡），超出降级 Heavy */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Blast", meta = (ClampMin = "0.0"))
 	float InnerRadius = 250.0f;
 
-	/** 爆发判定半径：超出不命中，内圈→外圈力度线性衰减 */
+	/** 爆发判定半径：超出不命中；击飞类配置时 InnerRadius~OuterRadius 降级 Heavy，非击飞类为推力线性衰减外界 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Blast", meta = (ClampMin = "1.0"))
 	float OuterRadius = 600.0f;
 

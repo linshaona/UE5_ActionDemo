@@ -9,6 +9,7 @@
 #include "GameplayEffectTypes.h"
 #include "Animation/AnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Character/CBaseCharacter.h"
 #include "GameplayTags/Tags.h"
 
 UCDead::UCDead()
@@ -121,7 +122,16 @@ void UCDead::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGam
 		CueParams.RawMagnitude = bLargeDeath ? 1.0f : 0.0f;
 		CueParams.NormalizedMagnitude = bEnableRagdollOnDeath ? 1.0f : 0.0f;
 
-		ASC->ExecuteGameplayCue(CTags::GameplayCue::Combat::Dead, CueParams);
+		// 死亡表现按角色类型路由（玩家用父标签 GC_Death，敌人/Boss 走各自子标签），与受击/击飞/倒地同模式
+		FGameplayTag DeathCueTag = CTags::GameplayCue::Combat::Dead;
+		if (const ACBaseCharacter* DeadCharacter = Cast<ACBaseCharacter>(Avatar))
+		{
+			if (DeadCharacter->GetDeathCueTag().IsValid())
+			{
+				DeathCueTag = DeadCharacter->GetDeathCueTag();
+			}
+		}
+		ASC->ExecuteGameplayCue(DeathCueTag, CueParams);
 	}
 
 	// 逻辑到此结束，表现完全交给 GameplayCue

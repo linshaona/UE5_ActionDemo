@@ -39,6 +39,9 @@ ACBaseCharacter::ACBaseCharacter(const FObjectInitializer& ObjectInitializer): S
 	// 受击表现 cue 兜底标签（未配置角色回退父标签；玩家/敌人子类构造函数覆写为各自子标签）
 	HitReactCueTag = CTags::GameplayCue::Combat::HitReact;
 
+	// 死亡表现 cue 兜底标签（玩家用父标签 GC_Death；敌人子类构造函数覆写为各自子标签）
+	DeathCueTag = CTags::GameplayCue::Combat::Dead;
+
 	// 破韧倒地表现 cue 兜底标签（父标签本身无 cue 资产；玩家/敌人子类构造函数覆写为各自子标签）
 	KnockdownCueTag = CTags::GameplayCue::Combat::Knockdown;
 
@@ -182,9 +185,10 @@ void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeCha
 			ActiveKnockupMontage = nullptr;
 			ActiveKnockupGetupMontage = nullptr;
 			ClearKnockdownState();
-			// 死亡顺带清破韧倒地表现：起身定时器作废（死亡表现接管）、移动锁恢复
+			// 死亡顺带清破韧倒地表现：起身定时器作废（死亡表现接管）、移动锁恢复、轮廓兜底清除
 			GetWorldTimerManager().ClearTimer(KnockdownGetupTimerHandle);
 			ActiveKnockdownMontage = nullptr;
+			ClearKnockdownOverlay();
 			EndKnockdownMovementLock();
 			OnDied();
 		}
@@ -200,6 +204,7 @@ void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeCha
 		ClearKnockdownState();
 		GetWorldTimerManager().ClearTimer(KnockdownGetupTimerHandle);
 		ActiveKnockdownMontage = nullptr;
+		ClearKnockdownOverlay();
 		EndKnockdownMovementLock();
 	}
 }
@@ -435,7 +440,7 @@ void ACBaseCharacter::ClientKnockupLaunch_Implementation(const FVector_NetQuanti
 	LaunchCharacter(FVector(LaunchVelocity), true, true);
 }
 
-void ACBaseCharacter::BeginKnockdownPresentation(UAnimMontage* DownMontage, float Duration)
+void ACBaseCharacter::BeginKnockdownPresentation(UAnimMontage* DownMontage, float Duration, UMaterialInterface* OutlineOverlay)
 {
 	// 各端本地执行（UCGC_Knockdown cue 触发）：死亡目标忽略——死亡 cue/布娃娃接管表现
 	if (!bAlive)
@@ -466,6 +471,15 @@ void ACBaseCharacter::BeginKnockdownPresentation(UAnimMontage* DownMontage, floa
 	if (DownMontage)
 	{
 		PlayAnimMontage(DownMontage);
+	}
+	else if (OutlineOverlay)
+	{
+		// 该类型暂无倒地动画时的兜底表现：彩色轮廓罩全身代替蒙太奇（起身/死亡/复活边沿清除）
+		ActiveKnockdownOverlay = OutlineOverlay;
+		if (USkeletalMeshComponent* CharMesh = GetMesh())
+		{
+			CharMesh->SetOverlayMaterial(OutlineOverlay);
+		}
 	}
 
 	// 起身表现定时器（各端本地）：服务器 GA 按同一配置时长做复位/解锁，漂移仅毫秒级
@@ -505,8 +519,22 @@ void ACBaseCharacter::OnKnockdownGetupTimer()
 		}
 	}
 	ActiveKnockdownMontage = nullptr;
+	ClearKnockdownOverlay();
 
 	EndKnockdownMovementLock();
+}
+
+void ACBaseCharacter::ClearKnockdownOverlay()
+{
+	if (!ActiveKnockdownOverlay)
+	{
+		return;
+	}
+	ActiveKnockdownOverlay = nullptr;
+	if (USkeletalMeshComponent* CharMesh = GetMesh())
+	{
+		CharMesh->SetOverlayMaterial(nullptr);
+	}
 }
 
 void ACBaseCharacter::EndKnockdownMovementLock()

@@ -20,7 +20,8 @@ bool UCGC_Knockdown::OnExecute_Implementation(AActor* MyTarget, const FGameplayC
 		Duration = FallbackDuration;
 	}
 
-	// 各端本地：锁移动 + 播倒地蒙太奇 + 起身定时器（到期跳蒙太奇 End 段起身；内部有死亡守卫与移动锁幂等守卫）
-	BaseChar->BeginKnockdownPresentation(KnockdownMontage, Duration);
+	// 各端本地：锁移动 + 播倒地蒙太奇 + 起身定时器（到期跳蒙太奇 End 段起身；内部有死亡守卫与移动锁幂等守卫）。
+	// 蒙太奇缺失时退化为 OutlineOverlay 彩色轮廓兜底（代替动画），同样由起身定时器清除
+	BaseChar->BeginKnockdownPresentation(KnockdownMontage, Duration, OutlineOverlay);
 	return true;
 }

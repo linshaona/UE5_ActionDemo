@@ -198,6 +198,10 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SwordWaveBurst, "GameplayCue.Combat.SwordWave.Burst", "Sword Wave Burst GameplayCue Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodgeCue, "GameplayCue.Combat.PerfectDodge", "Perfect Dodge Visual and Audio Cue");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dead, "GameplayCue.Combat.Dead", "Combat Death Visual Cue");
+			// 每角色类型一张死亡 cue 资产，由 ACBaseCharacter::DeathCueTag 路由派发
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(DeadEnemy, "GameplayCue.Combat.Dead.Enemy", "Death cue for enemy-type characters");
+			// Boss 骨骼独立（Boris 等），在 Enemy 下按区域细分，每区域一张 cue 资产
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(DeadEnemyArea1Boss, "GameplayCue.Combat.Dead.Enemy.Area1.Boss", "Death cue for Area1 boss characters");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Revive, "GameplayCue.Combat.Revive", "Combat Revive Visual Cue (ragdoll exit + getup montage)");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Knockup, "GameplayCue.Combat.Knockup", "Combat Knockup cue parent tag (namespace root, not dispatched directly)");
 			// 每角色类型一张击飞 cue 资产，由 ACBaseCharacter::KnockupCueTag 路由派发
