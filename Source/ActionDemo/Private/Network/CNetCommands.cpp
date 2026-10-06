@@ -295,6 +295,40 @@ void FCNetCommands::KillAllPlayers(const TArray<FString>& Args, UWorld* World)
 	}
 }
 
+void FCNetCommands::BossDistantATK(const TArray<FString>& Args, UWorld* World)
+{
+	// 服务器命令：触发 Boss 突进拉近技——验证 Root Motion Source 位移/距离门禁，不依赖行为树
+	const ACGameState* MatchGS = World ? World->GetGameState<ACGameState>() : nullptr;
+	ACBaseEnemyCharacter* Boss = MatchGS ? MatchGS->GetBossEnemy() : nullptr;
+	if (!Boss)
+	{
+		UE_LOG(LogCNet, Warning, TEXT("[Net] BossDistantATK 失败：当前没有 Boss（不在 coop 对局，或战斗尚未开始）"));
+		return;
+	}
+
+	UAbilitySystemComponent* BossASC = Boss->GetAbilitySystemComponent();
+	if (!BossASC)
+	{
+		return;
+	}
+
+	// 缺省 P1；参数带 "2" 切第二段
+	const FGameplayTag DashTag = (Args.Num() > 0 && Args[0].Contains(TEXT("2")))
+		? CTags::Abilities::Enemy::Area1::Boss::Melee::DistantP2
+		: CTags::Abilities::Enemy::Area1::Boss::Melee::DistantP1;
+
+	FGameplayTagContainer DashTags(DashTag);
+	if (BossASC->TryActivateAbilitiesByTag(DashTags))
+	{
+		UE_LOG(LogCNet, Display, TEXT("[Net] BossDistantATK：已触发 %s"), *DashTag.ToString());
+	}
+	else
+	{
+		// 距离门禁/互踩锁未过都会走到这里：贴太近试 P1 被拒属预期行为
+		UE_LOG(LogCNet, Warning, TEXT("[Net] BossDistantATK：%s 激活被拒（距离门禁或攻击中互踩锁）"), *DashTag.ToString());
+	}
+}
+
 namespace
 {
 	FAutoConsoleCommandWithWorldAndArgs GCmdHostCoop(
@@ -331,6 +365,11 @@ namespace
 		TEXT("ActionDemo.KillBoss"),
 		TEXT("调试：秒杀当前区域 Boss（区域通关/推进/检查点复活的提前测试）"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&FCNetCommands::KillBoss));
+
+	FAutoConsoleCommandWithWorldAndArgs GCmdBossDistantATK(
+		TEXT("ActionDemo.BossDistantATK"),
+		TEXT("调试：触发 Boss 突进拉近技（验证 Root Motion Source 位移/距离门禁）：ActionDemo.BossDistantATK [P1|P2]"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&FCNetCommands::BossDistantATK));
 
 	FAutoConsoleCommandWithWorldAndArgs GCmdKillAllPlayers(
 		TEXT("ActionDemo.KillPlayers"),

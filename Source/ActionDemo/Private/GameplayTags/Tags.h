@@ -88,6 +88,9 @@ namespace CTags
 					{
 						UE_DECLARE_GAMEPLAY_TAG_EXTERN(M01);
 						UE_DECLARE_GAMEPLAY_TAG_EXTERN(M02);
+						// 突进拉近攻击（动画本体无 root motion，位移走 Root Motion Source）
+						UE_DECLARE_GAMEPLAY_TAG_EXTERN(DistantP1);
+						UE_DECLARE_GAMEPLAY_TAG_EXTERN(DistantP2);
 					}
 
 					// 特殊技池（Boss 爆发等）

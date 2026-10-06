@@ -271,6 +271,15 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 
 `CBTBlackboardKeys` 常量头是键名唯一权威;节点内键引用一律 `FBlackboardKeySelector`(编辑器下拉 + 类型过滤)。
 
+### 11.5 敌人突进攻击(弹道扑击)
+
+`UCEnemyDashAttack`(继承 `UCEnemyNormalAttack`;Boris 远程拉近技 GA_Boris_DistantATK_P1/P2 挂此类):
+
+- **机制**:蒙太奇播放与命中结算全部沿用普攻;激活瞬间取最近玩家位置为目标(`ResolveDashTarget`,后续 AI 黑板目标的接入点),`SuggestProjectileVelocity_CustomArc`(世界重力)按 `DashArcParam` 解算初速度 → `LaunchCharacter`(XY/Z 全覆盖)弹道扑击;
+- **特性**:起跳瞬间锁定落点,目标中途移动**不跟踪**;飞行时长由弧线数学决定(无独立时长参数);蒙太奇本体无需 root motion;落点即玩家当前位置,GA 内不做回收偏移;
+- **职责划分(设计决策)**:GA 只负责"扑出去"一件事——距离门禁(参考值下限 350 / 上限 1500)、落点回收(DashStopDistance 200)、何时触发等战术决策全部归行为树层(BT 任务按 tag 激活前自行判定),`CanActivateAbility` 不做距离判断;
+- **方案取舍**:RootMotionSource 方案(`ApplyRootMotionMoveToActorForce`)实测出现"激活成功但零位移、无任何告警"的静默失败,暂弃;MotionWarping 路线(要求动画自带 root motion + 蒙太奇 MotionWarping notify 窗)留作打击感升级方向——步频与位移匹配、观感更好,代价是资产制作约束与时长绑死动画段。
+
 ---
 
 ## 12. 发射物三件套
@@ -386,6 +395,7 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 | 重击 | 倍率 [1.2, 2.0] 插值,满蓄 2.0;未满 Heavy / 满蓄 KnockDown |
 | 剑气 | 4 段,连段保留 2.0s;命中回能 15;弹速 2200/2500 |
 | 冲击波 | 1200 + 3000 加速封顶 3500;最大半径 900;高度窗 ±200;~250cm 外降挡;Base 25/削韧 20 |
+| 突进 | DashArcParam 0.5(0 贴地直线~1 高抛,越大弧顶越高滞空越久);行为树参考:门禁 350~1500、落点回收 200 |
 | 锁定 | 搜索 3000cm;评分 0.6/0.4;切换 CD 0.85s;断锁宽限 0.3s;验证 15Hz;Pitch -20° |
 | 完美闪避 | 慢动作 0.2 倍率 / 0.25s;镜头 260 / 0.5s |
 | Trace | 采样 5 点;球半径 15cm;通道 ECC_Enemy |

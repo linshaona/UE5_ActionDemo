@@ -84,6 +84,8 @@ namespace CTags
 					{
 						UE_DEFINE_GAMEPLAY_TAG_COMMENT(M01,"CTags.Abilities.Enemy.Area1.Boss.Melee.M01","Area1 Boss melee attack variant 01");
 						UE_DEFINE_GAMEPLAY_TAG_COMMENT(M02,"CTags.Abilities.Enemy.Area1.Boss.Melee.M02","Area1 Boss melee attack variant 02");
+						UE_DEFINE_GAMEPLAY_TAG_COMMENT(DistantP1,"CTags.Abilities.Enemy.Area1.Boss.Melee.Distant.P1","Area1 Boss dash-in attack variant 1 (gap closer via Root Motion Source)");
+						UE_DEFINE_GAMEPLAY_TAG_COMMENT(DistantP2,"CTags.Abilities.Enemy.Area1.Boss.Melee.Distant.P2","Area1 Boss dash-in attack variant 2 (gap closer via Root Motion Source)");
 					}
 
 					namespace Special
