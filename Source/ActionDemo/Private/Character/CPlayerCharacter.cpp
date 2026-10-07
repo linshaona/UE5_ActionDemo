@@ -308,54 +308,16 @@ void ACPlayerCharacter::OnDied()
 		LockedComp->HandleLocked(false);
 	}
 
-	// 死亡 UI 倒计时秒数：单人才有复活倒计时；多人不复活（倒下保持到对局结束），传 0 表示无倒计时
+	// 死亡 UI 倒计时取值由 GameMode 策略决定（single=复活倒计时；联机对局=0，死亡结算由对局接管）——角色只广播不持策略
 	if (IsLocallyControlled())
 	{
-		const float RespawnCountdown = (GetNetMode() == NM_Standalone) ? SingleRespawnDelay : 0.0f;
+		float RespawnCountdown = 0.0f;
+		if (ACGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ACGameMode>() : nullptr)
+		{
+			RespawnCountdown = GM->GetRespawnCountdown(Cast<APlayerController>(GetController()));
+		}
 		OnPlayerDied.Broadcast(RespawnCountdown);
 	}
-}
-
-void ACPlayerCharacter::RequestRespawn()
-{
-	// 仅支持单人模式：多人不复活（倒下保持到对局结束）
-	if (GetNetMode() != NM_Standalone)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[RequestRespawn] 多人模式不支持复活（倒下保持到对局结束）"));
-		return;
-	}
-
-	if (GetAlive() || !HasAuthority()) return;
-
-	// 清除死亡状态（Dead 标签、回满血，血量回满经 OnHealthChanged 自动置回存活）
-	if (ACPlayerState* CPS = Cast<ACPlayerState>(GetPlayerState()))
-	{
-		CPS->ResetForRespawn();
-	}
-
-	// 传送到出生点（按 GameMode 的 FindPlayerStart 规则；死亡时胶囊无碰撞，传送不会被阻挡）
-	if (UWorld* World = GetWorld())
-	{
-		if (AGameModeBase* GM = World->GetAuthGameMode())
-		{
-			if (AActor* StartSpot = GM->FindPlayerStart(Cast<APlayerController>(GetController())))
-			{
-				TeleportTo(StartSpot->GetActorLocation(), StartSpot->GetActorRotation(), false, true);
-			}
-		}
-	}
-
-	// 从布娃娃恢复并播放起身蒙太奇（原地复活改为出生点复活，相机随 pawn 传送）
-	// 注意：GetupMontage 资源的 BlendIn 必须设为 0——默认 0.15s 会从 AnimBP 的站立 Idle
-	// 混合进躺姿，表现为"先站起来一下再播起身动画"的闪帧
-	RecoverFromRagdoll();
-	if (GetupMontage)
-	{
-		PlayAnimMontage(GetupMontage);
-	}
-
-	// 复活广播：死亡 UI 借此隐藏（原地复活不创建新 pawn，不会触发 BeginPlay 里的广播）
-	OnPlayerRespawned.Broadcast();
 }
 
 void ACPlayerCharacter::PresentRevive()
@@ -373,12 +335,19 @@ void ACPlayerCharacter::RespawnAtTransform(const FTransform& SpawnTransform)
 {
 	if (!HasAuthority()) return;
 
+	// 复活原语（全模式唯一复活路径）第一步：清死亡状态（Dead 标签跨 pawn 存活需显式移除；药剂回满）。
+	// 血量回满经下一步 init GE 重施承担（GE 修改的属性才复制到各端）
+	if (ACPlayerState* CPS = Cast<ACPlayerState>(GetPlayerState()))
+	{
+		CPS->ResetForRespawn();
+	}
+
 	// 属性重置必须经 GameplayEffect：GE 修改的属性才复制到各端；
 	// 直接 SetNumericAttributeBase 只改服务端本地——客户端的血量/存活状态永远收不到复活信息
 	//（InitializeAttributesEffect 在 BP_PlayerCharacter 类默认值中配置为 GE_InitAttribute）
 	ApplyInitializeAttributesEffect();
 
-	// 传送到检查点（死亡时胶囊无碰撞，传送不会被阻挡）
+	// 传送到复活点（死亡时胶囊无碰撞，传送不会被阻挡）
 	TeleportTo(SpawnTransform.GetLocation(), SpawnTransform.Rotator(), false, true);
 	// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][Server] %s TeleportTo=%d target=%s now=%s"),
 	// 	*GetNameSafe(this), bTeleported ? 1 : 0,

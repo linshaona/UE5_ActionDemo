@@ -263,6 +263,19 @@ void ACMatchGameMode::FinishMatch(EMatchPhase ResultPhase, APlayerState* Winner)
 	UE_LOG(LogTemp, Display, TEXT("[Match] 对局结束：%d"), static_cast<int32>(ResultPhase));
 }
 
+float ACMatchGameMode::GetRespawnCountdown(const APlayerController* ForPC) const
+{
+	// 联机对局无本地复活倒计时（死亡 UI 按对局流程展示，死亡结算由对局逻辑接管）
+	return 0.0f;
+}
+
+bool ACMatchGameMode::RequestPlayerRespawn(APlayerController* ForPC)
+{
+	// 拒绝本地自复活：coop 走区域重置后的检查点复活（ReviveDeadPlayersAt），PvP 走延迟判定
+	UE_LOG(LogTemp, Warning, TEXT("[Match] 联机对局不支持本地复活请求（死亡结算由对局逻辑接管）"));
+	return false;
+}
+
 void ACMatchGameMode::RestartMatch()
 {
 	if (!HasAuthority())

@@ -315,7 +315,7 @@ public:
 
 	// ---- 死亡/重生对外接口 ----
 
-	/** 本地玩家死亡广播（RespawnCountdown 为建议倒计时秒数；UI 可驱动死亡界面与倒计时显示） */
+	/** 本地玩家死亡广播（RespawnCountdown 由 GameMode 策略提供：single=复活倒计时，联机对局=0；UI 可驱动死亡界面与倒计时显示） */
 	UPROPERTY(BlueprintAssignable, Category = "Death")
 	FOnPlayerDied OnPlayerDied;
 
@@ -323,23 +323,16 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "Death")
 	FOnPlayerRespawned OnPlayerRespawned;
 
-	/** 单人模式死亡后的复活倒计时秒数（多人不复活，无倒计时） */
-	UPROPERTY(EditDefaultsOnly, Category = "Death")
-	float SingleRespawnDelay{5.0f};
-
 	/** 复活起身蒙太奇（原地复活退出布娃娃后播放；为空则直接恢复站立姿态） */
 	UPROPERTY(EditDefaultsOnly, Category = "Death")
 	TObjectPtr<UAnimMontage> GetupMontage;
-
-	/** 复活请求（仅单人模式）：清除死亡状态并立即重生；多人不复活（倒下保持到对局结束） */
-	UFUNCTION(BlueprintCallable, Category = "Death")
-	void RequestRespawn();
 
 	/** 复活表现（各端本地执行，复活 GameplayCue 调用）：退出布娃娃 + 播放起身蒙太奇（幂等，OnRep_Alive 兜底重复调用无害） */
 	UFUNCTION(BlueprintCallable, Category = "Death")
 	void PresentRevive();
 
-	/** 服务器定点复活（区域检查点归队用）：死亡状态由 PlayerState::ResetForRespawn 先行清除，这里负责传送、退出布娃娃、起身与广播 */
+	/** 服务器复活原语（全模式唯一复活路径）：清死亡状态（PlayerState::ResetForRespawn）+ init GE 重施 + 传送 + Revive cue。
+	 *  复活策略（何时复活/复活点选择）在 GameMode：single=ACGameMode::RequestPlayerRespawn，coop=检查点复活，均落到本原语执行 */
 	void RespawnAtTransform(const FTransform& SpawnTransform);
 
 	/** Returns CameraBoom subobject **/

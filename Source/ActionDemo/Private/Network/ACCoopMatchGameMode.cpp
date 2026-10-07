@@ -468,10 +468,9 @@ void ACCoopMatchGameMode::ReviveDeadPlayersAt(const FTransform& SpawnTransform)
 		return;
 	}
 
-	// 2) 清死亡状态（标签/回血/旁观标记；bAlive false→true 经 OnRep_Alive 在各端本地恢复碰撞/动画/移动）
+	// 2) 旁观标记清理（死亡状态清理已收敛进复活原语 RespawnAtTransform，这里只清 PS 侧旁观标记）
 	for (FReviveEntry& Entry : Dead)
 	{
-		Entry.PS->ResetForRespawn();
 		Entry.PS->SetIsSpectator(false);
 		Entry.PS->SetIsOnlyASpectator(false);
 	}
@@ -490,7 +489,7 @@ void ACCoopMatchGameMode::ReviveDeadPlayersAt(const FTransform& SpawnTransform)
 		FTransform SlotTransform = SpawnTransform;
 		SlotTransform.AddToTranslation(Side * ((Index - (Dead.Num() - 1) * 0.5) * SlotSpacing));
 
-		// 4) 原/尸角色复活（与单机复活完全同构，复用同一套积木）：
+		// 4) 原/尸角色复活（统一复活原语 RespawnAtTransform，与单机同路径）：
 		//  - 已旁观者：重新占有尸体（unpossess 不销毁，角色还在）原地复活
 		//  - 未旁观者：原角色原地复活
 		// 不销毁重建角色——ASC 的初始化广播是一次性守卫，重建的新角色在各端都拿不到

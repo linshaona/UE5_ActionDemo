@@ -2,7 +2,7 @@
 
 #include "UI/CDeathWidgetSingle.h"
 
-#include "Character/CPlayerCharacter.h"
+#include "Games/CGameMode.h"
 
 void UCDeathWidgetSingle::Revive()
 {
@@ -12,9 +12,11 @@ void UCDeathWidgetSingle::Revive()
 		return;
 	}
 
-	ACPlayerCharacter* Character = Cast<ACPlayerCharacter>(GetOwningPlayerPawn());
-	if (Character)
+	// 复活策略在 GameMode：single 默认执行回出生点复活；联机对局覆盖拒绝（死亡结算由对局逻辑接管）
+	APlayerController* PC = GetOwningPlayer();
+	ACGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ACGameMode>() : nullptr;
+	if (GM && PC)
 	{
-		Character->RequestRespawn();
+		GM->RequestPlayerRespawn(PC);
 	}
 }

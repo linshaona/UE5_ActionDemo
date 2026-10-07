@@ -91,10 +91,6 @@ private:
 	UPROPERTY()
 	TObjectPtr<ACPlayerCharacter> BoundCharacter;
 
-	/** 最后绑定的 pawn 类（pawn 被 unpossess 后读其类默认值里的 SingleRespawnDelay 用；值来自角色蓝图配置） */
-	UPROPERTY()
-	TSubclassOf<ACPlayerCharacter> BoundCharacterClass;
-
 	/** 已绑定的 PlayerState（监听其 ASC 的 Status.Dead） */
 	UPROPERTY()
 	TObjectPtr<ACPlayerState> BoundPlayerState;

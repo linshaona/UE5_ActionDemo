@@ -4,9 +4,11 @@
 
 #include "AbilitySystemComponent.h"
 #include "Character/CPlayerCharacter.h"
+#include "Games/CGameMode.h"
 #include "GameplayTags/Tags.h"
 #include "Network/CGameState.h"
 #include "Player/CPlayerState.h"
+#include "Utils/CGameFunctionLibrary.h"
 
 void UCDeathWidgetBase::NativeConstruct()
 {
@@ -84,7 +86,6 @@ void UCDeathWidgetBase::RefreshCharacterBinding()
 void UCDeathWidgetBase::BindToCharacter(ACPlayerCharacter* NewCharacter)
 {
 	BoundCharacter = NewCharacter;
-	BoundCharacterClass = NewCharacter->GetClass();
 	NewCharacter->OnPlayerDied.AddDynamic(this, &UCDeathWidgetBase::HandlePlayerDied);
 	NewCharacter->OnPlayerRespawned.AddDynamic(this, &UCDeathWidgetBase::HandlePlayerRespawned);
 }
@@ -157,29 +158,23 @@ void UCDeathWidgetBase::HandleDeadTagChanged(const FGameplayTag Tag, int32 NewCo
 		// 边沿可靠，不依赖 Health 属性与 UnPossess 的复制先后。
 		// 必须走 HandlePlayerDied（而非直接 HandleDeathStarted）：bDeathUIActive 标志只在
 		// HandlePlayerDied 设置——绕过它的话客户端复活/阶段收口/Tick 兜底全部被幂等守卫拦掉，
-		// 死亡界面永久滞留（多端日志实锤的根因）。倒计时取值与 pawn 广播路径一致：
-		// 单人才有复活倒计时；多人不复活，传 0 表示无倒计时
-		const ENetMode NetMode = GetWorld() ? GetWorld()->GetNetMode() : NM_Client;
-		if (NetMode != NM_Standalone)
+		// 死亡界面永久滞留（多端日志实锤的根因）。倒计时取值统一问 GameMode 策略：
+		// 联机对局无本地复活（传 0），single=复活倒计时
+		if (UCGameFunctionLibrary::IsMultiplayerMatch(this))
 		{
 			HandlePlayerDied(0.0f);
 			return;
 		}
 
-		// 单人：优先读 pawn 上配置的 SingleRespawnDelay（角色蓝图类默认值）；pawn 已不可用时按最后绑定的
-		// pawn 类默认值兜底（同一份蓝图配置），不再引用 C++ 裸类
-		const ACPlayerCharacter* Char = Cast<ACPlayerCharacter>(GetOwningPlayerPawn());
-		if (Char)
+		// 单机：倒计时取 GameMode 策略值（GetRespawnCountdown，single 必有本地权威 GM）
+		const ACGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ACGameMode>() : nullptr;
+		if (GM)
 		{
-			HandlePlayerDied(Char->SingleRespawnDelay);
-		}
-		else if (BoundCharacterClass)
-		{
-			HandlePlayerDied(BoundCharacterClass->GetDefaultObject<ACPlayerCharacter>()->SingleRespawnDelay);
+			HandlePlayerDied(GM->GetRespawnCountdown(GetOwningPlayer()));
 		}
 		else
 		{
-			UE_LOG(LogTemp, Warning, TEXT("[UCDeathWidgetBase] 从未绑定玩家 pawn，无法读取 SingleRespawnDelay，按无倒计时处理"));
+			UE_LOG(LogTemp, Warning, TEXT("[UCDeathWidgetBase] 无 ACGameMode，按无倒计时处理"));
 			HandlePlayerDied(0.0f);
 		}
 	}
@@ -193,12 +188,10 @@ void UCDeathWidgetBase::HandleDeadTagChanged(const FGameplayTag Tag, int32 NewCo
 void UCDeathWidgetBase::HandlePlayerDied(float RespawnCountdown)
 {
 	// PvP：死亡页不再出现（保持死亡表现与游戏输入，3 秒判负后由结算页接管），直接吞掉显示触发
-	if (const UWorld* World = GetWorld();
-		World && World->GetGameState<ACGameState>()
-		&& World->GetGameState<ACGameState>()->GetMatchMode() == EMatchMode::PvP)
+	if (UCGameFunctionLibrary::GetMatchMode(this) == EMatchMode::PvP)
 	{
 		UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] PvP mode: death UI suppressed"),
-			World->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
+			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
 		return;
 	}
 

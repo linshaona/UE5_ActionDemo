@@ -11,6 +11,7 @@
 #include "Components/CLockedTargetComponent.h"
 #include "MotionWarpingComponent.h"
 #include "DSP/LoudnessAnalyzer.h"
+#include "Engine/Engine.h"
 #include "Engine/OverlapResult.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -58,14 +59,24 @@ int32 UCGameFunctionLibrary::GetActorTeamId(const AActor* Actor)
 	return -1;
 }
 
+EMatchMode UCGameFunctionLibrary::GetMatchMode(const UObject* WorldContextObject)
+{
+	const UWorld* World = GEngine && WorldContextObject ? GEngine->GetWorldFromContextObject(WorldContextObject, EGetWorldErrorMode::ReturnNull) : nullptr;
+	const ACGameState* MatchGS = World ? World->GetGameState<ACGameState>() : nullptr;
+	return MatchGS ? MatchGS->GetMatchMode() : EMatchMode::Single;
+}
+
+bool UCGameFunctionLibrary::IsMultiplayerMatch(const UObject* WorldContextObject)
+{
+	return GetMatchMode(WorldContextObject) != EMatchMode::Single;
+}
+
 bool UCGameFunctionLibrary::CanDamage(const AActor* Source, const AActor* Target)
 {
 	if (!Source || !Target) return false;
 
-	// 对局状态由 ACGameState 承载：单机（BP_Gamemode）下不存在，直接放行保持单机现状
-	const UWorld* World = Source->GetWorld();
-	const ACGameState* MatchGS = World ? World->GetGameState<ACGameState>() : nullptr;
-	if (!MatchGS || MatchGS->GetMatchMode() == EMatchMode::Single)
+	// 单机/无对局状态直接放行（保持单机现状）；联机对局走队伍过滤
+	if (GetMatchMode(Source) == EMatchMode::Single)
 	{
 		return true;
 	}

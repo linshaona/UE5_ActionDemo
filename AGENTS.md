@@ -1,5 +1,16 @@
 # ActionDemo 项目长期记忆
 
+## 架构约定：coop = single 完整玩法 + 联机扩展（2026-10-07 重构确立）
+
+- **继承链**：`ACGameMode`（single 基类，持有死亡/复活策略默认值 `SingleRespawnDelay`/`GetRespawnCountdown`/`RequestPlayerRespawn`）→ `ACMatchGameMode`（联机对局框架，覆盖为"死亡结算由对局接管"）→ `ACCoopMatchGameMode`（区域/编队/狂暴/检查点复活）/ `ACPvPMatchGameMode`。`BP_Gamemode`（single）图表刻意为空——single 玩法长在基类 + 角色层，联机只做扩展。
+- **模式分支判据**：角色/UI 层一律 `UCGameFunctionLibrary::GetMatchMode / IsMultiplayerMatch`（GS 承载并复制），**禁止 `GetNetMode()==NM_Standalone`**——网络拓扑≠对局模式（listen server 上跑 coop 时 NM_Standalone 判据全错）。
+- **复活原语唯一**：`ACPlayerCharacter::RespawnAtTransform`（清死亡状态 + init GE 重施 + 传送 + Revive cue）。入口策略在 GameMode：single=死亡 UI → `ACGameMode::RequestPlayerRespawn`（回出生点）；coop=全倒区域重置 → `ReviveDeadPlayersAt`（检查点）；PvP=不复活只判定。新增复活相关逻辑先改原语或 GameMode 策略，别在角色上加模式分支。
+
+## Agent 执行环境：优先用 Git Bash，禁用 PowerShell
+
+- **规则**：执行 shell 命令一律用 Git Bash（本环境默认 shell）；不要切 PowerShell（pwsh/powershell）跑构建、路径操作或脚本。
+- **原因**：PowerShell 下路径转义、引号传递、退出码语义与 Git Bash 不一致，会出问题（用户明确要求，2026-10-07）。
+
 ## GAS 表现 Cue 标签：必须在蓝图中手动指定，禁止在 C++ 构造函数里初始化
 
 - **规则**：所有 GameplayCue 路由标签类配置（`HitReactCueTag` / `KnockupCueTag` / `KnockdownCueTag` / `DeathCueTag`，以及今后新增的同类"每角色类型一张 cue 资产"的标签），一律在角色蓝图（BP_BorisBoss、各敌人 BP、玩家 BP 等）中手动指定具体子标签；不要依赖 C++ 构造函数赋默认值。

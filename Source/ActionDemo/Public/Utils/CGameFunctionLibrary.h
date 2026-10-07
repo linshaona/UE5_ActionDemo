@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
+#include "Network/CGameState.h"
 #include "CGameFunctionLibrary.generated.h"
 
 class UAbilitySystemComponent;
@@ -72,6 +73,18 @@ class ACTIONDEMO_API UCGameFunctionLibrary : public UBlueprintFunctionLibrary
 	GENERATED_BODY()
 
 public:
+
+	/**
+	 * 对局模式查询（角色/UI 层模式分支的统一判据，禁止 GetNetMode）：
+	 * 无 ACGameState（单机 BP_Gamemode 无对局流程）或 mode==Single → Single；
+	 * 其余返回对局模式（由对局 GM 的 ACGameState 承载并复制）
+	 */
+	UFUNCTION(BlueprintPure, Category = "Utils|Match", meta = (WorldContext = "WorldContextObject"))
+	static EMatchMode GetMatchMode(const UObject* WorldContextObject);
+
+	/** 是否联机对局（coop/PvP）：单机与无对局状态返回 false */
+	UFUNCTION(BlueprintPure, Category = "Utils|Match", meta = (WorldContext = "WorldContextObject"))
+	static bool IsMultiplayerMatch(const UObject* WorldContextObject);
 
 	/**
 	 * 获取Actor的中心点

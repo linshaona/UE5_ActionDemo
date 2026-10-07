@@ -72,7 +72,7 @@ void ACPlayerState::ResetForRespawn()
 		// 	HealthBefore, BaseAS->GetHealth(), MaxHealth, AbilitySystemComponent->GetTagCount(CTags::Status::Dead));
 	}
 
-	// 复活时药水回满（魂类原素瓶规则：单人 RequestRespawn 与合作 ReviveDeadPlayersAt 都经过这里）
+	// 复活时药水回满（魂类原素瓶规则：single 的 RequestPlayerRespawn 与 coop 检查点复活都经复活原语 RespawnAtTransform 走到这里）
 	RefillPotions();
 }
 

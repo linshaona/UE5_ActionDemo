@@ -47,6 +47,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Match")
 	void RestartMatch();
 
+	// -------------------------------------------------------------------
+	// 死亡/复活策略（single 基类默认行为的联机覆盖）：对局内不本地自复活，
+	// 死亡结算由对局逻辑接管（coop=全倒区域重置/检查点复活，PvP=延迟判定）
+	// -------------------------------------------------------------------
+	virtual float GetRespawnCountdown(const APlayerController* ForPC) const override;
+	virtual bool RequestPlayerRespawn(APlayerController* ForPC) override;
+
 protected:
 	// -------------------------------------------------------------------
 	// 模式声明（子类覆写）
