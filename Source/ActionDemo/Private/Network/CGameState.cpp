@@ -2,6 +2,9 @@
 
 #include "Network/CGameState.h"
 
+#include "AbilitySystemComponent.h"
+#include "Character/CBaseEnemyCharacter.h"
+#include "GameplayTags/Tags.h"
 #include "Net/UnrealNetwork.h"
 
 ACGameState::ACGameState()
@@ -17,7 +20,7 @@ void ACGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 	DOREPLIFETIME(ACGameState, MatchMode);
 	DOREPLIFETIME(ACGameState, MatchPhase);
 	DOREPLIFETIME(ACGameState, WinnerPlayerState);
-	DOREPLIFETIME(ACGameState, BossEnemy);
+	DOREPLIFETIME(ACGameState, BossEnemies);
 	DOREPLIFETIME(ACGameState, CountdownSeconds);
 	DOREPLIFETIME(ACGameState, RegionResetCountdown);
 	DOREPLIFETIME(ACGameState, RegionResetCountdownTotal);
@@ -63,13 +66,31 @@ void ACGameState::SetWinnerPlayerState(APlayerState* InWinner)
 	WinnerPlayerState = InWinner;
 }
 
-void ACGameState::SetBossEnemy(ACBaseEnemyCharacter* InBoss)
+void ACGameState::SetBossEnemies(const TArray<ACBaseEnemyCharacter*>& InBosses)
 {
 	if (!HasAuthority())
 	{
 		return;
 	}
-	BossEnemy = InBoss;
+	BossEnemies.Reset();
+	for (ACBaseEnemyCharacter* Boss : InBosses)
+	{
+		BossEnemies.Add(Boss);
+	}
+}
+
+ACBaseEnemyCharacter* ACGameState::GetBossEnemy() const
+{
+	// 兼容旧单 Boss 语义：第一只未挂 Status.Dead 的编队成员（HUD 单条/调试命令仍按存活目标取）
+	for (const TObjectPtr<ACBaseEnemyCharacter>& Boss : BossEnemies)
+	{
+		const UAbilitySystemComponent* ASC = Boss ? Boss->GetAbilitySystemComponent() : nullptr;
+		if (ASC && !ASC->HasMatchingGameplayTag(CTags::Status::Dead))
+		{
+			return Boss;
+		}
+	}
+	return BossEnemies.Num() > 0 ? BossEnemies[0].Get() : nullptr;
 }
 
 void ACGameState::SetCountdownSeconds(int32 InSeconds)

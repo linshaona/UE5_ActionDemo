@@ -64,9 +64,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Match")
 	APlayerState* GetWinnerPlayerState() const { return WinnerPlayerState; }
 
-	/** 协作模式的 Boss（HUD 血条读取其复制属性；未生成/非协作返回空） */
+	/** 协作模式本区域的 Boss 编队（HUD 血条容器逐只读取复制属性；未生成/非协作为空）。纯 C++ 接口（TObjectPtr 数组不能暴露给蓝图） */
+	const TArray<TObjectPtr<ACBaseEnemyCharacter>>& GetBossEnemies() const { return BossEnemies; }
+
+	/** 兼容旧单 Boss 语义：返回第一只未挂 Status.Dead 的编队成员，全灭/无 ASC 退回首只 */
 	UFUNCTION(BlueprintPure, Category = "Match")
-	ACBaseEnemyCharacter* GetBossEnemy() const { return BossEnemy; }
+	ACBaseEnemyCharacter* GetBossEnemy() const;
 
 	UFUNCTION(BlueprintPure, Category = "Match")
 	int32 GetCountdownSeconds() const { return CountdownSeconds; }
@@ -87,7 +90,7 @@ public:
 	void SetMatchMode(EMatchMode InMode);
 	void SetMatchPhase(EMatchPhase InPhase);
 	void SetWinnerPlayerState(APlayerState* InWinner);
-	void SetBossEnemy(ACBaseEnemyCharacter* InBoss);
+	void SetBossEnemies(const TArray<ACBaseEnemyCharacter*>& InBosses);
 	void SetCountdownSeconds(int32 InSeconds);
 
 	/** 区域重置倒计时（仅服务器）：Remaining>0 = 全灭重来倒计时进行中；清零/结束由 GameMode 推 0 */
@@ -138,8 +141,9 @@ protected:
 	UPROPERTY(Replicated)
 	TObjectPtr<APlayerState> WinnerPlayerState;
 
+	/** 本区域 Boss 编队（生成时整体登记，区域通关/重置时清空；顺序与 HUD 血条条目一一对应） */
 	UPROPERTY(Replicated)
-	TObjectPtr<ACBaseEnemyCharacter> BossEnemy;
+	TArray<TObjectPtr<ACBaseEnemyCharacter>> BossEnemies;
 
 	UPROPERTY(Replicated)
 	int32 CountdownSeconds = 0;

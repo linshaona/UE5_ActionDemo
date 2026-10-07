@@ -11,17 +11,47 @@ class UDrawSphereComponent;
 class USceneComponent;
 class UTextRenderComponent;
 
+/** 解析完成的 Boss 生成条目（主 Boss + 附加 Boss 回落后；供 ACCoopMatchGameMode 生成消费） */
+USTRUCT()
+struct FBossSpawnInfo
+{
+	GENERATED_BODY()
+
+	/** 可为空 → 生成端回落 GameMode 的 BossClass */
+	TSubclassOf<ACBaseEnemyCharacter> BossClass = nullptr;
+
+	FTransform Spawn = FTransform::Identity;
+};
+
+/**
+ * 附加 Boss 编队条目（主 Boss 之外的同区 Boss，双 Boss 即配置一条）
+ * 类空回落主 Boss 类（BossClassOverride）；偏移零向量沿主生成点横向自动排开
+ */
+USTRUCT(BlueprintType)
+struct FExtraBossSpawn
+{
+	GENERATED_BODY()
+
+	/** 该 Boss 的类；空 → 回落主 Boss 类（BossClassOverride，再回落 GameMode 的 BossClass） */
+	UPROPERTY(EditAnywhere, Category = "Region")
+	TSubclassOf<ACBaseEnemyCharacter> BossClass = nullptr;
+
+	/** 相对区域 Actor 的生成偏移；零向量 → 沿主生成点朝向的横向 ±500cm 交替排开 */
+	UPROPERTY(EditAnywhere, Category = "Region")
+	FVector SpawnOffset = FVector::ZeroVector;
+};
+
 /**
  * 协作对局的区域检查点（关卡中按序号摆放，每个区域一个实例）
  *
- * 一个区域 = 一场 Boss 战 + 一个复活点（检查点）+ 一个开战区：
- *  - 全员进入开战区 → 自动倒计时开局，Boss 从 Boss 生成点出现
- *  - Boss 被击杀 → 区域通关：死亡的队友在本区域复活点复活，推进到下一区域
- *  - 全员倒下 → 区域失败：全队在本区域复活点复活、Boss 重置，重打本区域
+ * 一个区域 = 一场 Boss 编队战（主 Boss + ExtraBosses 附加 Boss）+ 一个复活点（检查点）+ 一个开战区：
+ *  - 全员进入开战区 → 自动倒计时开局，Boss 编队从主生成点/附加点一起出现
+ *  - 编队全灭 → 区域通关：死亡的队友在本区域复活点复活，推进到下一区域
+ *  - 全员倒下 → 区域失败：全队在本区域复活点复活、Boss 编队重置，重打本区域
  *
  * 区域的收集与推进由 ACCoopMatchGameMode 负责（InitGame 时按 RegionIndex 排序）。
  * BossSpawnPoint / RevivePoint / ArenaSphere / RegionLabel 是编辑器可视化子组件（仅编辑器存在），
- * 未摆子组件时回落本 Actor 位置。PIE 内可通过 bDrawDebugInGame 绘制开战区调试圈。
+ * 未摆子组件时回落本 Actor 位置。PIE 内可通过 bDrawDebugInGame 绘制开战区调试圈与编队附加生成点。
  */
 UCLASS()
 class ACTIONDEMO_API ACCoopRegion : public AActor
@@ -34,6 +64,9 @@ public:
 	int32 GetRegionIndex() const { return RegionIndex; }
 	float GetArenaRadius() const { return ArenaRadius; }
 	TSubclassOf<ACBaseEnemyCharacter> GetBossClassOverride() const { return BossClassOverride; }
+
+	/** 解析后的本区 Boss 编队（主 Boss + ExtraBosses 的类/位置回落；GM 生成时直接消费） */
+	TArray<FBossSpawnInfo> GetResolvedBossSpawns() const;
 
 	FTransform GetBossSpawnTransform() const;
 	FTransform GetReviveTransform() const;
@@ -54,6 +87,10 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region")
 	TSubclassOf<ACBaseEnemyCharacter> BossClassOverride;
+
+	/** 附加 Boss 编队（主 Boss 之外；双 Boss 配一条，多 Boss 配多条） */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region")
+	TArray<FExtraBossSpawn> ExtraBosses;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region|Debug")
 	bool bDrawDebugInGame = true;

@@ -255,16 +255,23 @@ void FCNetCommands::StopHost(const TArray<FString>& Args, UWorld* World)
 
 void FCNetCommands::KillBoss(const TArray<FString>& Args, UWorld* World)
 {
-	// 服务器命令：秒杀当前区域的 Boss——区域通关/推进/检查点复活的提前测试，不依赖真实 Boss 数值
+	// 服务器命令：秒杀当前区域的整个 Boss 编队——区域通关/推进/检查点复活的提前测试，不依赖真实 Boss 数值
 	const ACGameState* MatchGS = World ? World->GetGameState<ACGameState>() : nullptr;
-	ACBaseEnemyCharacter* Boss = MatchGS ? MatchGS->GetBossEnemy() : nullptr;
-	if (!Boss)
+	if (!MatchGS || MatchGS->GetBossEnemies().Num() == 0)
 	{
 		UE_LOG(LogCNet, Warning, TEXT("[Net] KillBoss 失败：当前没有 Boss（不在 coop 对局，或战斗尚未开始）"));
 		return;
 	}
 
-	KillThroughHealthZero(Boss->GetAbilitySystemComponent(), *Boss->GetName());
+	for (const TObjectPtr<ACBaseEnemyCharacter>& BossPtr : MatchGS->GetBossEnemies())
+	{
+		ACBaseEnemyCharacter* Boss = BossPtr.Get();
+		UAbilitySystemComponent* ASC = Boss ? Boss->GetAbilitySystemComponent() : nullptr;
+		if (ASC && !ASC->HasMatchingGameplayTag(CTags::Status::Dead))
+		{
+			KillThroughHealthZero(ASC, *Boss->GetName());
+		}
+	}
 }
 
 void FCNetCommands::KillAllPlayers(const TArray<FString>& Args, UWorld* World)

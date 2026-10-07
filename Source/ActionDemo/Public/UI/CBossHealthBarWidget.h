@@ -12,10 +12,11 @@ class UAbilitySystemComponent;
 /**
  * 目标血条 HUD 控件（嵌在 WBP_PlayerHUD 底部；一张条三种模式通用，区别于头顶血条 UCEnemyHealthBarWidget）
  *
- * 头顶血条由 WidgetComponent 宿主推送初始化；本控件没有宿主，自驱动解析"当前目标"（0.5s 轮询）：
- * 1. PvP：对局中除自己外的第一个玩家（对手）——绑其 PlayerState 的 ASC，名字取 GetPlayerName（与头顶名牌同源）
- * 2. Coop（联机）：ACGameState::GetBossEnemy（GM 生成 Boss 时登记并复制）——绑敌人 ASC，名字取 BossDisplayName
- * 3. 单机 / 未登记：扫描场上 ACBossEnemy 子类（单机 Boss BP 需从 ACBossEnemy 派生）
+ * 两种工作方式：
+ * 1. 自驱动（默认/单独使用）：0.5s 轮询解析"当前目标"——
+ *    PvP 对手 → GS 登记的 Boss（兼容单条）→ 单机场上 ACBossEnemy 扫描
+ * 2. 容器推送（UCBossGroupHealthBarWidget 管理多 Boss 编队，一 Boss 一条）：
+ *    SetExternalTarget 推送目标，跳过自解析轮询；ClearExternalTarget 退出推送回到自驱动
  *
  * 敌人走父类 InitFromEnemy、玩家走 InitFromASC（血量委托绑定/死亡自动隐藏全部复用），
  * 换绑判定键为当前 ASC。WBP 结构（按名摆放，缺省控件跳过对应显示）：ProgressBar "HealthBar"
@@ -30,6 +31,12 @@ class ACTIONDEMO_API UCBossHealthBarWidget : public UCEnemyHealthBarWidget
 public:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
+
+	/** 容器推送目标（多 Boss 编队一 Boss 一条）：立即绑定并显示，此后跳过 0.5s 自解析轮询 */
+	void SetExternalTarget(ACBaseEnemyCharacter* Target);
+
+	/** 退出容器推送：清当前绑定与显示，回到自解析轮询（容器把条目转回落单条时调用） */
+	void ClearExternalTarget();
 
 protected:
 	/** 轮询回调（0.5s）：解析当前目标，驱动 绑定/名字/显隐/蓝图事件 */
@@ -60,6 +67,9 @@ private:
 
 	/** 是否已绑定过目标（绑定成功即置位；用于首次失引时触发 Released） */
 	bool bHasTarget = false;
+
+	/** 容器推送模式（SetExternalTarget 置位）：ResolveTargetTick 跳过自解析，条目增删由容器负责 */
+	bool bExternalTarget = false;
 
 	FTimerHandle TargetResolveTimerHandle;
 };

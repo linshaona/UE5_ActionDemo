@@ -1,7 +1,7 @@
 # ActionDemo 项目设计文档
 
 > 面向解说的系统设计总览。UE 5.8 / GAS / C++ 为主、蓝图配置为辅的多人动作游戏 Demo:
-> 连段普攻、蓄力重击、剑气/冲击波、完美闪避、锁定、韧性破韧倒地、击飞、协作讨伐 Boss。
+> 连段普攻、蓄力重击、剑气/冲击波、完美闪避、锁定、韧性破韧倒地、击飞、协作讨伐 Boss(支持单区多 Boss 编队/双 Boss)。
 > 三种对局模式:单人 / Coop(4 人,多区域检查点)/ PvP(2 人)。
 
 ---
@@ -313,9 +313,10 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 
 ### 13.3 Coop(4 人,多区域检查点制)
 
-- **ACCoopRegion** 关卡 Actor:RegionIndex、开战圈半径(默认 900)、BossClassOverride、BossSpawnPoint(+600)/RevivePoint(-600)子组件(EditorOnly 可视化);无区域时用 BossSpawn 标签出生点合成单区域;
-- 等待阶段**全员进开战圈**才自动开局(倒下者被等待);StartCombat 生成 Boss(血量 = 基础 ×(1+(N-1)×0.5));
-- Boss 死 → 非最终区:死亡队友本区复活点归队、推进下一区;最终区:CoopVictory;
+- **ACCoopRegion** 关卡 Actor:RegionIndex、开战圈半径(默认 900)、BossClassOverride、ExtraBosses(附加 Boss 编队,类空回落主类/偏移零向量沿主生成点横向 ±500 自动排开)、BossSpawnPoint(+600)/RevivePoint(-600)子组件(EditorOnly 可视化,PIE 调试圈含附加生成点);无区域时用 BossSpawn 标签出生点合成单区域;
+- 等待阶段**全员进开战圈**才自动开局(倒下者被等待);StartCombat 生成 Boss 编队(每只血量 = 基础 ×(1+(N-1)×0.5)×Mul^(只数-1),PerBossHealthScaleMul 防总血量随只数翻倍);幂等用 bRegionBossSpawned 标志(不以 GS 登记判幂等,防上一区尸体引用跨 GC 窗口误挡下一区);
+- **编队全灭** → 非最终区:死亡队友本区复活点归队、推进下一区;最终区:CoopVictory;**减员狂暴**:PartnerEnrageGE(可为空)在编队减员时对存活搭档施加,表现走 GE 通用 GameplayCue 通道;
+- 区域通关/重置统一清 GS BossEnemies 登记(登记为数组,与 HUD 血条条目一一对应;GetBossEnemy 兼容返回首只存活者);
 - **CoopDefeat 不是终局**:全灭 → 2s 区域重置倒计时(广播 UI)→ Boss 消散 + 全队检查点复活(沿复活点 160cm 间距展开防胶囊挤飞)→ 回等待阶段;
 - **复活永不销毁重建角色**(重建会丢一次性 ASC 初始化广播);已旁观者重新 Possess。
 
@@ -341,7 +342,8 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 |---|---|
 | CPlayerWidget | 玩家 HUD 伞容器,自动发现并注入所有嵌入的属性条/药水控件 |
 | CEnemyHealthBarWidget | 敌人头顶血条(宿主推送初始化);可选 PoiseBar;死亡自动隐藏 |
-| CBossHealthBarWidget | HUD 底部目标血条,无宿主自驱动:0.5s 三级解析目标(PvP 对手 → Coop 读 GS.BossEnemy → 单机扫场) |
+| CBossHealthBarWidget | HUD 底部目标血条条目:自驱动 0.5s 三级解析(PvP 对手 → Coop 读 GS 登记 → 单机扫场);支持容器推送模式(SetExternalTarget 跳过自解析) |
+| CBossGroupHealthBarWidget | Boss 血条容器:0.5s 把 GS.BossEnemies 编队同步成条目列(一 Boss 一条,双 Boss 两条);未登记/PvP 回落单条由条目自解析 |
 | CLockOnReticleWidget | 纯 C++ NativePaint 画呼吸圈(无贴图);Screen 空间挂在**目标**身上,遮挡靠深度测试,仅锁定者可见 |
 | CMatchOverlayWidget | **纯 C++ 构建控件树**(无需 WBP);对局阶段/倒计时;单机返回空文本 |
 | CTeamListWidget / CTeammateRowWidget | Coop 队友列表:0.5s 轮询 GS PlayerArray 做行增删,行内血量/倒下事件驱动 |
@@ -400,7 +402,7 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 | 完美闪避 | 慢动作 0.2 倍率 / 0.25s;镜头 260 / 0.5s |
 | Trace | 采样 5 点;球半径 15cm;通道 ECC_Enemy |
 | UI/其他 | 敌人血条淡出 2000/400cm;尸体 5s;药水默认各 2;旁观速度 3000cm/s |
-| Coop | 血量缩放 +50%/额外玩家;区域半径默认 900;Boss 前移 600;复活间距 160cm;失败重置 2s |
+| Coop | 血量缩放 +50%/额外玩家;编队单只血量 ×PerBossHealthScaleMul^(只数-1);区域半径默认 900;Boss 前移 600/编队附加点间距 500;复活间距 160cm;失败重置 2s |
 | PvP | 判负定时 3s;满 2 人自动开局 |
 | 倒计时 | 对局开局 5s;加入超时 10s |
 | 曲线表 | CT_InitPlayerAttribute(MaxHealth/Defense/MaxStamina/MaxMana/MaxPoise)——具体值在编辑器内配置,待补 |

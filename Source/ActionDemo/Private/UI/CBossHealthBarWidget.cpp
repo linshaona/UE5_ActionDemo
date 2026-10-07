@@ -41,6 +41,12 @@ void UCBossHealthBarWidget::NativeDestruct()
 
 void UCBossHealthBarWidget::ResolveTargetTick()
 {
+	// 容器推送模式：目标由容器管理，跳过自解析（显隐由父类按存活驱动，条目增删由容器负责）
+	if (bExternalTarget)
+	{
+		return;
+	}
+
 	UAbilitySystemComponent* TargetASC = nullptr;
 	FText TargetName;
 	AActor* TargetActor = nullptr;
@@ -66,6 +72,44 @@ void UCBossHealthBarWidget::ResolveTargetTick()
 		SetVisibility(ESlateVisibility::Collapsed);
 		BP_OnTargetReleased();
 	}
+}
+
+void UCBossHealthBarWidget::SetExternalTarget(ACBaseEnemyCharacter* Target)
+{
+	if (!Target)
+	{
+		return;
+	}
+	bExternalTarget = true;
+
+	UAbilitySystemComponent* TargetASC = Target->GetAbilitySystemComponent();
+	if (!TargetASC || TargetASC == CurrentTargetASC.Get())
+	{
+		return;
+	}
+
+	// 与自解析路径同构：父类解绑旧 ASC、绑定新 ASC 并立即刷新一次
+	InitFromASC(TargetASC);
+	CurrentTargetASC = TargetASC;
+	if (BossNameText)
+	{
+		BossNameText->SetText(Target->GetBossDisplayName());
+	}
+	bHasTarget = true;
+	BP_OnTargetBound(Target, Target->GetBossDisplayName());
+}
+
+void UCBossHealthBarWidget::ClearExternalTarget()
+{
+	if (!bExternalTarget)
+	{
+		return;
+	}
+	bExternalTarget = false;
+	bHasTarget = false;
+	CurrentTargetASC = nullptr;
+	SetVisibility(ESlateVisibility::Collapsed);
+	BP_OnTargetReleased();
 }
 
 bool UCBossHealthBarWidget::ResolveTarget(UAbilitySystemComponent*& OutTargetASC, FText& OutTargetName, AActor*& OutTargetActor) const

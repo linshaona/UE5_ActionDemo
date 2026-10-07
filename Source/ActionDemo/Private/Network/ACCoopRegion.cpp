@@ -65,6 +65,38 @@ FTransform ACCoopRegion::GetBossSpawnTransform() const
 	return BossSpawnPoint ? BossSpawnPoint->GetComponentTransform() : GetActorTransform();
 }
 
+TArray<FBossSpawnInfo> ACCoopRegion::GetResolvedBossSpawns() const
+{
+	// 条目 0 = 主 Boss（BossClassOverride 可空 → GM 回落 GameMode 默认类），其余为 ExtraBosses
+	TArray<FBossSpawnInfo> Resolved;
+	FBossSpawnInfo& Primary = Resolved.AddDefaulted_GetRef();
+	Primary.BossClass = BossClassOverride;
+	Primary.Spawn = GetBossSpawnTransform();
+
+	// 附加 Boss：类空回落主类；偏移零向量沿主生成点朝向的横向交替排开（+右 -右…，间距 500，与复活槽位展开同一思路）
+	const FTransform PrimarySpawn = Primary.Spawn;
+	const FVector Side = PrimarySpawn.GetRotation().RotateVector(FVector::RightVector);
+	constexpr float AutoSlotSpacing = 500.0f;
+	int32 AutoSlotIndex = 0;
+	for (const FExtraBossSpawn& Extra : ExtraBosses)
+	{
+		FBossSpawnInfo& Entry = Resolved.AddDefaulted_GetRef();
+		Entry.BossClass = Extra.BossClass ? Extra.BossClass : BossClassOverride;
+		if (Extra.SpawnOffset.IsNearlyZero())
+		{
+			const float Signed = (AutoSlotIndex % 2 == 0) ? 1.0f : -1.0f;
+			const float Distance = AutoSlotSpacing * (AutoSlotIndex / 2 + 1);
+			Entry.Spawn = FTransform(PrimarySpawn.GetRotation(), PrimarySpawn.GetLocation() + Side * Signed * Distance);
+			++AutoSlotIndex;
+		}
+		else
+		{
+			Entry.Spawn = FTransform(PrimarySpawn.GetRotation(), GetActorLocation() + Extra.SpawnOffset);
+		}
+	}
+	return Resolved;
+}
+
 FTransform ACCoopRegion::GetReviveTransform() const
 {
 	return RevivePoint ? RevivePoint->GetComponentTransform() : GetActorTransform();
@@ -86,6 +118,15 @@ void ACCoopRegion::Tick(float DeltaTime)
 	DrawDebugString(GetWorld(), Center + Up * 150.0f, FString::Printf(TEXT("Region %d ARENA"), RegionIndex), nullptr, FColor::Green, 0.0f, true);
 	DrawDebugString(GetWorld(), GetBossSpawnTransform().GetLocation() + Up * 120.0f, TEXT("BOSS"), nullptr, FColor::Red, 0.0f, true);
 	DrawDebugString(GetWorld(), GetReviveTransform().GetLocation() + Up * 120.0f, TEXT("REVIVE"), nullptr, FColor::Cyan, 0.0f, true);
+
+	// Boss 编队附加生成点：与 GM 实际解析结果一致（类回落/自动排开后的落点）
+	const TArray<FBossSpawnInfo> BossSpawns = GetResolvedBossSpawns();
+	for (int32 Index = 1; Index < BossSpawns.Num(); ++Index)
+	{
+		const FVector Location = BossSpawns[Index].Spawn.GetLocation();
+		DrawDebugSphere(GetWorld(), Location, 40.0f, 12, FColor::Red, false, 0.0f, 0, 1.5f);
+		DrawDebugString(GetWorld(), Location + Up * 120.0f, FString::Printf(TEXT("BOSS %d"), Index + 1), nullptr, FColor::Red, 0.0f, true);
+	}
 #endif
 }
 

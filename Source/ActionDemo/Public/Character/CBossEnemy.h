@@ -23,9 +23,10 @@ public:
 
 	/**
 	 * 按参战玩家数缩放 Boss 属性（服务端调用，在目标 InitializeAttributes 之后执行）
-	 * 最终血量 = 当前基础 × (1 + (N-1) × PerExtraPlayerHealthScale)，并把当前血量回满
+	 * 最终血量 = 当前基础 × (1 + (N-1) × PerExtraPlayerHealthScale) × TotalHealthMul，并把当前血量回满
+	 * TotalHealthMul：多 Boss 编队整体修正（第 2+ 只把单只血量乘 Mul，总血量不随只数线性翻倍），默认 1 = 不修正
 	 */
-	static void ApplyPlayerCountScaling(ACBaseEnemyCharacter* Boss, int32 NumPlayers, float PerExtraPlayerHealthScale);
+	static void ApplyPlayerCountScaling(ACBaseEnemyCharacter* Boss, int32 NumPlayers, float PerExtraPlayerHealthScale, float TotalHealthMul = 1.0f);
 
 protected:
 	virtual void BeginPlay() override;

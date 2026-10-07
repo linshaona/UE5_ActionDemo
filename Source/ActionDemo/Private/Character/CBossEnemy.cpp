@@ -41,7 +41,7 @@ void ACBossEnemy::BeginPlay()
 	}
 }
 
-void ACBossEnemy::ApplyPlayerCountScaling(ACBaseEnemyCharacter* Boss, int32 NumPlayers, float PerExtraPlayerHealthScale)
+void ACBossEnemy::ApplyPlayerCountScaling(ACBaseEnemyCharacter* Boss, int32 NumPlayers, float PerExtraPlayerHealthScale, float TotalHealthMul)
 {
 	if (!Boss || !Boss->HasAuthority() || NumPlayers <= 0)
 	{
@@ -55,12 +55,13 @@ void ACBossEnemy::ApplyPlayerCountScaling(ACBaseEnemyCharacter* Boss, int32 NumP
 		return;
 	}
 
-	// N 人 = 基础 × (1 + (N-1) × 每人加成)，最少保持基础值（单人可玩）
-	const float Scale = 1.0f + static_cast<float>(FMath::Max(0, NumPlayers - 1)) * FMath::Max(0.0f, PerExtraPlayerHealthScale);
+	// N 人 = 基础 × (1 + (N-1) × 每人加成) × 总倍率（多 Boss 编队整体下调），最少保持基础值（单人可玩）
+	const float Scale = (1.0f + static_cast<float>(FMath::Max(0, NumPlayers - 1)) * FMath::Max(0.0f, PerExtraPlayerHealthScale))
+		* FMath::Max(0.0f, TotalHealthMul);
 	const float NewMaxHealth = BaseAS->GetMaxHealth() * Scale;
 
 	ASC->SetNumericAttributeBase(UCBaseAttributeSet::GetMaxHealthAttribute(), NewMaxHealth);
 	ASC->SetNumericAttributeBase(UCBaseAttributeSet::GetHealthAttribute(), NewMaxHealth);
 
-	UE_LOG(LogTemp, Display, TEXT("[Boss] 属性缩放：人数 %d，血量 × %.2f → %.0f"), NumPlayers, Scale, NewMaxHealth);
+	UE_LOG(LogTemp, Display, TEXT("[Boss] 属性缩放：人数 %d，血量 × %.2f（含编队修正）→ %.0f"), NumPlayers, Scale, NewMaxHealth);
 }

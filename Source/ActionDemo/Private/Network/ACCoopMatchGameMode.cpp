@@ -9,6 +9,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
+#include "GameplayEffect.h"
 #include "GameplayTags/Tags.h"
 #include "Network/ACCoopRegion.h"
 #include "Player/CPlayerController.h"
@@ -68,9 +69,8 @@ void ACCoopMatchGameMode::CacheRegions()
 		FCoopRegionInfo Info;
 		Info.ArenaCenter = Region->GetArenaCenter();
 		Info.ArenaRadius = Region->GetArenaRadius();
-		Info.BossSpawn = Region->GetBossSpawnTransform();
+		Info.BossSpawns = Region->GetResolvedBossSpawns();
 		Info.ReviveSpawn = Region->GetReviveTransform();
-		Info.BossClass = Region->GetBossClassOverride();
 		Regions.Add(Info);
 	}
 
@@ -96,7 +96,8 @@ void ACCoopMatchGameMode::CacheRegions()
 			FCoopRegionInfo Info;
 			Info.ArenaCenter = BossStart->GetActorLocation();
 			Info.ArenaRadius = FallbackArenaRadius;
-			Info.BossSpawn = FTransform(BossStart->GetActorRotation(), BossStart->GetActorLocation() + BossStart->GetActorForwardVector() * FallbackBossOffset);
+			FBossSpawnInfo& BossEntry = Info.BossSpawns.AddDefaulted_GetRef();
+			BossEntry.Spawn = FTransform(BossStart->GetActorRotation(), BossStart->GetActorLocation() + BossStart->GetActorForwardVector() * FallbackBossOffset);
 			Info.ReviveSpawn = FTransform(BossStart->GetActorRotation(), BossStart->GetActorLocation());
 			Regions.Add(Info);
 			UE_LOG(LogTemp, Warning, TEXT("[Coop] 关卡未摆放 ACCoopRegion，用出生点合成单区域（正式布局请在关卡中摆放区域 Actor）"));
@@ -218,65 +219,88 @@ void ACCoopMatchGameMode::HandlePlayerDeath(ACPlayerState* DeadPlayer)
 	}
 }
 
-ACBaseEnemyCharacter* ACCoopMatchGameMode::SpawnBoss()
+void ACCoopMatchGameMode::SpawnBoss()
 {
-	// Boss 类只认编辑器配置（当前区域的 BossClassOverride 优先，其次 GameMode 的 BossClass）；缺配置直接报错拒生成
-	const FCoopRegionInfo* Region = GetCurrentRegion();
-	TSubclassOf<ACBaseEnemyCharacter> ResolvedBossClass = (Region && Region->BossClass) ? Region->BossClass : BossClass;
-	if (!ResolvedBossClass)
-	{
-		UE_LOG(LogTemp, Error, TEXT("[ACCoopMatchGameMode] %s 未配置 BossClass（Match|Boss），无法生成 Boss；请在蓝图子类的类默认值或区域实例上指定（如 BP_NormalEnemy）"),
-			*GetClass()->GetName());
-		return nullptr;
-	}
-
 	if (!HasAuthority())
 	{
-		return nullptr;
+		return;
 	}
 
-	// 幂等：一局只生成一次
-	if (const ACGameState* MatchGS = GetMatchState(); MatchGS && MatchGS->GetBossEnemy())
+	const FCoopRegionInfo* Region = GetCurrentRegion();
+	if (!Region || Region->BossSpawns.Num() == 0)
 	{
-		return MatchGS->GetBossEnemy();
+		UE_LOG(LogTemp, Error, TEXT("[ACCoopMatchGameMode] 区域 %d 无 Boss 生成配置（Match|Boss 的 BossClass 或关卡 ACCoopRegion），无法生成 Boss 编队"),
+			CurrentRegionIndex);
+		return;
 	}
 
-	const FTransform SpawnTransform = Region ? Region->BossSpawn : FTransform::Identity;
+	// 幂等：本区域只生成一次（通关/重置清标志）。不以 GS 登记判幂等——上一区尸体销毁后
+	// 引用仍可能存活到下次 GC，会误挡下一区域的生成
+	if (bRegionBossSpawned)
+	{
+		return;
+	}
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
 
-	ACBaseEnemyCharacter* Boss = GetWorld()->SpawnActor<ACBaseEnemyCharacter>(ResolvedBossClass, SpawnTransform, SpawnParams);
-	if (!Boss)
+	// 编队整体血量修正：第 2+ 只 Boss 使单只血量 × Mul^N，总血量不随只数线性翻倍
+	const float FormationMul = FMath::Pow(PerBossHealthScaleMul, static_cast<float>(Region->BossSpawns.Num() - 1));
+
+	TArray<ACBaseEnemyCharacter*> Spawned;
+	for (const FBossSpawnInfo& Entry : Region->BossSpawns)
 	{
-		UE_LOG(LogTemp, Error, TEXT("[Coop] Boss 生成失败"));
-		return nullptr;
+		// 条目类为空回落 GameMode 默认类（区域未覆写时的既有行为）；仍缺配置报错拒生成该条目
+		const TSubclassOf<ACBaseEnemyCharacter> ResolvedClass = Entry.BossClass ? Entry.BossClass : BossClass;
+		if (!ResolvedClass)
+		{
+			UE_LOG(LogTemp, Error, TEXT("[ACCoopMatchGameMode] 区域 %d 的 Boss 条目未解析出 BossClass，且 GameMode 未配置默认 BossClass，跳过该条目"),
+				CurrentRegionIndex);
+			continue;
+		}
+
+		ACBaseEnemyCharacter* Boss = GetWorld()->SpawnActor<ACBaseEnemyCharacter>(ResolvedClass, Entry.Spawn, SpawnParams);
+		if (!Boss)
+		{
+			UE_LOG(LogTemp, Error, TEXT("[Coop] 区域 %d Boss 生成失败：%s"), CurrentRegionIndex, *ResolvedClass->GetName());
+			continue;
+		}
+
+		// 血量按参战人数缩放（单人可玩，人越多越硬）+ 编队整体修正
+		ACBossEnemy::ApplyPlayerCountScaling(Boss, FMath::Max(1, GetNumPlayers()), PerExtraPlayerHealthScale, FormationMul);
+
+		// 每只独立监听死亡（Status.Dead）→ 减员狂暴 + 编队全灭判定
+		if (UAbilitySystemComponent* BossASC = Boss->GetAbilitySystemComponent())
+		{
+			FBossDeadBinding Binding;
+			Binding.Boss = Boss;
+			Binding.Handle = BossASC->RegisterGameplayTagEvent(CTags::Status::Dead, EGameplayTagEventType::NewOrRemoved)
+				.AddLambda([WeakSelf = TWeakObjectPtr<ACCoopMatchGameMode>(this), BossWeak = TWeakObjectPtr<ACBaseEnemyCharacter>(Boss)](const FGameplayTag Tag, int32 NewCount)
+				{
+					if (ACCoopMatchGameMode* Self = WeakSelf.Get())
+					{
+						Self->HandleBossDeadTagChanged(BossWeak, Tag, NewCount);
+					}
+				});
+			BossDeadBindings.Add(Binding);
+		}
+
+		Spawned.Add(Boss);
 	}
 
-	// 血量按参战人数缩放（单人可玩，人越多越硬）
-	ACBossEnemy::ApplyPlayerCountScaling(Boss, FMath::Max(1, GetNumPlayers()), PerExtraPlayerHealthScale);
+	if (Spawned.Num() == 0)
+	{
+		return;
+	}
 
+	bRegionBossSpawned = true;
 	if (ACGameState* MatchGS = GetMatchState())
 	{
-		MatchGS->SetBossEnemy(Boss);
+		MatchGS->SetBossEnemies(Spawned);
 	}
 
-	// 监听 Boss 死亡（Status.Dead）→ 区域通关
-	if (UAbilitySystemComponent* BossASC = Boss->GetAbilitySystemComponent())
-	{
-		TWeakObjectPtr<ACBaseEnemyCharacter> BossWeak(Boss);
-		BossDeadDelegateHandle = BossASC->RegisterGameplayTagEvent(CTags::Status::Dead, EGameplayTagEventType::NewOrRemoved)
-			.AddLambda([WeakSelf = TWeakObjectPtr<ACCoopMatchGameMode>(this), BossWeak](const FGameplayTag Tag, int32 NewCount)
-			{
-				if (ACCoopMatchGameMode* Self = WeakSelf.Get())
-				{
-					Self->HandleBossDeadTagChanged(BossWeak, Tag, NewCount);
-				}
-			});
-	}
-
-	UE_LOG(LogTemp, Display, TEXT("[Coop] 区域 %d Boss 已生成：%s（玩家数 %d）"), CurrentRegionIndex, *Boss->GetName(), GetNumPlayers());
-	return Boss;
+	UE_LOG(LogTemp, Display, TEXT("[Coop] 区域 %d Boss 编队已生成：%d 只（玩家数 %d，编队血量修正 ×%.2f）"),
+		CurrentRegionIndex, Spawned.Num(), GetNumPlayers(), FormationMul);
 }
 
 void ACCoopMatchGameMode::HandleBossDeadTagChanged(TWeakObjectPtr<ACBaseEnemyCharacter> BossWeak, const FGameplayTag Tag, int32 NewCount)
@@ -286,12 +310,34 @@ void ACCoopMatchGameMode::HandleBossDeadTagChanged(TWeakObjectPtr<ACBaseEnemyCha
 		return;
 	}
 
-	// 一次性监听：触发即解绑
-	if (ACBaseEnemyCharacter* Boss = BossWeak.Get())
+	// 一次性监听：触发即解绑该只（绑定条目保留，编队全灭判定要用）
+	if (const ACBaseEnemyCharacter* Boss = BossWeak.Get())
 	{
 		if (UAbilitySystemComponent* BossASC = Boss->GetAbilitySystemComponent())
 		{
-			BossASC->UnregisterGameplayTagEvent(BossDeadDelegateHandle, CTags::Status::Dead, EGameplayTagEventType::NewOrRemoved);
+			for (FBossDeadBinding& Binding : BossDeadBindings)
+			{
+				if (Binding.Boss == BossWeak)
+				{
+					BossASC->UnregisterGameplayTagEvent(Binding.Handle, CTags::Status::Dead, EGameplayTagEventType::NewOrRemoved);
+					Binding.Handle = FDelegateHandle();
+					break;
+				}
+			}
+		}
+	}
+
+	// 减员狂暴：对存活搭档施加 GE（未配置则跳过）
+	ApplyPartnerEnrage(BossWeak.Get());
+
+	// 编队全灭才推进区域/胜利（ASC 已随尸体销毁的按已死处理）
+	for (const FBossDeadBinding& Binding : BossDeadBindings)
+	{
+		const ACBaseEnemyCharacter* Boss = Binding.Boss.Get();
+		const UAbilitySystemComponent* ASC = Boss ? Boss->GetAbilitySystemComponent() : nullptr;
+		if (ASC && !ASC->HasMatchingGameplayTag(CTags::Status::Dead))
+		{
+			return; // 还有活口
 		}
 	}
 
@@ -306,8 +352,43 @@ void ACCoopMatchGameMode::HandleBossDeadTagChanged(TWeakObjectPtr<ACBaseEnemyCha
 	}
 }
 
+void ACCoopMatchGameMode::ApplyPartnerEnrage(const ACBaseEnemyCharacter* DeadBoss)
+{
+	if (!PartnerEnrageGE || !HasAuthority())
+	{
+		return;
+	}
+
+	for (const FBossDeadBinding& Binding : BossDeadBindings)
+	{
+		ACBaseEnemyCharacter* Partner = Binding.Boss.Get();
+		UAbilitySystemComponent* PartnerASC = Partner ? Partner->GetAbilitySystemComponent() : nullptr;
+		if (!PartnerASC || Partner == DeadBoss || PartnerASC->HasMatchingGameplayTag(CTags::Status::Dead))
+		{
+			continue;
+		}
+
+		// 表现走 GE 自带的通用 GameplayCue 通道（无需角色路由 tag）；叠层/时长语义由 GE 资产配置
+		PartnerASC->ApplyGameplayEffectToSelf(Cast<UGameplayEffect>(PartnerEnrageGE->GetDefaultObject()), 1.0f, PartnerASC->MakeEffectContext());
+		UE_LOG(LogTemp, Display, TEXT("[Coop] 区域 %d 搭档减员，%s 进入狂暴"), CurrentRegionIndex, *Partner->GetName());
+	}
+}
+
+void ACCoopMatchGameMode::ClearRegionBossRegistry()
+{
+	BossDeadBindings.Reset();
+	bRegionBossSpawned = false;
+	if (ACGameState* MatchGS = GetMatchState())
+	{
+		MatchGS->SetBossEnemies({});
+	}
+}
+
 void ACCoopMatchGameMode::HandleRegionCleared()
 {
+	// 通关收尾：清本区 Boss 编队登记（监听已随死亡各自解绑；尸体交 CorpseLifeSpan 自灭，避免引用跨区残留）
+	ClearRegionBossRegistry();
+
 	// 死亡的队友在本区域复活点归队（就近复活，不用跑下一区域；活着的玩家原地不动，一起跑向下一区域开战区）
 	if (const FCoopRegionInfo* Region = GetCurrentRegion())
 	{
@@ -446,17 +527,31 @@ void ACCoopMatchGameMode::ReviveDeadPlayersAt(const FTransform& SpawnTransform)
 
 void ACCoopMatchGameMode::DestroyCurrentBoss()
 {
-	if (ACGameState* MatchGS = GetMatchState())
+	// 重置可能发生在编队只死了一半时：解绑全部监听、销毁存活 Boss 与未腐完的尸体、清 GS 登记
+	for (const FBossDeadBinding& Binding : BossDeadBindings)
 	{
-		if (ACBaseEnemyCharacter* Boss = MatchGS->GetBossEnemy())
+		ACBaseEnemyCharacter* Boss = Binding.Boss.Get();
+		if (!Boss)
+		{
+			continue;
+		}
+		if (Binding.Handle.IsValid())
 		{
 			if (UAbilitySystemComponent* BossASC = Boss->GetAbilitySystemComponent())
 			{
-				BossASC->UnregisterGameplayTagEvent(BossDeadDelegateHandle, CTags::Status::Dead, EGameplayTagEventType::NewOrRemoved);
+				BossASC->UnregisterGameplayTagEvent(Binding.Handle, CTags::Status::Dead, EGameplayTagEventType::NewOrRemoved);
 			}
+		}
+		if (!Boss->IsActorBeingDestroyed())
+		{
 			Boss->Destroy();
 		}
-		MatchGS->SetBossEnemy(nullptr);
 	}
-	BossDeadDelegateHandle = FDelegateHandle();
+	BossDeadBindings.Reset();
+	bRegionBossSpawned = false;
+
+	if (ACGameState* MatchGS = GetMatchState())
+	{
+		MatchGS->SetBossEnemies({});
+	}
 }

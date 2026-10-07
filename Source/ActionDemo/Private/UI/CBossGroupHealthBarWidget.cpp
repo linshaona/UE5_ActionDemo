@@ -1,0 +1,97 @@
+// make by linshao
+
+#include "UI/CBossGroupHealthBarWidget.h"
+
+#include "Components/PanelWidget.h"
+#include "Network/CGameState.h"
+#include "TimerManager.h"
+#include "UI/CBossHealthBarWidget.h"
+
+void UCBossGroupHealthBarWidget::NativeConstruct()
+{
+	Super::NativeConstruct();
+
+	if (!EntryWidgetClass)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[CBossGroupHealthBar] EntryWidgetClass 未配置（指向以 UCBossHealthBarWidget 为父类的血条 WBP），容器不工作"));
+	}
+	if (!EntriesBox)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[CBossGroupHealthBar] WBP 缺少名为 EntriesBox 的面板控件，容器不工作"));
+	}
+
+	// 立即同步一次再进轮询：HUD 中途创建（重生/延迟入局）时首帧即上屏
+	SyncEntriesTick();
+
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().SetTimer(SyncTimerHandle, this, &UCBossGroupHealthBarWidget::SyncEntriesTick, 0.5f, true);
+	}
+}
+
+void UCBossGroupHealthBarWidget::NativeDestruct()
+{
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(SyncTimerHandle);
+	}
+
+	Super::NativeDestruct();
+}
+
+void UCBossGroupHealthBarWidget::SyncEntriesTick()
+{
+	if (!EntriesBox || !EntryWidgetClass)
+	{
+		return;
+	}
+
+	const ACGameState* MatchGS = GetWorld() ? GetWorld()->GetGameState<ACGameState>() : nullptr;
+
+	// Coop 已登记 Boss 编队 → 一 Boss 一条（外部目标模式推送）
+	if (MatchGS && MatchGS->GetMatchMode() == EMatchMode::Coop && MatchGS->GetBossEnemies().Num() > 0)
+	{
+		const TArray<TObjectPtr<ACBaseEnemyCharacter>>& Bosses = MatchGS->GetBossEnemies();
+		EnsureEntryCount(Bosses.Num());
+		for (int32 Index = 0; Index < Entries.Num(); ++Index)
+		{
+			if (UCBossHealthBarWidget* Entry = Entries[Index])
+			{
+				Entry->SetExternalTarget(Bosses[Index]);
+			}
+		}
+		return;
+	}
+
+	// 回落单条：PvP 对手 / Coop 等待阶段 / 单机扫场由条目自带解析负责（与旧单血条行为一致）
+	EnsureEntryCount(1);
+	if (Entries.Num() > 0)
+	{
+		Entries[0]->ClearExternalTarget();
+	}
+}
+
+void UCBossGroupHealthBarWidget::EnsureEntryCount(int32 Count)
+{
+	for (int32 Index = Entries.Num(); Index < Count; ++Index)
+	{
+		UCBossHealthBarWidget* Entry = CreateWidget<UCBossHealthBarWidget>(GetOwningPlayer(), EntryWidgetClass);
+		if (!Entry)
+		{
+			UE_LOG(LogTemp, Error, TEXT("[CBossGroupHealthBar] 条目创建失败：%s"), *GetNameSafe(EntryWidgetClass));
+			break;
+		}
+		EntriesBox->AddChild(Entry);
+		Entries.Add(Entry);
+	}
+
+	// 收缩：移除超出数量的条目
+	for (int32 Index = Entries.Num() - 1; Index >= Count; --Index)
+	{
+		if (UCBossHealthBarWidget* Entry = Entries[Index])
+		{
+			Entry->RemoveFromParent();
+		}
+	}
+	Entries.SetNum(Count);
+}
