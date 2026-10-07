@@ -8,6 +8,7 @@
 
 class ACBaseEnemyCharacter;
 class APlayerState;
+class ULevelStreamingDynamic;
 
 /** 联机对局模式（由各模式 GameMode 在 InitGameState 写入，复制给所有客户端） */
 UENUM(BlueprintType)
@@ -80,6 +81,16 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Match")
 	float GetRegionResetCountdownTotal() const { return RegionResetCountdownTotal; }
 
+	/** 当前已进入的区域序号（驱动全端区域内容流送；-1 = 尚未进入任何区域） */
+	UFUNCTION(BlueprintPure, Category = "Match")
+	int32 GetReplicatedRegionIndex() const { return ReplicatedRegionIndex; }
+
+	/**
+	 * 指定区域的子关卡内容在本端是否就绪（GameMode 开局门禁用）：
+	 * 区域未配置子关卡（或加载失败放弃）= 就绪；已配置 = 对应流送实例 IsLevelLoaded
+	 */
+	bool IsRegionContentLoaded(int32 RegionIndex) const;
+
 	/** 本玩家是否已确认重开（结果页 UI 用；跨端可用，客户端读的是复制集合） */
 	UFUNCTION(BlueprintPure, Category = "Match")
 	bool IsRematchConfirmed(APlayerState* InPlayer) const;
@@ -106,6 +117,12 @@ public:
 	/** 清空重开确认（仅服务器）：阶段离开结果态时防御性调用 */
 	void ClearRematchConfirmations();
 
+	/**
+	 * 进入区域（仅服务器，GM 进圈判定时调用）：值变化时复制到全端。
+	 * 服务器本端直接应用流送；客户端经 OnRep_ReplicatedRegionIndex 应用
+	 */
+	void SetReplicatedRegionIndex(int32 NewIndex);
+
 	/** 阶段变化广播（服务器本端即时触发；客户端在 OnRep 时触发） */
 	UPROPERTY(BlueprintAssignable)
 	FOnMatchPhaseChanged OnMatchPhaseChanged;
@@ -131,6 +148,9 @@ protected:
 
 	UFUNCTION()
 	void OnRep_RematchConfirmedPlayers();
+
+	UFUNCTION()
+	void OnRep_ReplicatedRegionIndex();
 
 	UPROPERTY(Replicated)
 	EMatchMode MatchMode = EMatchMode::Single;
@@ -159,4 +179,18 @@ protected:
 	/** 已确认重开的玩家集合（服务器权威 → 复制全端；阶段离开结果态时清空） */
 	UPROPERTY(ReplicatedUsing = OnRep_RematchConfirmedPlayers)
 	TArray<TObjectPtr<APlayerState>> RematchConfirmedPlayers;
+
+	/** 玩家当前已进入的区域序号（GM 进圈判定时写入；客户端 OnRep 后各自流送区域内容） */
+	UPROPERTY(ReplicatedUsing = OnRep_ReplicatedRegionIndex)
+	int32 ReplicatedRegionIndex = -1;
+
+	/**
+	 * 区域内容流送（全端各自执行，服务器在 Set 时、客户端在 OnRep 时进入）：
+	 * 加载目标区域的 RegionLevel 子关卡（恒等变换、实例名 Region_N 幂等），
+	 * 卸载其余区域实例——任意时刻至多"当前进入的区域"的内容在内存
+	 */
+	void ApplyRegionStreaming(int32 RegionIndex);
+
+	/** 已加载/加载中的区域流送实例（本端本地状态；弱引用，随流送对象卸载自然失效） */
+	TMap<int32, TWeakObjectPtr<ULevelStreamingDynamic>> LoadedRegionLevels;
 };

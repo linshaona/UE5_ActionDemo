@@ -65,6 +65,9 @@ public:
 	float GetArenaRadius() const { return ArenaRadius; }
 	TSubclassOf<ACBaseEnemyCharacter> GetBossClassOverride() const { return BossClassOverride; }
 
+	/** 本区域专属内容子关卡（空 = 无独立内容；流送由 ACGameState 按进入的区域驱动） */
+	TSoftObjectPtr<UWorld> GetRegionLevel() const { return RegionLevel; }
+
 	/** 解析后的本区 Boss 编队（主 Boss + ExtraBosses 的类/位置回落；GM 生成时直接消费） */
 	TArray<FBossSpawnInfo> GetResolvedBossSpawns() const;
 
@@ -87,6 +90,14 @@ protected:
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region")
 	TSubclassOf<ACBaseEnemyCharacter> BossClassOverride;
+
+	/**
+	 * 本区域专属环境内容的子关卡（按世界坐标原地搭建，与主关卡对位；空 = 该区域无独立内容）。
+	 * 进入本区域开战区时由对局流程全端动态加载、进入其他区域时卸载（见 ACGameState::ApplyRegionStreaming）。
+	 * 区域间过渡地面、灯光、NavMeshBoundsVolume、PlayerStart 与本 Actor 本体必须留在 persistent 关卡
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region")
+	TSoftObjectPtr<UWorld> RegionLevel;
 
 	/** 附加 Boss 编队（主 Boss 之外；双 Boss 配一条，多 Boss 配多条） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region")

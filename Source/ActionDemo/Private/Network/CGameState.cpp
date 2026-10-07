@@ -4,8 +4,12 @@
 
 #include "AbilitySystemComponent.h"
 #include "Character/CBaseEnemyCharacter.h"
+#include "Engine/LevelStreaming.h"
+#include "Engine/LevelStreamingDynamic.h"
+#include "EngineUtils.h"
 #include "GameplayTags/Tags.h"
 #include "Net/UnrealNetwork.h"
+#include "Network/ACCoopRegion.h"
 
 ACGameState::ACGameState()
 {
@@ -25,6 +29,7 @@ void ACGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 	DOREPLIFETIME(ACGameState, RegionResetCountdown);
 	DOREPLIFETIME(ACGameState, RegionResetCountdownTotal);
 	DOREPLIFETIME(ACGameState, RematchConfirmedPlayers);
+	DOREPLIFETIME(ACGameState, ReplicatedRegionIndex);
 }
 
 void ACGameState::SetMatchMode(EMatchMode InMode)
@@ -171,4 +176,94 @@ void ACGameState::ClearRematchConfirmations()
 void ACGameState::OnRep_RematchConfirmedPlayers()
 {
 	OnRematchConfirmationChanged.Broadcast();
+}
+
+void ACGameState::SetReplicatedRegionIndex(int32 NewIndex)
+{
+	if (!HasAuthority() || ReplicatedRegionIndex == NewIndex)
+	{
+		return;
+	}
+	ReplicatedRegionIndex = NewIndex;
+	// OnRep 只在客户端触发，服务器本端立即应用流送
+	ApplyRegionStreaming(ReplicatedRegionIndex);
+}
+
+void ACGameState::OnRep_ReplicatedRegionIndex()
+{
+	ApplyRegionStreaming(ReplicatedRegionIndex);
+}
+
+void ACGameState::ApplyRegionStreaming(int32 RegionIndex)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	// 解析目标区域的子关卡资产：ACCoopRegion 是关卡 Actor 各端都有，按序号取第一个匹配（与 GM 缓存的排序语义一致）
+	TSoftObjectPtr<UWorld> RegionLevel;
+	for (TActorIterator<ACCoopRegion> It(World); It; ++It)
+	{
+		if (It->GetRegionIndex() == RegionIndex)
+		{
+			RegionLevel = It->GetRegionLevel();
+			break;
+		}
+	}
+
+	// 卸载其余区域的流送实例（含失效条目清理）；目标区域随后单独处理
+	for (auto It = LoadedRegionLevels.CreateIterator(); It; ++It)
+	{
+		if (It->Key == RegionIndex && It->Value.IsValid())
+		{
+			continue;
+		}
+		if (ULevelStreaming* Stale = It->Value.Get())
+		{
+			UE_LOG(LogTemp, Display, TEXT("[RegionStream] 卸载区域 %d 子关卡实例"), It->Key);
+			Stale->SetIsRequestingUnloadAndRemoval(true);
+		}
+		It.RemoveCurrent();
+	}
+
+	// 目标区域未配置子关卡 → 无内容可载（视为就绪）
+	if (RegionLevel.IsNull())
+	{
+		return;
+	}
+
+	// 幂等：本端已在加载/已加载（含加载失败被清掉后重试的路径），跳过重复加载
+	if (TWeakObjectPtr<ULevelStreamingDynamic>* Existing = LoadedRegionLevels.Find(RegionIndex);
+		Existing && Existing->IsValid())
+	{
+		return;
+	}
+
+	bool bOutSuccess = false;
+	const FString InstanceName = FString::Printf(TEXT("Region_%d"), RegionIndex);
+	// 子关卡按世界坐标原地搭建，恒等变换加载
+	ULevelStreamingDynamic* Instance = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(
+		World, RegionLevel, FTransform::Identity, bOutSuccess, InstanceName);
+	if (!bOutSuccess || !Instance)
+	{
+		UE_LOG(LogTemp, Error, TEXT("[RegionStream] 区域 %d 子关卡 %s 加载失败（开局门禁将按就绪放行）"),
+			RegionIndex, *RegionLevel.ToString());
+		return;
+	}
+
+	LoadedRegionLevels.Add(RegionIndex, Instance);
+	UE_LOG(LogTemp, Display, TEXT("[RegionStream] 区域 %d 子关卡开始异步加载（%s）"), RegionIndex, *InstanceName);
+}
+
+bool ACGameState::IsRegionContentLoaded(int32 RegionIndex) const
+{
+	// 从未登记 = 区域未配置子关卡（或加载失败已放弃），视为就绪
+	const TWeakObjectPtr<ULevelStreamingDynamic>* Entry = LoadedRegionLevels.Find(RegionIndex);
+	if (!Entry || !Entry->IsValid())
+	{
+		return true;
+	}
+	return Entry->Get()->IsLevelLoaded();
 }

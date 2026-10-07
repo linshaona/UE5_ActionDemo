@@ -121,7 +121,7 @@ void ACCoopMatchGameMode::CheckArenaEnter()
 
 	PushRegionResetCountdown();
 
-	const ACGameState* MatchGS = GetMatchState();
+	ACGameState* MatchGS = GetMatchState();
 	if (!MatchGS || MatchGS->GetMatchPhase() != EMatchPhase::WaitingForPlayers)
 	{
 		return;
@@ -167,6 +167,13 @@ void ACCoopMatchGameMode::CheckArenaEnter()
 
 	if (AlivePlayers > 0)
 	{
+		// 进入驱动区域内容流送：先推索引（服务器本端立即应用，客户端经 OnRep 各自加载/卸载），
+		// 本端等区域子关卡加载完成再开局（未配置子关卡视为就绪直通）
+		MatchGS->SetReplicatedRegionIndex(CurrentRegionIndex);
+		if (!MatchGS->IsRegionContentLoaded(CurrentRegionIndex))
+		{
+			return; // 区域内容加载中，下个 0.5s 判定周期再查
+		}
 		UE_LOG(LogTemp, Display, TEXT("[Coop] 全员进入区域 %d 开战区，自动开局"), CurrentRegionIndex);
 		BeginMatch();
 	}

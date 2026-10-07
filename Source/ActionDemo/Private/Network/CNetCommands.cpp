@@ -13,10 +13,13 @@
 #include "GameplayTags/Tags.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
+#include "Network/ACCoopRegion.h"
 #include "Network/CGameInstance.h"
 #include "Network/CGameState.h"
 #include "Network/CMatchGameMode.h"
 #include "Player/CPlayerState.h"
+#include "EngineUtils.h"
+#include "GameFramework/Pawn.h"
 
 namespace
 {
@@ -321,6 +324,47 @@ void FCNetCommands::KillAllPlayers(const TArray<FString>& Args, UWorld* World)
 	}
 }
 
+void FCNetCommands::GotoRegion(const TArray<FString>& Args, UWorld* World)
+{
+	// 服务器命令：把所有玩家的 pawn 传送到指定区域圈心——区域内容流送（进圈加载/旧区卸载）的测试手段，免去手动跑图
+	if (!World || !World->GetAuthGameMode())
+	{
+		UE_LOG(LogCNet, Warning, TEXT("[Net] GotoRegion 失败：仅服务器（房主窗口）可用"));
+		return;
+	}
+
+	const int32 RegionIndex = Args.Num() > 0 ? FCString::Atoi(*Args[0]) : 0;
+	ACCoopRegion* Target = nullptr;
+	for (TActorIterator<ACCoopRegion> It(World); It; ++It)
+	{
+		if (It->GetRegionIndex() == RegionIndex)
+		{
+			Target = *It;
+			break;
+		}
+	}
+	if (!Target)
+	{
+		UE_LOG(LogCNet, Warning, TEXT("[Net] GotoRegion 失败：地图中没有序号为 %d 的 ACCoopRegion"), RegionIndex);
+		return;
+	}
+
+	int32 Teleported = 0;
+	const FVector Center = Target->GetArenaCenter();
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		APawn* Pawn = It->Get() ? It->Get()->GetPawn() : nullptr;
+		if (!Pawn)
+		{
+			continue;
+		}
+		// 抬高 150cm 无扫描直传（胶囊落地由重力接管），避免与地面/演出残骸卡碰撞
+		Pawn->SetActorLocation(Center + FVector(0.0f, 0.0f, 150.0f), false);
+		++Teleported;
+	}
+	UE_LOG(LogCNet, Display, TEXT("[Net] 已把 %d 个玩家传送到区域 %d 圈心 %s"), Teleported, RegionIndex, *Center.ToString());
+}
+
 void FCNetCommands::BossDistantATK(const TArray<FString>& Args, UWorld* World)
 {
 	// 服务器命令：触发 Boss 突进拉近技——验证 Root Motion Source 位移/距离门禁，不依赖行为树
@@ -401,4 +445,9 @@ namespace
 		TEXT("ActionDemo.KillPlayers"),
 		TEXT("调试：全队倒下（区域失败提示/检查点重置的提前测试）"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&FCNetCommands::KillAllPlayers));
+
+	FAutoConsoleCommandWithWorldAndArgs GCmdGotoRegion(
+		TEXT("ActionDemo.GotoRegion"),
+		TEXT("调试：把所有玩家传送到指定区域圈心（测区域内容流送）：ActionDemo.GotoRegion <区域序号>"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&FCNetCommands::GotoRegion));
 }
