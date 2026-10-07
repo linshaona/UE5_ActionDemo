@@ -9,6 +9,7 @@
 
 class UAbilitySystemComponent;
 class ACPlayerCharacter;
+class UCBossGroupHealthBarWidget;
 class UCAttributeWidget;
 
 /**
@@ -86,6 +87,9 @@ protected:
 	/** CD 倒计时每帧/定时器 Tick 回调 */
 	void UpdateWaveAttackCooldownTimer();
 
+	/** 构造时把树内旧的单条 Boss 血条（UCBossHealthBarWidget 实例）原位替换为 BossGroupBarClass 容器 */
+	void SwapBossBarForGroupContainer();
+
 protected:
 	UPROPERTY(BlueprintReadOnly, Category = "UI")
 	TWeakObjectPtr<AActor> AvatarActor;
@@ -95,6 +99,10 @@ protected:
 
 	UPROPERTY(BlueprintReadOnly, Category = "UI")
 	TArray<TObjectPtr<UCAttributeWidget>> RegisteredAttributeWidgets;
+
+	/** 底部 Boss 血条容器 WBP（以 UCBossGroupHealthBarWidget 为父类）；空 = 保留旧单条血条不替换 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "UI|Boss")
+	TSubclassOf<UCBossGroupHealthBarWidget> BossGroupBarClass;
 
 private:
 	/** 冷却标签监听句柄 */

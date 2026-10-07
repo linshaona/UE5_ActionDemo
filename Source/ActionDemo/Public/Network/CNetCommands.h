@@ -21,7 +21,7 @@ class UWorld;
  *   ActionDemo.StopHost                    —— 房主结束联机回单机当前地图（客户端被断开）
  *
  * 调试（提前测试区域循环，不依赖真实 Boss 数值；均为服务器命令，走正常死亡管线）：
- *   ActionDemo.KillBoss                    —— 秒杀当前区域 Boss（测通关推进/下一检查点复活）
+ *   ActionDemo.KillBoss [序号]             —— 秒杀当前区域 Boss（缺省整队全杀测通关推进；带 1 起始序号只杀一只，测减员狂暴）
  *   ActionDemo.KillPlayers                 —— 全队倒下（测区域失败提示/检查点重置）
  *   ActionDemo.BossDistantATK [P1|P2]      —— 触发 Boss 突进拉近技（测 Root Motion Source 位移/距离门禁）
  *

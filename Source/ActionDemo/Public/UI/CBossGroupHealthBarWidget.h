@@ -27,6 +27,7 @@ class ACTIONDEMO_API UCBossGroupHealthBarWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
+	virtual void NativeOnInitialized() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 

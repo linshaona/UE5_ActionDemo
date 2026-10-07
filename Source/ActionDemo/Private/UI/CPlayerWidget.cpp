@@ -2,10 +2,13 @@
 
 #include "UI/CPlayerWidget.h"
 #include "UI/CAttributeWidget.h"
+#include "UI/CBossGroupHealthBarWidget.h"
+#include "UI/CBossHealthBarWidget.h"
 #include "UI/CPotionCountWidget.h"
 #include "AbilitySystemComponent.h"
 #include "Character/CPlayerCharacter.h"
 #include "Components/CCombatComponent.h"
+#include "Components/PanelWidget.h"
 #include "Blueprint/WidgetTree.h"
 #include "GameFramework/Pawn.h"
 #include "GameplayTags/Tags.h"
@@ -15,6 +18,66 @@
 void UCPlayerWidget::NativeConstruct()
 {
 	Super::NativeConstruct();
+
+	// Boss 血条容器化：WBP_PlayerHUD 里仍摆着旧的单条自驱动血条，构造时原位换成编队容器
+	SwapBossBarForGroupContainer();
+}
+
+void UCPlayerWidget::SwapBossBarForGroupContainer()
+{
+	if (!BossGroupBarClass || !WidgetTree)
+	{
+		return;
+	}
+
+	// 找树内旧的单条 Boss 血条（原 WBP_PlayerHUD 摆的那张 UCBossHealthBarWidget 实例）
+	UCBossHealthBarWidget* OldBar = nullptr;
+	TArray<UWidget*> AllWidgets;
+	WidgetTree->GetAllWidgets(AllWidgets);
+	for (UWidget* Widget : AllWidgets)
+	{
+		if ((OldBar = Cast<UCBossHealthBarWidget>(Widget)) != nullptr)
+		{
+			break;
+		}
+	}
+	if (!OldBar)
+	{
+		return;
+	}
+
+	UPanelWidget* Parent = OldBar->GetParent();
+	UPanelSlot* OldSlot = OldBar->Slot;
+	if (!Parent || !OldSlot)
+	{
+		return;
+	}
+	const int32 OldIndex = Parent->GetChildIndex(OldBar);
+
+	UCBossGroupHealthBarWidget* GroupBar = CreateWidget<UCBossGroupHealthBarWidget>(GetOwningPlayer(), BossGroupBarClass);
+	if (!GroupBar)
+	{
+		UE_LOG(LogTemp, Error, TEXT("[CPlayerWidget] Boss 血条容器创建失败：%s"), *GetNameSafe(BossGroupBarClass));
+		return;
+	}
+
+	// 原位替换：同槽位索引插入；同类型槽位则复制布局属性（锚点/对齐/尺寸等）
+	Parent->RemoveChild(OldBar);
+	Parent->InsertChildAt(OldIndex, GroupBar);
+	if (GroupBar->Slot && GroupBar->Slot->GetClass() == OldSlot->GetClass())
+	{
+		for (TFieldIterator<FProperty> PropIt(OldSlot->GetClass()); PropIt; ++PropIt)
+		{
+			// Parent/Content 是 Instanced 指针，绝不能随布局复制带过去
+			if (PropIt->HasAnyPropertyFlags(CPF_Transient | CPF_DuplicateTransient | CPF_SaveGame | CPF_PersistentInstance | CPF_InstancedReference))
+			{
+				continue;
+			}
+			PropIt->CopyCompleteValue_InContainer(GroupBar->Slot, PropIt->ContainerPtrToValuePtr<void>(OldSlot));
+		}
+	}
+
+	// 旧单条移除后自驱动轮询随 NativeDestruct 停止；单机/PvP 下容器自身回落单条，行为不变
 }
 
 void UCPlayerWidget::NativeDestruct()

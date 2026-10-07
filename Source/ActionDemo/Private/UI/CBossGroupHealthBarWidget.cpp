@@ -2,10 +2,34 @@
 
 #include "UI/CBossGroupHealthBarWidget.h"
 
+#include "Blueprint/WidgetTree.h"
 #include "Components/PanelWidget.h"
+#include "Components/VerticalBox.h"
 #include "Network/CGameState.h"
 #include "TimerManager.h"
 #include "UI/CBossHealthBarWidget.h"
+
+void UCBossGroupHealthBarWidget::NativeOnInitialized()
+{
+	Super::NativeOnInitialized();
+
+	if (EntriesBox)
+	{
+		return;
+	}
+
+	// 兜底：WBP 缺省 EntriesBox（BindWidgetOptional 绑不上）时动态重建根。
+	// WBP_BossGroupBar 由旧血条 WBP 复制而来，设计器树根是旧血条控件——
+	// 在 Slate 构建前把根整体替换为动态 VerticalBox，旧根随之失引被 GC。
+	// 动态控件命名 EntriesBox：此后 WBP 若真摆了同名面板，设计时摆件优先绑定生效。
+	if (WidgetTree)
+	{
+		UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), FName("EntriesBox"));
+		WidgetTree->RootWidget = Box;
+		EntriesBox = Box;
+		UE_LOG(LogTemp, Warning, TEXT("[CBossGroupHealthBar] WBP 缺少 EntriesBox 面板，已动态重建根 VerticalBox"));
+	}
+}
 
 void UCBossGroupHealthBarWidget::NativeConstruct()
 {

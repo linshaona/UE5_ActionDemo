@@ -255,7 +255,8 @@ void FCNetCommands::StopHost(const TArray<FString>& Args, UWorld* World)
 
 void FCNetCommands::KillBoss(const TArray<FString>& Args, UWorld* World)
 {
-	// 服务器命令：秒杀当前区域的整个 Boss 编队——区域通关/推进/检查点复活的提前测试，不依赖真实 Boss 数值
+	// 服务器命令：秒杀当前区域 Boss——区域通关/推进/检查点复活的提前测试，不依赖真实 Boss 数值。
+	// 不带参秒杀整个编队；带 1 起始序号（如 ActionDemo.KillBoss 1）只杀对应那一只，测减员狂暴等单只死亡联动
 	const ACGameState* MatchGS = World ? World->GetGameState<ACGameState>() : nullptr;
 	if (!MatchGS || MatchGS->GetBossEnemies().Num() == 0)
 	{
@@ -263,9 +264,27 @@ void FCNetCommands::KillBoss(const TArray<FString>& Args, UWorld* World)
 		return;
 	}
 
-	for (const TObjectPtr<ACBaseEnemyCharacter>& BossPtr : MatchGS->GetBossEnemies())
+	const TArray<TObjectPtr<ACBaseEnemyCharacter>>& Bosses = MatchGS->GetBossEnemies();
+	int32 OnlyIndex = INDEX_NONE;
+	if (Args.Num() > 0)
 	{
-		ACBaseEnemyCharacter* Boss = BossPtr.Get();
+		OnlyIndex = FCString::Atoi(*Args[0]) - 1;
+		if (OnlyIndex < 0 || OnlyIndex >= Bosses.Num())
+		{
+			UE_LOG(LogCNet, Warning, TEXT("[Net] KillBoss 失败：序号 %s 越界（当前编队 %d 只，按生成顺序 1 起始）"),
+				*Args[0], Bosses.Num());
+			return;
+		}
+	}
+
+	for (int32 i = 0; i < Bosses.Num(); ++i)
+	{
+		if (OnlyIndex != INDEX_NONE && i != OnlyIndex)
+		{
+			continue;
+		}
+
+		ACBaseEnemyCharacter* Boss = Bosses[i].Get();
 		UAbilitySystemComponent* ASC = Boss ? Boss->GetAbilitySystemComponent() : nullptr;
 		if (ASC && !ASC->HasMatchingGameplayTag(CTags::Status::Dead))
 		{
