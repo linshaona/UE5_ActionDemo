@@ -10,7 +10,7 @@ class ACBaseEnemyCharacter;
 class APlayerState;
 class ULevelStreamingDynamic;
 
-/** 联机对局模式（由各模式 GameMode 在 InitGameState 写入，复制给所有客户端） */
+/** 对局模式（Single/Coop/PvP；由 GameMode 在 InitGameState 写入，复制给所有客户端） */
 UENUM(BlueprintType)
 enum class EMatchMode : uint8
 {
@@ -28,7 +28,8 @@ enum class EMatchPhase : uint8
 	InProgress,        // 战斗进行中
 	CoopVictory,       // 协作：Boss 被讨伐
 	CoopDefeat,        // 协作：全队倒地
-	PvpFinished        // PvP：一方倒地（胜者见 WinnerPlayerState，空为同归于尽）
+	PvpFinished,       // PvP：一方倒地（胜者见 WinnerPlayerState，空为同归于尽）
+	SingleVictory      // 单机：最终区域通关（暂无专属结算页，追加在枚举尾部避免影响已有资产）
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMatchPhaseChanged, EMatchPhase, NewPhase);
@@ -65,7 +66,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Match")
 	APlayerState* GetWinnerPlayerState() const { return WinnerPlayerState; }
 
-	/** 协作模式本区域的 Boss 编队（HUD 血条容器逐只读取复制属性；未生成/非协作为空）。纯 C++ 接口（TObjectPtr 数组不能暴露给蓝图） */
+	/** 本区域登记的 Boss 编队（HUD 血条容器逐只读取复制属性；未认领时为空）。纯 C++ 接口（TObjectPtr 数组不能暴露给蓝图） */
 	const TArray<TObjectPtr<ACBaseEnemyCharacter>>& GetBossEnemies() const { return BossEnemies; }
 
 	/** 兼容旧单 Boss 语义：返回第一只未挂 Status.Dead 的编队成员，全灭/无 ASC 退回首只 */
@@ -123,6 +124,12 @@ public:
 	 */
 	void SetReplicatedRegionIndex(int32 NewIndex);
 
+	/**
+	 * 重载当前区域子关卡（仅服务器发起）：服务端立即卸载并重新加载；
+	 * 客户端经可靠 multicast 执行同一操作，用于恢复全部预置敌人
+	 */
+	void ReloadRegion(int32 RegionIndex);
+
 	/** 阶段变化广播（服务器本端即时触发；客户端在 OnRep 时触发） */
 	UPROPERTY(BlueprintAssignable)
 	FOnMatchPhaseChanged OnMatchPhaseChanged;
@@ -152,6 +159,7 @@ protected:
 	UFUNCTION()
 	void OnRep_ReplicatedRegionIndex();
 
+
 	UPROPERTY(Replicated)
 	EMatchMode MatchMode = EMatchMode::Single;
 
@@ -161,7 +169,7 @@ protected:
 	UPROPERTY(Replicated)
 	TObjectPtr<APlayerState> WinnerPlayerState;
 
-	/** 本区域 Boss 编队（生成时整体登记，区域通关/重置时清空；顺序与 HUD 血条条目一一对应） */
+	/** 本区域 Boss 编队（认领时整体登记，区域通关/重置时清空；顺序与 HUD 血条条目一一对应） */
 	UPROPERTY(Replicated)
 	TArray<TObjectPtr<ACBaseEnemyCharacter>> BossEnemies;
 
@@ -184,12 +192,21 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_ReplicatedRegionIndex)
 	int32 ReplicatedRegionIndex = -1;
 
+	/** 区域重载代数：仅用于生成唯一流送实例名，不复制（触发时机由 multicast 显式下发） */
+	int32 RegionReloadSerial = 0;
+
 	/**
 	 * 区域内容流送（全端各自执行，服务器在 Set 时、客户端在 OnRep 时进入）：
 	 * 加载目标区域的 RegionLevel 子关卡（恒等变换、实例名 Region_N 幂等），
 	 * 卸载其余区域实例——任意时刻至多"当前进入的区域"的内容在内存
 	 */
 	void ApplyRegionStreaming(int32 RegionIndex);
+
+	/** 本端卸载并重新加载指定区域；Serial 只用于生成唯一流送实例名，防止旧实例尚未移除时命名冲突 */
+	void ReloadRegionLocal(int32 RegionIndex, int32 Serial);
+
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastReloadRegion(int32 RegionIndex, int32 Serial);
 
 	/** 已加载/加载中的区域流送实例（本端本地状态；弱引用，随流送对象卸载自然失效） */
 	TMap<int32, TWeakObjectPtr<ULevelStreamingDynamic>> LoadedRegionLevels;

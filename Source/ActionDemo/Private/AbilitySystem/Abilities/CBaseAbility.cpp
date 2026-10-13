@@ -38,7 +38,8 @@ bool UCBaseAbility::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, 
 	if (ActorInfo && ActorInfo->AbilitySystemComponent.IsValid()
 		&& !GetAssetTags().HasTagExact(CTags::Status::Dead)
 		&& (ActorInfo->AbilitySystemComponent->HasMatchingGameplayTag(CTags::Status::Dead)
-			|| ActorInfo->AbilitySystemComponent->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown)))
+			|| ActorInfo->AbilitySystemComponent->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown)
+			|| ActorInfo->AbilitySystemComponent->HasMatchingGameplayTag(CTags::Status::AwaitBattle)))
 	{
 		return false;
 	}

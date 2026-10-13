@@ -7,6 +7,7 @@ namespace CTags
 	{
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Alive,"CTags.Status.Alive","Alive Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dead,"CTags.Status.Dead","Dead Tag");
+		UE_DEFINE_GAMEPLAY_TAG_COMMENT(AwaitBattle,"CTags.Status.AwaitBattle","Await Battle Tag (pre-placed region enemy: AI / ability / damage are frozen until combat starts)");
 	}
 
 	namespace Abilities

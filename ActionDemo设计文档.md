@@ -299,29 +299,31 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 
 ### 13.1 联机底座
 
-- **GameMode 继承架构**(coop = single 完整玩法 + 联机扩展,非平行分支):`ACGameMode`(single 基类,BP_Gamemode 直接继承,持有死亡/复活策略默认值)→ `ACMatchGameMode`(Abstract 联机扩展层:GS 复制对局状态/PreLogin 限人数/PostLogin 分队/BeginMatch 倒计时/死亡监听/重开旅行)→ `ACCoopMatchGameMode`(区域/编队/狂暴/检查点复活)/`ACPvPMatchGameMode`;角色/UI 层模式判据一律 `UCGameFunctionLibrary::GetMatchMode`(无 ACGameState 即 Single),**禁止 NetMode 判据**(listen server 上拓扑≠模式);
+- **GameMode 继承架构**(coop = single 完整玩法 + 联机扩展,非平行分支):`ACGameMode`(single 基类,BP_Gamemode 直接继承,统一挂 `ACGameState`、持有区域流程/预置敌人认领/死亡复活策略)→ `ACMatchGameMode`(Abstract 联机扩展层:PreLogin 限人数/PostLogin 分队/重开旅行)→ `ACCoopMatchGameMode`(人数血量缩放/减员狂暴/全灭重置延迟)/`ACPvPMatchGameMode`;角色/UI 层模式判据一律 `UCGameFunctionLibrary::GetMatchMode`(无 ACGameState 时兜底 Single),**禁止 NetMode 判据**(listen server 上拓扑≠模式);
 - Listen Server + 直连 IP,端口 7777(自定义端口须覆写 `FURL::UrlConfig.DefaultPort`——**UE 不消费 URL 的 ?port=**);
-- `CNetCommands`:控制台命令建房(`ActionDemo.HostCoop/HostPvP [地图] [端口]`、`ActionDemo.Join <IP>`、`BeginMatch/RestartMatch/StopHost`、调试 `KillBoss/KillPlayers/GotoRegion`(传送玩家到指定区域圈心,测区域流送)——KillBoss/KillPlayers 血量置 0 后**显式派发 Dead 事件**,直写属性绕过 PostGameplayEffectExecute 不会触发 GA_Dead);
+- `CNetCommands`:控制台命令建房(`ActionDemo.HostCoop/HostPvP [地图] [端口]`、`ActionDemo.Join <IP>`、`BeginMatch/RestartMatch/StopHost`、调试 `KillBoss/KillPlayers/GotoRegion`(传送玩家到指定区域圈心,测区域流送)——KillBoss/KillPlayers 血量置 0 后**显式派发 Dead 事件**,直写属性绕过 PostGameplayEffectExecute 不会触发 GA_Dead;Single 也挂 `ACGameState`,Boss 登记路径同样可用;
 - `CGameInstance`:加入生命周期(10s 超时兜底)+ 断线自动回主菜单;`ACGameState`(NetUpdateFrequency=10):MatchMode/MatchPhase/Winner/Boss/倒计时/重开确认/ReplicatedRegionIndex,委托驱动 UI。
 
 ### 13.2 对局流程
 
 ```
 建房/加入 → WaitingForPlayers(加入顺序命名 Player1..N,自动分队)
-  → BeginMatch(控制台/满员自动/Coop 全员进圈自动:先推 GS.ReplicatedRegionIndex 驱动全端流送,
-    区域子关卡加载完成后才进入倒计时)→ Countdown(5s)
-  → InProgress → CoopVictory / CoopDefeat / PvpFinished
+  → 区域进圈门禁(Single=本地玩家,Coop=全员;先推 GS.ReplicatedRegionIndex 驱动全端流送,
+    子关卡加载完成后认领预置敌人并挂 `Status.AwaitBattle`)→ BeginMatch → Countdown(5s)
+  → InProgress → CoopVictory / CoopDefeat / PvpFinished / SingleVictory
 重开两条路:房主 RestartMatch;或结果页全员确认(AddRematchConfirmation→全员确认→自动旅行)
 ```
 
 ### 13.3 Coop(4 人,多区域检查点制)
 
-- **ACCoopRegion** 关卡 Actor:RegionIndex、开战圈半径(默认 900)、BossClassOverride、ExtraBosses(附加 Boss 编队,类空回落主类/偏移零向量沿主生成点横向 ±500 自动排开)、BossSpawnPoint(+600)/RevivePoint(-600)子组件(EditorOnly 可视化,PIE 调试圈含附加生成点)、RegionLevel(区域专属内容子关卡);无区域时用 BossSpawn 标签出生点合成单区域;
+- **ACCoopRegion** 关卡 Actor:RegionIndex、开战圈半径(默认 900)、EnemyClaimRadius(默认 1800,persistent 摆放兜底)、BossSpawnPoint(+600)/RevivePoint(-600)子组件(EditorOnly 可视化)、RegionLevel(区域专属内容子关卡,敌人应预置其中);旧的 BossClassOverride/ExtraBosses 动态生成配置保留为兼容字段,新流程不再消费;
 - **区域内容按需流送**(进入才加载,离开卸载):`RegionLevel` 子关卡**按世界坐标原地搭建**(加载恒等变换,空 = 无独立内容直通)——全员进入区域 N 开战圈时 GM 推 `GS.ReplicatedRegionIndex`(服务器权威复制;GameMode 仅服务器存在,流送必须全端各自执行),各端 `ApplyRegionStreaming` 加载实例 `Region_N`/`SetIsRequestingUnloadAndRemoval` 卸载其余(任意时刻至多当前区域内容在内存);**加载完成前不开局倒计时**(`IsRegionContentLoaded` 门禁,未配置/加载失败视为就绪防卡死);中途加入客户端经 OnRep 自动补载;区域失败重置不改流送(索引没变)。区域间过渡地面/灯光/NavMeshBoundsVolume/PlayerStart/区域标记本体必须留 persistent;
-- 等待阶段**全员进开战圈**才自动开局(倒下者被等待);StartCombat 生成 Boss 编队(每只血量 = 基础 ×(1+(N-1)×0.5)×Mul^(只数-1),PerBossHealthScaleMul 防总血量随只数翻倍);幂等用 bRegionBossSpawned 标志(不以 GS 登记判幂等,防上一区尸体引用跨 GC 窗口误挡下一区);
-- **编队全灭** → 非最终区:死亡队友本区复活点归队、推进下一区;最终区:CoopVictory;**减员狂暴**:PartnerEnrageGE(可为空)在编队减员时对存活搭档施加,表现走 GE 通用 GameplayCue 通道;
+- 等待阶段**可参战玩家全在开战圈**才自动开局(Single=本地玩家,Coop=全员;倒下者被等待)。GM 只按子关卡包名/`Region_N` Actor 标签/认领半径扫描并**认领预置敌人**,不再 `SpawnActor`;认领后挂 `Status.AwaitBattle` 冻结 AI、移动、技能与伤害,StartCombat 统一解除;
+- **预置敌人归档到 RegionLevel 子关卡**:Level0 的 Region0_Env/Region1_Env 各预置两只 Boris,并打 `Region_0`/`Region_1` Actor 标签;persistent 关卡不放会被认领的敌人;
+- Coop 在共享认领流程上补 Boss 策略:每只血量 = 基础 ×(1+(玩家数-1)×0.5)×Mul^(Boss只数-1),PerBossHealthScaleMul 防总血量随只数翻倍;
+- **区域敌人全灭** → 非最终区:死亡队友本区复活点归队、推进下一区;最终区:Single→SingleVictory,Coop→CoopVictory;**减员狂暴**:PartnerEnrageGE(可为空)在 Boss 减员时对存活搭档施加,表现走 GE 通用 GameplayCue 通道;
 - 区域通关/重置统一清 GS BossEnemies 登记(登记为数组,与 HUD 血条条目一一对应;GetBossEnemy 兼容返回首只存活者);
-- **CoopDefeat 不是终局**:全灭 → 2s 区域重置倒计时(广播 UI)→ Boss 消散 + 全队检查点复活(沿复活点 160cm 间距展开防胶囊挤飞)→ 回等待阶段;
+- **CoopDefeat 不是终局**:Coop 全灭 → 2s 区域重置倒计时(广播 UI)→ 卸载并重载当前 RegionLevel(恢复全部预置敌人)→ 重新认领并挂待战 → 全队检查点复活(沿复活点 160cm 间距展开防胶囊挤飞)→ 回等待阶段;Single 由死亡 UI 倒计时结束后触发同一重载流程;
 - **复活永不销毁重建角色**(重建会丢一次性 ASC 初始化广播);已旁观者重新 Possess。
 
 ### 13.4 PvP(2 人)
@@ -333,7 +335,7 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 ## 14. 队伍与伤害过滤
 
 - `GetActorTeamId`:带 EnemyTag → 1(敌人恒 1 队);玩家 → PlayerState::TeamId(Coop 全员 0,PvP 0/1);
-- `CanDamage`:Single 模式放行(保单机);双方 TeamId 有效时**仅跨队可伤** → Coop 无友伤、PvP 跨队互伤;
+- `CanDamage`:待战(`Status.AwaitBattle`)来源/目标一律拒绝;Single 队伍过滤放行;双方 TeamId 有效时**仅跨队可伤** → Coop 无友伤、PvP 跨队互伤;
 - 锁定候选:玩家位置 ECC_Enemy 球形 Overlap → 候选 = 带 EnemyTag 的 Actor 或 PvP 下 CanDamage 通过的敌方玩家 → 屏幕内 + 可见性射线。
 
 ---
@@ -346,14 +348,14 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 |---|---|
 | CPlayerWidget | 玩家 HUD 伞容器,自动发现并注入所有嵌入的属性条/药水控件 |
 | CEnemyHealthBarWidget | 敌人头顶血条(宿主推送初始化);可选 PoiseBar;死亡自动隐藏 |
-| CBossHealthBarWidget | HUD 底部目标血条条目:自驱动 0.5s 三级解析(PvP 对手 → Coop 读 GS 登记 → 单机扫场);支持容器推送模式(SetExternalTarget 跳过自解析) |
+| CBossHealthBarWidget | HUD 底部目标血条条目:自驱动 0.5s 三级解析(PvP 对手 → Single/Coop 读 GS 登记 → 旧地图无登记时扫场兜底);支持容器推送模式(SetExternalTarget 跳过自解析) |
 | CBossGroupHealthBarWidget | Boss 血条容器:0.5s 把 GS.BossEnemies 编队同步成条目列(一 Boss 一条,双 Boss 两条);未登记/PvP 回落单条由条目自解析 |
 | CLockOnReticleWidget | 纯 C++ NativePaint 画呼吸圈(无贴图);Screen 空间挂在**目标**身上,遮挡靠深度测试,仅锁定者可见 |
 | CMatchOverlayWidget | **纯 C++ 构建控件树**(无需 WBP);对局阶段/倒计时;单机返回空文本 |
 | CTeamListWidget / CTeammateRowWidget | Coop 队友列表:0.5s 轮询 GS PlayerArray 做行增删,行内血量/倒下事件驱动 |
 | CPotionCountWidget | 数据源=PlayerState 药水委托(非 ASC 属性) |
-| CDeathWidgetSingle / Multi | 单人=复活按钮(倒计时读 `ACGameMode::GetRespawnCountdown`,复活调 GM `RequestPlayerRespawn` 回出生点);多人=旁观入口 HUD;**注意:当前 WBP_PlayerHUD 死亡控件位接的是 Multi(单机也一样),要单机复活按钮需把 HUD 的死亡控件类换成 Single** |
-| CMatchResultWidget 及子类 | 结果基类管输入接管(防 UIOnly 跨旅行残留冻结);CoopDefeat 显示区域重置倒计时;PvP 重开=双方确认流 |
+| CDeathWidgetSingle / Multi | 单人=复活按钮(倒计时读 `ACGameMode::GetRespawnCountdown`,复活调 GM `RequestPlayerRespawn` 重载当前区域并回检查点;无区域旧图回出生点);多人=旁观入口 HUD;两者按 MatchMode 分支显示 |
+| CMatchResultWidget 及子类 | 结果基类管输入接管(防 UIOnly 跨旅行残留冻结);CoopResult 仅在 MatchMode==Coop 时响应 CoopDefeat/CoopVictory;Single 的临时 CoopDefeat 重置态与 SingleVictory 不弹 Coop 结算页;PvP 重开=双方确认流 |
 | CSettingsWidget | 读写 `UCGameUserSettings`(灵敏度 0.1~3.0、锁定转向 1~10、音量分离、帧率上限默认 60、VSync 等),持久化到 Saved/Config |
 
 ---

@@ -1,23 +1,27 @@
-﻿// make by linshao
+// make by linshao
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "GameplayTagContainer.h"
+#include "Network/CGameState.h"
+#include "UObject/ObjectKey.h"
 #include "CGameMode.generated.h"
 
+class ACBaseEnemyCharacter;
+class ACBossEnemy;
+class ACCoopRegion;
+class ACPlayerState;
+class AController;
 class APlayerController;
 
 /**
- * 单机模式基类（BP_Gamemode）：ACGameMode + 角色层 = single 的完整玩法。
+ * 单机基类，同时也是区域作战流程基类。
  *
- * 联机对局（ACMatchGameMode → coop/PvP）在本类之上做"扩展"而非平行分支：
- * - 死亡/复活策略以虚函数默认值挂在基类：GetRespawnCountdown / RequestPlayerRespawn。
- *   单机默认 = SingleRespawnDelay 倒计时后回出生点复活；联机对局在 ACMatchGameMode 覆盖为
- *   "由对局逻辑接管"（coop=全倒区域重置/检查点复活，PvP=延迟判定），死亡 UI 与角色层不持任何策略。
- * - 角色/UI 层禁止 GetNetMode 判据：统一走 UCGameFunctionLibrary::GetMatchMode
- *   （无 ACGameState 或 Single = 单机；其余 = 联机对局）。
- * - 区域/Boss 编队/狂暴等 coop 玩法全部在 ACCoopMatchGameMode，不回灌本类。
+ * single = 完整玩法：ACGameState + 区域收集/进圈/流送/预置敌人认领/检查点复活。
+ * 联机对局在其上扩展：CMatchGameMode 负责人数/队伍/重开，Coop 复用区域流程并补人数缩放与狂暴，
+ * PvP 不使用区域流程。
  */
 UCLASS()
 class ACTIONDEMO_API ACGameMode : public AGameModeBase
@@ -25,16 +29,107 @@ class ACTIONDEMO_API ACGameMode : public AGameModeBase
 	GENERATED_BODY()
 
 public:
-	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+	ACGameMode();
 
-	/** 死亡 UI 的复活倒计时取值（策略在 GameMode，角色只广播）：基类默认 = 单机复活倒计时；联机对局覆盖为 0 */
+	virtual void InitGameState() override;
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+	virtual void PostLogin(APlayerController* NewPlayer) override;
+	virtual void Logout(AController* Exiting) override;
+
+	/** 死亡 UI 的复活倒计时取值：single 默认倒计时后进入区域重置/检查点复活；联机对局覆盖为 0 */
 	virtual float GetRespawnCountdown(const APlayerController* ForPC) const;
 
-	/** 复活请求（死亡 UI 触发）：基类默认 = 单机复活（回出生点）；联机对局覆盖拒绝——复活由对局逻辑负责 */
+	/** Single 复活请求：进入当前区域重载；无区域流程时保留旧的出生点复活 */
 	virtual bool RequestPlayerRespawn(APlayerController* ForPC);
 
+	/** 进入当前区域开战圈并完成内容加载/敌人认领后，自动进入倒计时 */
+	UFUNCTION(BlueprintCallable, Category = "Region")
+	virtual void BeginMatch();
+
 protected:
-	/** 单机复活倒计时秒数（联机对局不使用；BP_Gamemode 可配） */
+	virtual EMatchMode GetMatchMode() const { return EMatchMode::Single; }
+	virtual bool UsesRegionFlow() const { return GetMatchMode() != EMatchMode::PvP; }
+
+	/** 区域内所有可参战玩家是否都进入开战圈（single 实际等价于本地单玩家） */
+	bool AreArenaPlayersReady() const;
+
+	/** 全灭到区域重置的等待时长：single 由死亡 UI 倒计时后触发，默认 0；coop 覆写为 2s */
+	virtual float GetRegionResetDelay() const { return 0.0f; }
+
+	/** 玩家死亡的模式差异入口：Single 不自动重置，等待死亡 UI 请求；Coop 全灭自动重置 */
+	virtual void HandlePlayerDeath(ACPlayerState* DeadPlayer);
+
+	/** 区域预置敌人认领完成后的模式扩展点（Coop：Boss 人数血量缩放） */
+	virtual void HandleRegionEnemiesClaimed(const TArray<ACBaseEnemyCharacter*>& Enemies, const TArray<ACBossEnemy*>& Bosses) {}
+
+	/** 区域敌人死亡后的模式扩展点（Coop：Boss 减员狂暴） */
+	virtual void HandleRegionEnemyDied(ACBaseEnemyCharacter* DeadEnemy, bool bBoss) {}
+
+	/** 倒计时结束：解除待战并进入战斗 */
+	UFUNCTION(BlueprintCallable, Category = "Region")
+	virtual void StartCombat();
+
+	/** 结束对局并广播结果（幂等） */
+	void FinishMatch(EMatchPhase ResultPhase, APlayerState* Winner = nullptr);
+
+	bool AreAllPlayersDead() const;
+	ACGameState* GetMatchState() const;
+
+	/** Single 死亡 UI 倒计时秒数；到点后请求重载当前区域并回检查点 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Single")
 	float SingleRespawnDelay{5.0f};
+
+	/** 区域进入倒计时时长（秒） */
+	UPROPERTY(EditDefaultsOnly, Category = "Region")
+	float CountdownDuration = 5.0f;
+
+private:
+	struct FRegionInfo
+	{
+		TWeakObjectPtr<ACCoopRegion> Region;
+		FVector ArenaCenter = FVector::ZeroVector;
+		float ArenaRadius = 900.0f;
+		FTransform ReviveSpawn = FTransform::Identity;
+	};
+
+	struct FRegionEnemyBinding
+	{
+		TWeakObjectPtr<ACBaseEnemyCharacter> Enemy;
+		FDelegateHandle Handle;
+		bool bBoss = false;
+	};
+
+	void CacheRegions();
+	const FRegionInfo* GetCurrentRegion() const;
+	void CheckArenaEnter();
+	TArray<ACBaseEnemyCharacter*> FindRegionEnemies(const FRegionInfo& Region) const;
+	bool ClaimRegionEnemies();
+	void ReleaseRegionEnemies();
+	void ClearRegionEnemyRegistry(bool bReleaseAlive);
+	void HandleRegionEnemyDiedInternal(TWeakObjectPtr<ACBaseEnemyCharacter> EnemyWeak, const FGameplayTag Tag, int32 NewCount);
+	void HandleRegionCleared();
+	void BeginRegionReset(float Delay);
+	void ResetCurrentRegion();
+	void FinishRegionResetWhenLoaded();
+	void ReviveDeadPlayersAt(const FTransform& SpawnTransform);
+	void PushRegionResetCountdown();
+	void UpdateCountdown();
+	void RegisterDeathListener(APlayerController* PC);
+	void HandleDeadTagChanged(TWeakObjectPtr<ACPlayerState> DeadPlayerPS, const FGameplayTag Tag, int32 NewCount);
+
+	TArray<FRegionInfo> Regions;
+	TArray<FRegionEnemyBinding> RegionEnemies;
+	int32 CurrentRegionIndex = 0;
+
+	bool bRegionEnemiesClaimed = false;
+	bool bRegionResetPending = false;
+
+	double RegionResetEndTime = 0.0;
+	float RegionResetTotalDuration = 0.0f;
+
+	FTimerHandle ArenaCheckTimerHandle;
+	FTimerHandle CountdownTimerHandle;
+	FTimerHandle RegionResetTimerHandle;
+	FTimerHandle RegionResetPollTimerHandle;
+	TMap<TObjectKey<APlayerController>, FDelegateHandle> DeathDelegateHandles;
 };

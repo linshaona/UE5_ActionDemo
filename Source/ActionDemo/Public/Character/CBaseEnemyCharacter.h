@@ -24,6 +24,12 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Component")
 	UCCombatComponent* GetCombatComponent() const { return CombatComp; }
 
+	/** 预置敌人待战开关：服务器权威；开启时冻结 AI/移动/技能/伤害，战斗开始后恢复 */
+	void SetAwaitBattle(bool bNewAwaitBattle);
+
+	UFUNCTION(BlueprintPure, Category = "Combat|Region")
+	bool IsAwaitBattle() const { return bAwaitBattle; }
+
 	/** Boss 显示名（HUD Boss 血条标题；在敌人蓝图类默认值中配置，实例级修改不复制故不开放实例编辑） */
 	UFUNCTION(BlueprintPure, Category = "UI")
 	FText GetBossDisplayName() const { return BossDisplayName; }
@@ -86,6 +92,12 @@ protected:
 	virtual void OnDied() override;
 
 private:
+	/** 待战状态（服务器维护；ASC tag 负责复制与各端硬闸） */
+	bool bAwaitBattle{false};
+
+	/** 进入待战前的移动模式，避免恢复时把普通敌人固定成 MOVE_None */
+	TEnumAsByte<EMovementMode> PreAwaitMovementMode{MOVE_Walking};
+
 	/** 遮挡判定节流累加器 */
 	float OcclusionTraceElapsed{0.0f};
 

@@ -5,7 +5,10 @@
 #include "Character/CBaseEnemyCharacter.h"
 
 #include "AbilitySystem/CAbilitySystemComponent.h"
+#include "AbilitySystemComponent.h"
 #include "AbilitySystem/CBaseAttributeSet.h"
+#include "AIController.h"
+#include "BrainComponent.h"
 #include "Components/CCombatComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/WidgetComponent.h"
@@ -74,6 +77,59 @@ ACBaseEnemyCharacter::ACBaseEnemyCharacter()
 UAbilitySystemComponent* ACBaseEnemyCharacter::GetAbilitySystemComponent() const
 {
 	return AbilitySystemComponent;
+}
+
+void ACBaseEnemyCharacter::SetAwaitBattle(const bool bNewAwaitBattle)
+{
+	if (!HasAuthority() || bAwaitBattle == bNewAwaitBattle)
+	{
+		return;
+	}
+
+	bAwaitBattle = bNewAwaitBattle;
+
+	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		if (bAwaitBattle)
+		{
+			ASC->AddLooseGameplayTag(CTags::Status::AwaitBattle, 1, EGameplayTagReplicationState::TagAndCountToAll);
+		}
+		else
+		{
+			ASC->RemoveLooseGameplayTag(CTags::Status::AwaitBattle, 1, EGameplayTagReplicationState::TagAndCountToAll);
+		}
+	}
+
+	if (AAIController* AI = Cast<AAIController>(GetController()))
+	{
+		AI->StopMovement();
+		if (UBrainComponent* Brain = AI->GetBrainComponent())
+		{
+			if (bAwaitBattle)
+			{
+				Brain->StopLogic(TEXT("AwaitBattle"));
+			}
+			else if (GetAlive())
+			{
+				Brain->StartLogic();
+			}
+		}
+	}
+
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		if (bAwaitBattle)
+		{
+			PreAwaitMovementMode = Movement->MovementMode;
+			Movement->StopMovementImmediately();
+			Movement->SetMovementMode(MOVE_None);
+		}
+		else if (GetAlive())
+		{
+			const EMovementMode RestoreMode = PreAwaitMovementMode == MOVE_None ? MOVE_Walking : PreAwaitMovementMode.GetValue();
+			Movement->SetMovementMode(RestoreMode);
+		}
+	}
 }
 
 UAttributeSet* ACBaseEnemyCharacter::GetAttributeSet() const

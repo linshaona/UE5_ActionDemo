@@ -194,6 +194,18 @@ void ACGameState::OnRep_ReplicatedRegionIndex()
 	ApplyRegionStreaming(ReplicatedRegionIndex);
 }
 
+void ACGameState::ReloadRegion(const int32 RegionIndex)
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	++RegionReloadSerial;
+	ReloadRegionLocal(RegionIndex, RegionReloadSerial);
+	MulticastReloadRegion(RegionIndex, RegionReloadSerial);
+}
+
 void ACGameState::ApplyRegionStreaming(int32 RegionIndex)
 {
 	UWorld* World = GetWorld();
@@ -266,4 +278,61 @@ bool ACGameState::IsRegionContentLoaded(int32 RegionIndex) const
 		return true;
 	}
 	return Entry->Get()->IsLevelLoaded();
+}
+
+void ACGameState::ReloadRegionLocal(const int32 RegionIndex, const int32 Serial)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	TSoftObjectPtr<UWorld> RegionLevel;
+	for (TActorIterator<ACCoopRegion> It(World); It; ++It)
+	{
+		if (It->GetRegionIndex() == RegionIndex)
+		{
+			RegionLevel = It->GetRegionLevel();
+			break;
+		}
+	}
+
+	if (TWeakObjectPtr<ULevelStreamingDynamic>* Existing = LoadedRegionLevels.Find(RegionIndex);
+		Existing && Existing->IsValid())
+	{
+		if (ULevelStreaming* Stale = Existing->Get())
+		{
+			UE_LOG(LogTemp, Display, TEXT("[RegionStream] 重载前卸载区域 %d 旧实例"), RegionIndex);
+			Stale->SetIsRequestingUnloadAndRemoval(true);
+		}
+		LoadedRegionLevels.Remove(RegionIndex);
+	}
+
+	if (RegionLevel.IsNull())
+	{
+		return;
+	}
+
+	bool bOutSuccess = false;
+	const FString InstanceName = FString::Printf(TEXT("Region_%d_Reload_%d"), RegionIndex, Serial);
+	ULevelStreamingDynamic* Instance = ULevelStreamingDynamic::LoadLevelInstanceBySoftObjectPtr(
+		World, RegionLevel, FTransform::Identity, bOutSuccess, InstanceName);
+	if (!bOutSuccess || !Instance)
+	{
+		UE_LOG(LogTemp, Error, TEXT("[RegionStream] 区域 %d 重载失败：%s"), RegionIndex, *RegionLevel.ToString());
+		return;
+	}
+
+	LoadedRegionLevels.Add(RegionIndex, Instance);
+	UE_LOG(LogTemp, Display, TEXT("[RegionStream] 区域 %d 子关卡重载开始（%s）"), RegionIndex, *InstanceName);
+}
+
+void ACGameState::MulticastReloadRegion_Implementation(const int32 RegionIndex, const int32 Serial)
+{
+	// 服务器已在 ReloadRegion 里同步执行，避免同一帧重复卸载/加载
+	if (!HasAuthority())
+	{
+		ReloadRegionLocal(RegionIndex, Serial);
+	}
 }

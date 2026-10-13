@@ -76,7 +76,7 @@ public:
 
 	/**
 	 * 对局模式查询（角色/UI 层模式分支的统一判据，禁止 GetNetMode）：
-	 * 无 ACGameState（单机 BP_Gamemode 无对局流程）或 mode==Single → Single；
+	 * 无 ACGameState（异常/旧地图兜底）或 mode==Single → Single；
 	 * 其余返回对局模式（由对局 GM 的 ACGameState 承载并复制）
 	 */
 	UFUNCTION(BlueprintPure, Category = "Utils|Match", meta = (WorldContext = "WorldContextObject"))

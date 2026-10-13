@@ -11,7 +11,7 @@ class UDrawSphereComponent;
 class USceneComponent;
 class UTextRenderComponent;
 
-/** 解析完成的 Boss 生成条目（主 Boss + 附加 Boss 回落后；供 ACCoopMatchGameMode 生成消费） */
+/** 旧动态生成流程的解析条目：预置敌人流程不再消费，现仅 PIE 调试绘制附加生成点使用 */
 USTRUCT()
 struct FBossSpawnInfo
 {
@@ -42,14 +42,15 @@ struct FExtraBossSpawn
 };
 
 /**
- * 协作对局的区域检查点（关卡中按序号摆放，每个区域一个实例）
+ * 区域检查点（关卡中按序号摆放，每个区域一个实例；single 与 coop 共用）
  *
- * 一个区域 = 一场 Boss 编队战（主 Boss + ExtraBosses 附加 Boss）+ 一个复活点（检查点）+ 一个开战区：
- *  - 全员进入开战区 → 自动倒计时开局，Boss 编队从主生成点/附加点一起出现
- *  - 编队全灭 → 区域通关：死亡的队友在本区域复活点复活，推进到下一区域
- *  - 全员倒下 → 区域失败：全队在本区域复活点复活、Boss 编队重置，重打本区域
+ * 一个区域 = 一场 Boss 编队战 + 一个复活点（检查点）+ 一个开战区 + 一份可选 RegionLevel 专属内容子关卡：
+ *  - 敌人预置在 RegionLevel 子关卡或 persistent 关卡（打 Region_N 标签），GM 只认领不生成；
+ *  - 可参战玩家全部进入开战区 → 加载区域子关卡 → 认领预置敌人并挂待战 → 自动倒计时开局；
+ *  - 编队全灭 → 区域通关：死亡的队友在本区域复活点复活，推进到下一区域；
+ *  - 全员倒下 → 区域失败：卸载重载本区域子关卡恢复全部预置敌人，全队回本区域复活点重打。
  *
- * 区域的收集与推进由 ACCoopMatchGameMode 负责（InitGame 时按 RegionIndex 排序）。
+ * 区域的收集/认领/推进/重置由 ACGameMode 负责（single 基类，coop 继承复用）。
  * BossSpawnPoint / RevivePoint / ArenaSphere / RegionLabel 是编辑器可视化子组件（仅编辑器存在），
  * 未摆子组件时回落本 Actor 位置。PIE 内可通过 bDrawDebugInGame 绘制开战区调试圈与编队附加生成点。
  */
@@ -68,7 +69,10 @@ public:
 	/** 本区域专属内容子关卡（空 = 无独立内容；流送由 ACGameState 按进入的区域驱动） */
 	TSoftObjectPtr<UWorld> GetRegionLevel() const { return RegionLevel; }
 
-	/** 解析后的本区 Boss 编队（主 Boss + ExtraBosses 的类/位置回落；GM 生成时直接消费） */
+	/** 该区域是否认领此预置敌人：优先按子关卡归属，其次按区域标记/认领半径 */
+	bool ContainsEnemy(const ACBaseEnemyCharacter* Enemy) const;
+
+	/** 解析后的本区 Boss 编队（旧动态生成流程遗留；现仅 PIE 调试绘制消费，预置敌人流程不再使用） */
 	TArray<FBossSpawnInfo> GetResolvedBossSpawns() const;
 
 	FTransform GetBossSpawnTransform() const;
@@ -88,6 +92,11 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region", meta = (ClampMin = "100"))
 	float ArenaRadius = 900.0f;
 
+	/** 预置敌人认领半径（cm）：用于 persistent 关卡摆放但未打区域标记的敌人 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region", meta = (ClampMin = "100"))
+	float EnemyClaimRadius = 1800.0f;
+
+	/** 兼容旧动态生成流程的类覆写：预置敌人流程不再消费（敌人直接摆在子关卡/场景中） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region")
 	TSubclassOf<ACBaseEnemyCharacter> BossClassOverride;
 
@@ -99,7 +108,7 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region")
 	TSoftObjectPtr<UWorld> RegionLevel;
 
-	/** 附加 Boss 编队（主 Boss 之外；双 Boss 配一条，多 Boss 配多条） */
+	/** 兼容旧动态生成流程的附加编队配置：预置敌人流程不再消费，仅调试绘制回落展示 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region")
 	TArray<FExtraBossSpawn> ExtraBosses;
 

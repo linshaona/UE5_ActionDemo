@@ -103,7 +103,8 @@ bool UCMatchResultWidget::IsMatchResultPhase() const
 	}
 
 	const EMatchPhase Phase = MatchGS->GetMatchPhase();
-	return Phase == EMatchPhase::CoopVictory || Phase == EMatchPhase::CoopDefeat || Phase == EMatchPhase::PvpFinished;
+	return Phase == EMatchPhase::CoopVictory || Phase == EMatchPhase::CoopDefeat
+		|| Phase == EMatchPhase::PvpFinished || Phase == EMatchPhase::SingleVictory;
 }
 
 bool UCMatchResultWidget::IsLocalPlayerWinner() const

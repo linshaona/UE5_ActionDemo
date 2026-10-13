@@ -1,11 +1,12 @@
 # ActionDemo 项目长期记忆
 
-## 架构约定：coop = single 完整玩法 + 联机扩展（2026-10-07 重构确立）
+## 架构约定：coop = single 完整玩法 + 联机扩展（2026-10-07 确立，2026-10-10 区域体系下沉完成）
 
-- **继承链**：`ACGameMode`（single 基类，持有死亡/复活策略默认值 `SingleRespawnDelay`/`GetRespawnCountdown`/`RequestPlayerRespawn`）→ `ACMatchGameMode`（联机对局框架，覆盖为"死亡结算由对局接管"）→ `ACCoopMatchGameMode`（区域/编队/狂暴/检查点复活）/ `ACPvPMatchGameMode`。`BP_Gamemode`（single）图表刻意为空——single 玩法长在基类 + 角色层，联机只做扩展。
+- **继承链**：`ACGameMode`（single 基类，统一挂 `ACGameState`，持有区域收集/进圈/流送门禁/预置敌人认领/待战/倒计时/区域通关/失败重载/检查点复活）→ `ACMatchGameMode`（联机扩展：人数限制、分队、重开旅行；不重复区域流程）→ `ACCoopMatchGameMode`（人数血量缩放、Boss 减员狂暴、全灭重置延迟）/ `ACPvPMatchGameMode`。`BP_Gamemode`（single）图表刻意为空，但资产必须显式配置 `GameStateClass = ACGameState`。
 - **模式分支判据**：角色/UI 层一律 `UCGameFunctionLibrary::GetMatchMode / IsMultiplayerMatch`（GS 承载并复制），**禁止 `GetNetMode()==NM_Standalone`**——网络拓扑≠对局模式（listen server 上跑 coop 时 NM_Standalone 判据全错）。
-- **复活原语唯一**：`ACPlayerCharacter::RespawnAtTransform`（清死亡状态 + init GE 重施 + 传送 + Revive cue）。入口策略在 GameMode：single=死亡 UI → `ACGameMode::RequestPlayerRespawn`（回出生点）；coop=全倒区域重置 → `ReviveDeadPlayersAt`（检查点）；PvP=不复活只判定。新增复活相关逻辑先改原语或 GameMode 策略，别在角色上加模式分支。
-- **区域内容按需流送**（2026-10-07）：coop 区域的专属场景放进 `ACCoopRegion.RegionLevel` 指向的子关卡（**按世界坐标原地搭建**，与主关卡对位，加载恒等变换），全员进入开战区才全端加载、进入其他区域时卸载（`ACGameState::ReplicatedRegionIndex` 复制驱动 + `ApplyRegionStreaming` 各端自执行，实例名 `Region_N`）。区域间过渡地面、灯光、NavMeshBoundsVolume、PlayerStart、ACCoopRegion 标记本体必须留在 persistent 关卡。GameMode 不直接操作流送——只推 GS 索引 + 读 `IsRegionContentLoaded` 做开局门禁。
+- **复活原语唯一**：`ACPlayerCharacter::RespawnAtTransform`（清死亡状态 + init GE 重施 + 传送 + Revive cue）。入口策略在 GameMode：single=死亡 UI 倒计时结束 → `RequestPlayerRespawn` 重载当前区域并回检查点；coop=全倒自动区域重置 → 同一检查点复活流程；PvP=不复活只判定。新增复活相关逻辑先改原语或 GameMode 策略，别在角色上加模式分支。
+- **预置敌人，不动态生成**：区域敌人预置在 `RegionLevel` 子关卡或打 `Region_N` 标签的 persistent 摆位中。GM 进圈后按子关卡包名/标签/`EnemyClaimRadius` 认领，并给敌人挂 `Status.AwaitBattle`（冻结 AI、移动、技能、伤害）；`StartCombat` 统一解除。`ACCoopMatchGameMode` 不再 `SpawnActor`，只补 Boss 数值/狂暴策略。
+- **区域内容按需流送与失败重载**（2026-10-10）：区域专属场景和预置敌人放进 `ACCoopRegion.RegionLevel` 指向的子关卡（**按世界坐标原地搭建**，与主关卡对位，加载恒等变换）。进入开战区才全端加载、进入其他区域时卸载（`ACGameState::ReplicatedRegionIndex` 复制驱动 + `ApplyRegionStreaming` 各端自执行，实例名 `Region_N`）。区域失败/Single 复活请求通过 `ACGameState::ReloadRegion` 服务器本端卸载重载，并用可靠 multicast 通知各端重载，以恢复全部预置敌人；重载完成后重新认领、挂待战、玩家回检查点。区域间过渡地面、灯光、NavMeshBoundsVolume、PlayerStart、ACCoopRegion 标记本体必须留在 persistent 关卡。GameMode 不直接操作普通流送——只推 GS 索引 + 读 `IsRegionContentLoaded` 做开局门禁；失败重载才调用 GS 的显式重载接口。
 
 ## Agent 执行环境：优先用 Git Bash，禁用 PowerShell
 

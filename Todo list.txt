@@ -1,7 +1,9 @@
-伤害判定
-完美闪避
-waveatk
-motion warp 攻击转向和吸附
-敌人ai
-attributeset
-体力消耗 能量积攒等机制
+boris : remoteAtk 远程气弹攻击
+area2:
+melee:
+range:
+AM_PrimaryProtect： normalattack
+AM_Protect: normalattack
+AM_Middle_Explore: 生成炸弹actor 射击 命中actor 小范围爆炸
+AM_RemoteExplore:生成炸弹actor射击 命中actor 中范围爆炸
+

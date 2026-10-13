@@ -12,7 +12,6 @@
 #include "Components/WidgetComponent.h"
 #include "GameplayAbilitySpec.h"
 #include "GameplayTags/Tags.h"
-#include "MaterialStatsCommon.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
 #include "Components/CCharacterMovementComponent.h"

@@ -55,6 +55,14 @@ void UCCoopResultWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
 
 void UCCoopResultWidget::HandleResultPhase(EMatchPhase NewPhase)
 {
+	const ACGameState* MatchGS = GetWorld() ? GetWorld()->GetGameState<ACGameState>() : nullptr;
+	if (!MatchGS || MatchGS->GetMatchMode() != EMatchMode::Coop)
+	{
+		// Single 的区域失败/通关复用阶段名，但不能弹 Coop 专属结算/重开页
+		Super::HandleResultPhase(NewPhase);
+		return;
+	}
+
 	// 全灭：全员提示态 + 重生倒计时。无按钮，不接管输入——死亡/旁观输入保持
 	if (NewPhase == EMatchPhase::CoopDefeat)
 	{

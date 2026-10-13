@@ -2,6 +2,8 @@
 
 #include "UI/CBaseMenuWidget.h"
 
+#include "Utils/CGameFunctionLibrary.h"
+
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -88,13 +90,8 @@ void UCBaseMenuWidget::QuitGame()
 
 bool UCBaseMenuWidget::IsMultiplayerSession() const
 {
-	if (const UWorld* World = GetWorld())
-	{
-		// 正在作为客户端连接，或者作为监听服务器（含专用服务器）
-		const ENetMode NetMode = World->GetNetMode();
-		return NetMode == NM_Client || NetMode == NM_ListenServer || NetMode == NM_DedicatedServer;
-	}
-	return false;
+	// 网络拓扑不是对局模式判据：listen server / standalone 上的模式差异统一读 GameState
+	return UCGameFunctionLibrary::IsMultiplayerMatch(this);
 }
 
 void UCBaseMenuWidget::OpenSettings()

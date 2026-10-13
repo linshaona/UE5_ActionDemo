@@ -9,6 +9,7 @@ namespace CTags
 	{
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Alive);
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dead);
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(AwaitBattle);
 	}
 
 	namespace Abilities

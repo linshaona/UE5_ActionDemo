@@ -65,6 +65,35 @@ FTransform ACCoopRegion::GetBossSpawnTransform() const
 	return BossSpawnPoint ? BossSpawnPoint->GetComponentTransform() : GetActorTransform();
 }
 
+bool ACCoopRegion::ContainsEnemy(const ACBaseEnemyCharacter* Enemy) const
+{
+	if (!Enemy)
+	{
+		return false;
+	}
+
+	// 首选：敌人摆在 RegionLevel 子关卡里，流送加载后按关卡包名精确归属
+	if (!RegionLevel.IsNull() && Enemy->GetLevel())
+	{
+		const FString EnemyLevelPackage = Enemy->GetLevel()->GetOutermost()->GetName();
+		const FString RegionLevelPackage = RegionLevel.ToSoftObjectPath().GetLongPackageName();
+		if (EnemyLevelPackage == RegionLevelPackage)
+		{
+			return true;
+		}
+	}
+
+	// 次选：关卡作者手动打 Region_N 标签（适合子关卡与 persistent 混合摆放）
+	const FName RegionTag(*FString::Printf(TEXT("Region_%d"), RegionIndex));
+	if (Enemy->ActorHasTag(RegionTag))
+	{
+		return true;
+	}
+
+	// 兜底：persistent 关卡中的常见摆位（主生成点/附加生成点都在认领圈内）
+	return FVector::Dist2D(Enemy->GetActorLocation(), GetArenaCenter()) <= EnemyClaimRadius;
+}
+
 TArray<FBossSpawnInfo> ACCoopRegion::GetResolvedBossSpawns() const
 {
 	// 条目 0 = 主 Boss（BossClassOverride 可空 → GM 回落 GameMode 默认类），其余为 ExtraBosses

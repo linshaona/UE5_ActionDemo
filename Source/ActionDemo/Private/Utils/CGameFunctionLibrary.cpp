@@ -75,6 +75,19 @@ bool UCGameFunctionLibrary::CanDamage(const AActor* Source, const AActor* Target
 {
 	if (!Source || !Target) return false;
 
+	// 区域预置敌人的待战硬闸：待战目标不可被提前击杀，待战来源也不得提前造成伤害
+	auto HasAwaitBattleTag = [](const AActor* Actor) -> bool
+	{
+		const IAbilitySystemInterface* ASI = Cast<IAbilitySystemInterface>(Actor);
+		const UAbilitySystemComponent* ASC = ASI ? ASI->GetAbilitySystemComponent() : nullptr;
+		return ASC && ASC->HasMatchingGameplayTag(CTags::Status::AwaitBattle);
+	};
+
+	if (HasAwaitBattleTag(Source) || HasAwaitBattleTag(Target))
+	{
+		return false;
+	}
+
 	// 单机/无对局状态直接放行（保持单机现状）；联机对局走队伍过滤
 	if (GetMatchMode(Source) == EMatchMode::Single)
 	{

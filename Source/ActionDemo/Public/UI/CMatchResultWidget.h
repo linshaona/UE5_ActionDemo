@@ -35,7 +35,7 @@ public:
 	UFUNCTION(BlueprintPure, Category = "MatchResult")
 	bool IsHost() const;
 
-	/** 当前对局是否已出结果（CoopVictory / CoopDefeat / PvpFinished） */
+	/** 当前对局是否已出结果（CoopVictory / CoopDefeat / PvpFinished / SingleVictory） */
 	UFUNCTION(BlueprintPure, Category = "MatchResult")
 	bool IsMatchResultPhase() const;
 
