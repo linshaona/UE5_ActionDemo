@@ -25,6 +25,7 @@ class UWorld;
  *   ActionDemo.KillPlayers                 —— 全队倒下（测区域失败提示/检查点重置）
  *   ActionDemo.GotoRegion <区域序号>       —— 把所有玩家传送到指定区域圈心（测区域内容流送：进圈加载/旧区卸载）
  *   ActionDemo.BossDistantATK [P1|P2]      —— 触发 Boss 突进拉近技（测 Root Motion Source 位移/距离门禁）
+ *   ActionDemo.SkipIntro                   —— 跳过 Boss 入场 CG（服务器/单机直接结算；客户端经 RPC 上报，任一玩家跳过即全端结束）
  *
  * 对局 GameMode 类与各模式缺省地图均读 BP_GameInstance 的类默认值（编辑器赋值，C++ 不持有任何类路径）；
  * 未配置 GameMode 时 Host 命令报错拒绝开局。Host 未显式传地图时按模式回落
@@ -55,6 +56,9 @@ public:
 	static void KillAllPlayers(const TArray<FString>& Args, UWorld* World);
 	static void GotoRegion(const TArray<FString>& Args, UWorld* World);
 	static void BossDistantATK(const TArray<FString>& Args, UWorld* World);
+
+	// ---- 调试命令（各端可用：服务器/单机直接结算，客户端经 PlayerController RPC 上报） ----
+	static void SkipIntro(const TArray<FString>& Args, UWorld* World);
 
 private:
 	/** 以监听服务器重开指定地图并指定对局 GameMode（?listen?game=...）；MapPath 为空时回落当前地图 */

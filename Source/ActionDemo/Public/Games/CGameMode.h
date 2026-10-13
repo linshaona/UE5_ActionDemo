@@ -15,6 +15,7 @@ class ACCoopRegion;
 class ACPlayerState;
 class AController;
 class APlayerController;
+class UAnimMontage;
 
 /**
  * 单机基类，同时也是区域作战流程基类。
@@ -45,6 +46,13 @@ public:
 	/** 进入当前区域开战圈并完成内容加载/敌人认领后，自动进入倒计时 */
 	UFUNCTION(BlueprintCallable, Category = "Region")
 	virtual void BeginMatch();
+
+	/**
+	 * 跳过当前 Boss 入场 CG（服务器结算：任一玩家跳过即全端结束演出，进入开战倒计时）。
+	 * 客户端入口经 ACPlayerController::ServerSkipBossIntro 上报；不在 BossIntro 阶段时为空操作
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Region")
+	void SkipBossIntro();
 
 protected:
 	virtual EMatchMode GetMatchMode() const { return EMatchMode::Single; }
@@ -90,6 +98,8 @@ private:
 		FVector ArenaCenter = FVector::ZeroVector;
 		float ArenaRadius = 900.0f;
 		FTransform ReviveSpawn = FTransform::Identity;
+		TObjectPtr<UAnimMontage> BossIntroMontage;
+		float BossIntroDuration = 0.0f;
 	};
 
 	struct FRegionEnemyBinding
@@ -114,12 +124,21 @@ private:
 	void ReviveDeadPlayersAt(const FTransform& SpawnTransform);
 	void PushRegionResetCountdown();
 	void UpdateCountdown();
+
+	/** 区域首进的 Boss 入场 CG：进圈认领完成后进入 BossIntro 阶段（无演出配置/无编队 Boss 返回 false 直开倒计时） */
+	bool TryBeginBossIntro();
+
+	/** CG 结束（播完/被跳过）：进入开战倒计时（各端经阶段广播恢复视角与输入） */
+	void EndBossIntro();
 	void RegisterDeathListener(APlayerController* PC);
 	void HandleDeadTagChanged(TWeakObjectPtr<ACPlayerState> DeadPlayerPS, const FGameplayTag Tag, int32 NewCount);
 
 	TArray<FRegionInfo> Regions;
 	TArray<FRegionEnemyBinding> RegionEnemies;
 	int32 CurrentRegionIndex = 0;
+
+	/** 本局已播过入场 CG 的区域（首进才播；失败重载重打不播；重开旅行重建 GM 自然清空） */
+	TSet<int32> IntroPlayedRegions;
 
 	bool bRegionEnemiesClaimed = false;
 	bool bRegionResetPending = false;
@@ -131,5 +150,6 @@ private:
 	FTimerHandle CountdownTimerHandle;
 	FTimerHandle RegionResetTimerHandle;
 	FTimerHandle RegionResetPollTimerHandle;
+	FTimerHandle BossIntroTimerHandle;
 	TMap<TObjectKey<APlayerController>, FDelegateHandle> DeathDelegateHandles;
 };

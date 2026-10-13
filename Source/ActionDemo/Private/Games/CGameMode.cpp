@@ -4,6 +4,7 @@
 
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemGlobals.h"
+#include "Animation/AnimMontage.h"
 #include "Character/CBaseEnemyCharacter.h"
 #include "Character/CBossEnemy.h"
 #include "Character/CPlayerCharacter.h"
@@ -122,7 +123,9 @@ void ACGameMode::BeginMatch()
 	}
 
 	ACGameState* MatchGS = GetMatchState();
-	if (!MatchGS || MatchGS->GetMatchPhase() != EMatchPhase::WaitingForPlayers)
+	const EMatchPhase Phase = MatchGS ? MatchGS->GetMatchPhase() : EMatchPhase::WaitingForPlayers;
+	// BossIntro → Countdown 是入场 CG 播完/被跳过的正常收口路径
+	if (!MatchGS || (Phase != EMatchPhase::WaitingForPlayers && Phase != EMatchPhase::BossIntro))
 	{
 		return;
 	}
@@ -139,6 +142,88 @@ void ACGameMode::BeginMatch()
 		true);
 
 	UE_LOG(LogTemp, Display, TEXT("[Region] 区域 %d 开战倒计时 %d 秒"), CurrentRegionIndex, MatchGS->GetCountdownSeconds());
+}
+
+bool ACGameMode::TryBeginBossIntro()
+{
+	const FRegionInfo* Region = GetCurrentRegion();
+	ACGameState* MatchGS = GetMatchState();
+	if (!HasAuthority() || !Region || !MatchGS)
+	{
+		return false;
+	}
+
+	// 无编队 Boss 不演出（Boss 入场 CG）；时长缺省取蒙太奇播放长度，两者皆空 = 本区无演出
+	UAnimMontage* Montage = Region->BossIntroMontage;
+	const float Duration = Region->BossIntroDuration > 0.0f
+		? Region->BossIntroDuration
+		: (Montage ? Montage->GetPlayLength() : 0.0f);
+	if (Duration <= 0.0f || MatchGS->GetBossEnemies().IsEmpty())
+	{
+		return false;
+	}
+
+	MatchGS->SetMatchPhase(EMatchPhase::BossIntro);
+
+	// 服务器播入场蒙太奇（PlayAnimMontage 自动复制到各端）；敌人仍在待战冻结，纯演出无战斗副作用
+	if (Montage)
+	{
+		for (const FRegionEnemyBinding& Binding : RegionEnemies)
+		{
+			if (Binding.bBoss)
+			{
+				if (ACBossEnemy* Boss = Cast<ACBossEnemy>(Binding.Enemy.Get()))
+				{
+					Boss->PlayAnimMontage(Montage);
+				}
+			}
+		}
+	}
+
+	GetWorld()->GetTimerManager().SetTimer(
+		BossIntroTimerHandle,
+		FTimerDelegate::CreateWeakLambda(this, [this]()
+		{
+			EndBossIntro();
+		}),
+		FMath::Max(0.1f, Duration),
+		false);
+
+	UE_LOG(LogTemp, Display, TEXT("[Region] 区域 %d 首进：Boss 入场 CG %.1f 秒（蒙太奇 %s，可 ActionDemo.SkipIntro 跳过）"),
+		CurrentRegionIndex, Duration, Montage ? *Montage->GetName() : TEXT("无"));
+	return true;
+}
+
+void ACGameMode::EndBossIntro()
+{
+	ACGameState* MatchGS = GetMatchState();
+	if (!MatchGS || MatchGS->GetMatchPhase() != EMatchPhase::BossIntro)
+	{
+		return;
+	}
+
+	GetWorld()->GetTimerManager().ClearTimer(BossIntroTimerHandle);
+	UE_LOG(LogTemp, Display, TEXT("[Region] 区域 %d 入场 CG 结束，进入开战倒计时"), CurrentRegionIndex);
+
+	// 阶段切 Countdown 的广播让各端恢复视角与输入（见 ACPlayerController::HandleMatchPhaseChanged）
+	BeginMatch();
+}
+
+void ACGameMode::SkipBossIntro()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	ACGameState* MatchGS = GetMatchState();
+	if (!MatchGS || MatchGS->GetMatchPhase() != EMatchPhase::BossIntro)
+	{
+		return;
+	}
+
+	UE_LOG(LogTemp, Display, TEXT("[Region] 区域 %d 入场 CG 被跳过"), CurrentRegionIndex);
+	EndBossIntro();
 }
 
 void ACGameMode::CacheRegions()
@@ -166,6 +251,8 @@ void ACGameMode::CacheRegions()
 		Info.ArenaCenter = Region->GetArenaCenter();
 		Info.ArenaRadius = Region->GetArenaRadius();
 		Info.ReviveSpawn = Region->GetReviveTransform();
+		Info.BossIntroMontage = Region->GetBossIntroMontage();
+		Info.BossIntroDuration = Region->GetBossIntroDuration();
 		Regions.Add(Info);
 	}
 
@@ -250,6 +337,14 @@ void ACGameMode::CheckArenaEnter()
 
 	if (!bRegionEnemiesClaimed && !ClaimRegionEnemies())
 	{
+		return;
+	}
+
+	// 首进区域且配置了入场演出：进入 BossIntro 阶段（各端锁输入/切 CG 视角），播完或被跳过后开战倒计时；
+	// 区域失败重载重打与重进不重播（IntroPlayedRegions）；未配置演出/无编队 Boss 直接开倒计时
+	if (!IntroPlayedRegions.Contains(CurrentRegionIndex) && TryBeginBossIntro())
+	{
+		IntroPlayedRegions.Add(CurrentRegionIndex);
 		return;
 	}
 

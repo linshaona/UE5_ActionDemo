@@ -29,7 +29,8 @@ enum class EMatchPhase : uint8
 	CoopVictory,       // 协作：Boss 被讨伐
 	CoopDefeat,        // 协作：全队倒地
 	PvpFinished,       // PvP：一方倒地（胜者见 WinnerPlayerState，空为同归于尽）
-	SingleVictory      // 单机：最终区域通关（暂无专属结算页，追加在枚举尾部避免影响已有资产）
+	SingleVictory,     // 单机：最终区域通关（暂无专属结算页，追加在枚举尾部避免影响已有资产）
+	BossIntro          // Boss 入场 CG（区域内容加载/预置敌人认领完成之后、开战倒计时之前；仅区域首进触发，重进/重置不播）
 };
 
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMatchPhaseChanged, EMatchPhase, NewPhase);

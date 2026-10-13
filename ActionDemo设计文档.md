@@ -309,7 +309,7 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 ```
 建房/加入 → WaitingForPlayers(加入顺序命名 Player1..N,自动分队)
   → 区域进圈门禁(Single=本地玩家,Coop=全员;先推 GS.ReplicatedRegionIndex 驱动全端流送,
-    子关卡加载完成后认领预置敌人并挂 `Status.AwaitBattle`)→ BeginMatch → Countdown(5s)
+    子关卡加载完成后认领预置敌人并挂 `Status.AwaitBattle`)→ [首进区域:BossIntro 入场 CG] → BeginMatch → Countdown(5s)
   → InProgress → CoopVictory / CoopDefeat / PvpFinished / SingleVictory
 重开两条路:房主 RestartMatch;或结果页全员确认(AddRematchConfirmation→全员确认→自动旅行)
 ```
@@ -319,6 +319,7 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 - **ACCoopRegion** 关卡 Actor:RegionIndex、开战圈半径(默认 900)、EnemyClaimRadius(默认 1800,persistent 摆放兜底)、BossSpawnPoint(+600)/RevivePoint(-600)子组件(EditorOnly 可视化)、RegionLevel(区域专属内容子关卡,敌人应预置其中);旧的 BossClassOverride/ExtraBosses 动态生成配置保留为兼容字段,新流程不再消费;
 - **区域内容按需流送**(进入才加载,离开卸载):`RegionLevel` 子关卡**按世界坐标原地搭建**(加载恒等变换,空 = 无独立内容直通)——全员进入区域 N 开战圈时 GM 推 `GS.ReplicatedRegionIndex`(服务器权威复制;GameMode 仅服务器存在,流送必须全端各自执行),各端 `ApplyRegionStreaming` 加载实例 `Region_N`/`SetIsRequestingUnloadAndRemoval` 卸载其余(任意时刻至多当前区域内容在内存);**加载完成前不开局倒计时**(`IsRegionContentLoaded` 门禁,未配置/加载失败视为就绪防卡死);中途加入客户端经 OnRep 自动补载;区域失败重置不改流送(索引没变)。区域间过渡地面/灯光/NavMeshBoundsVolume/PlayerStart/区域标记本体必须留 persistent;
 - 等待阶段**可参战玩家全在开战圈**才自动开局(Single=本地玩家,Coop=全员;倒下者被等待)。GM 只按子关卡包名/`Region_N` Actor 标签/认领半径扫描并**认领预置敌人**,不再 `SpawnActor`;认领后挂 `Status.AwaitBattle` 冻结 AI、移动、技能与伤害,StartCombat 统一解除;
+- **Boss 入场 CG(BossIntro 阶段)**:仅区域**首进**播放(GM `IntroPlayedRegions`;失败重载重打、重进不播,重开旅行重建 GM 自然清空)。`ACCoopRegion.BossIntroMontage/BossIntroDuration` 配置演出(时长≤0 取蒙太奇播放长度,蒙太奇与时长皆空=本区无 CG 直接开倒计时;服务器 `PlayAnimMontage` 复制到各端,编队 Boss 仍处待战冻结)。演出期**三重环境冻结**——技能侧 `UCBaseAbility::CanActivateAbility` 拒绝敌我非死亡技能(GA_Dead 豁免)、伤害侧 `CanDamage` 整体拒绝、各端本地 `ACPlayerController` 监听阶段广播锁移动/视角并切**本端临时 CameraActor** 回看编队 Boss(无复制负担,退出/控制器销毁即回收)。播完或被跳过 → `BeginMatch` 进开战倒计时,各端经阶段广播恢复视角与输入;跳过命令 `ActionDemo.SkipIntro`(服务器/单机直接结算,客户端经 `ServerSkipBossIntro` RPC 上报,任一玩家跳过即全端结束);
 - **预置敌人归档到 RegionLevel 子关卡**:Level0 的 Region0_Env/Region1_Env 各预置两只 Boris,并打 `Region_0`/`Region_1` Actor 标签;persistent 关卡不放会被认领的敌人;
 - Coop 在共享认领流程上补 Boss 策略:每只血量 = 基础 ×(1+(玩家数-1)×0.5)×Mul^(Boss只数-1),PerBossHealthScaleMul 防总血量随只数翻倍;
 - **区域敌人全灭** → 非最终区:死亡队友本区复活点归队、推进下一区;最终区:Single→SingleVictory,Coop→CoopVictory;**减员狂暴**:PartnerEnrageGE(可为空)在 Boss 减员时对存活搭档施加,表现走 GE 通用 GameplayCue 通道;

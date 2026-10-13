@@ -11,12 +11,14 @@
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameplayTags/Tags.h"
+#include "Games/CGameMode.h"
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Network/ACCoopRegion.h"
 #include "Network/CGameInstance.h"
 #include "Network/CGameState.h"
 #include "Network/CMatchGameMode.h"
+#include "Player/CPlayerController.h"
 #include "Player/CPlayerState.h"
 #include "EngineUtils.h"
 #include "GameFramework/Pawn.h"
@@ -399,6 +401,28 @@ void FCNetCommands::BossDistantATK(const TArray<FString>& Args, UWorld* World)
 	}
 }
 
+void FCNetCommands::SkipIntro(const TArray<FString>& Args, UWorld* World)
+{
+	// 任一端输入即生效：服务器/单机拓扑直接结算（GM 仅在 BossIntro 阶段放行，幂等）；
+	// 客户端经 PlayerController RPC 上报服务器——全员任一人跳过即全端结束演出
+	if (!World)
+	{
+		return;
+	}
+
+	if (ACGameMode* GM = World->GetAuthGameMode<ACGameMode>())
+	{
+		GM->SkipBossIntro();
+		return;
+	}
+
+	if (ACPlayerController* PC = Cast<ACPlayerController>(World->GetFirstPlayerController()))
+	{
+		PC->ServerSkipBossIntro();
+		UE_LOG(LogCNet, Display, TEXT("[Net] 客户端已请求跳过 Boss 入场 CG"));
+	}
+}
+
 namespace
 {
 	FAutoConsoleCommandWithWorldAndArgs GCmdHostCoop(
@@ -450,4 +474,9 @@ namespace
 		TEXT("ActionDemo.GotoRegion"),
 		TEXT("调试：把所有玩家传送到指定区域圈心（测区域内容流送）：ActionDemo.GotoRegion <区域序号>"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&FCNetCommands::GotoRegion));
+
+	FAutoConsoleCommandWithWorldAndArgs GCmdSkipIntro(
+		TEXT("ActionDemo.SkipIntro"),
+		TEXT("调试：跳过 Boss 入场 CG（服务器/单机直接结算；客户端经 RPC 上报，任一玩家跳过即全端结束并进入开战倒计时）"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&FCNetCommands::SkipIntro));
 }

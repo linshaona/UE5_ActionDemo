@@ -1,4 +1,4 @@
-﻿// make by linshao
+// make by linshao
 
 
 #include "AbilitySystem/Abilities/CBaseAbility.h"
@@ -9,6 +9,19 @@
 #include "Utils/UCustomDefinition.h"
 #include "Components/CCombatComponent.h"
 #include "GameplayTags/Tags.h"
+#include "Network/CGameState.h"
+
+namespace
+{
+	/** Boss 入场 CG 阶段判定（演出期环境冻结：拒绝敌我非死亡技能激活；伤害侧同闸见 CanDamage） */
+	bool IsBossIntroPhase(const FGameplayAbilityActorInfo* ActorInfo)
+	{
+		const AActor* Avatar = ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr;
+		const UWorld* World = Avatar ? Avatar->GetWorld() : nullptr;
+		const ACGameState* MatchGS = World ? World->GetGameState<ACGameState>() : nullptr;
+		return MatchGS && MatchGS->GetMatchPhase() == EMatchPhase::BossIntro;
+	}
+}
 
 UCBaseAbility::UCBaseAbility()
 {
@@ -35,11 +48,13 @@ bool UCBaseAbility::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, 
 	//   （ServerInitiated 镜像激活与 Dead 标签复制到客户端存在竞态窗口）
 	// - Knockdown 闸：击飞中打死（无敌窗口外的滞空受击致死）时技能锁 tag 仍在，GA_Dead 被
 	//   拦则死亡逻辑整体失效（卡击飞态、无布娃娃、复活异常）
+	// - BossIntro 闸：入场 CG 演出期拒绝敌我非死亡技能（环境冻结；GA_Dead 同样豁免）
 	if (ActorInfo && ActorInfo->AbilitySystemComponent.IsValid()
 		&& !GetAssetTags().HasTagExact(CTags::Status::Dead)
 		&& (ActorInfo->AbilitySystemComponent->HasMatchingGameplayTag(CTags::Status::Dead)
 			|| ActorInfo->AbilitySystemComponent->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown)
-			|| ActorInfo->AbilitySystemComponent->HasMatchingGameplayTag(CTags::Status::AwaitBattle)))
+			|| ActorInfo->AbilitySystemComponent->HasMatchingGameplayTag(CTags::Status::AwaitBattle)
+			|| IsBossIntroPhase(ActorInfo)))
 	{
 		return false;
 	}

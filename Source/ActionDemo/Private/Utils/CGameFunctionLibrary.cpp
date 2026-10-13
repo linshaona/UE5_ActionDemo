@@ -75,6 +75,18 @@ bool UCGameFunctionLibrary::CanDamage(const AActor* Source, const AActor* Target
 {
 	if (!Source || !Target) return false;
 
+	// Boss 入场 CG 硬闸：演出期间伤害判定整体拒绝（技能侧同闸见 UCBaseAbility::CanActivateAbility）
+	if (const UWorld* DamageWorld = Source->GetWorld())
+	{
+		if (const ACGameState* MatchGS = DamageWorld->GetGameState<ACGameState>())
+		{
+			if (MatchGS->GetMatchPhase() == EMatchPhase::BossIntro)
+			{
+				return false;
+			}
+		}
+	}
+
 	// 区域预置敌人的待战硬闸：待战目标不可被提前击杀，待战来源也不得提前造成伤害
 	auto HasAwaitBattleTag = [](const AActor* Actor) -> bool
 	{

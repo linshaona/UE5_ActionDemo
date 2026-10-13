@@ -7,6 +7,7 @@
 #include "ACCoopRegion.generated.h"
 
 class ACBaseEnemyCharacter;
+class UAnimMontage;
 class UDrawSphereComponent;
 class USceneComponent;
 class UTextRenderComponent;
@@ -69,6 +70,12 @@ public:
 	/** 本区域专属内容子关卡（空 = 无独立内容；流送由 ACGameState 按进入的区域驱动） */
 	TSoftObjectPtr<UWorld> GetRegionLevel() const { return RegionLevel; }
 
+	/** Boss 入场蒙太奇（认领的编队 Boss 首进开战时统一播放；空 = 纯运镜/无演出，见 BossIntroDuration） */
+	UAnimMontage* GetBossIntroMontage() const { return BossIntroMontage; }
+
+	/** 入场 CG 时长（秒）；<= 0 时取蒙太奇播放长度；蒙太奇与时长皆空 = 本区无入场 CG，进圈直接开战倒计时 */
+	float GetBossIntroDuration() const { return BossIntroDuration; }
+
 	/** 该区域是否认领此预置敌人：优先按子关卡归属，其次按区域标记/认领半径 */
 	bool ContainsEnemy(const ACBaseEnemyCharacter* Enemy) const;
 
@@ -111,6 +118,17 @@ protected:
 	/** 兼容旧动态生成流程的附加编队配置：预置敌人流程不再消费，仅调试绘制回落展示 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region")
 	TArray<FExtraBossSpawn> ExtraBosses;
+
+	/**
+	 * Boss 入场 CG 蒙太奇（服务器播给认领的编队 Boss，PlayAnimMontage 复制到各端）。
+	 * 仅区域首进触发；失败重载重打、重进不播；空且时长为 0 = 本区无入场 CG
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region|BossIntro")
+	TObjectPtr<UAnimMontage> BossIntroMontage;
+
+	/** 入场 CG 时长（秒）；<= 0 时取 BossIntroMontage 播放长度 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region|BossIntro", meta = (ClampMin = "0"))
+	float BossIntroDuration = 0.0f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region|Debug")
 	bool bDrawDebugInGame = true;

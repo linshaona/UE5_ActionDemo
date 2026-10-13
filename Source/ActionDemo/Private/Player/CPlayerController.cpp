@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "ActionDemo/Public/Player/CPlayerController.h"
@@ -6,10 +6,14 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputActionValue.h"
+#include "Camera/CameraActor.h"
+#include "Camera/PlayerCameraManager.h"
+#include "Character/CBaseEnemyCharacter.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/SpectatorPawn.h"
+#include "Games/CGameMode.h"
 #include "Network/CGameState.h"
 #include "UI/CMatchOverlayWidget.h"
 #include "UI/CPauseMenuWidget.h"
@@ -37,6 +41,7 @@ void ACPlayerController::BeginPlay()
 
 	ApplySpectatorPawnClass();
 	TryEnsureMatchOverlay();
+	TryBindMatchPhaseListener();
 }
 
 void ACPlayerController::ApplySpectatorPawnClass()
@@ -110,6 +115,15 @@ void ACPlayerController::ServerRequestRematch_Implementation()
 	}
 }
 
+void ACPlayerController::ServerSkipBossIntro_Implementation()
+{
+	// 跳过校验在 GameMode 内（仅 BossIntro 阶段生效，幂等）；监听服务器房主路径对称
+	if (ACGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ACGameMode>() : nullptr)
+	{
+		GM->SkipBossIntro();
+	}
+}
+
 void ACPlayerController::ClientEnterSpectateAt_Implementation(FVector_NetQuantize100 SpawnLoc, FRotator SpawnRot)
 {
 	// 供 SpawnSpectatorPawn 取位（GetSpawnLocation 读该成员），并把视角朝向对齐死者
@@ -158,6 +172,104 @@ void ACPlayerController::Tick(float DeltaTime)
 
 	// 客户端进图时 ACGameState 可能尚未复制到位，持续尝试直到对局 HUD 创建完成
 	TryEnsureMatchOverlay();
+	// 阶段广播同理：GS 复制到位前无法绑定（Boss 入场 CG 的视角/输入锁依赖该广播）
+	TryBindMatchPhaseListener();
+}
+
+void ACPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// CG 运镜相机是本端临时对象：控制器销毁（断线/旅行）时兜底回收，防止残留空镜头
+	if (IsValid(BossIntroCamera))
+	{
+		BossIntroCamera->Destroy();
+		BossIntroCamera = nullptr;
+	}
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void ACPlayerController::TryBindMatchPhaseListener()
+{
+	// 视角与输入锁只对本端本地控制器有意义（远端 PC 的 ViewTarget/输入在各自机器上由本地 PC 管）
+	if (!IsLocalController() || bMatchPhaseListenerBound)
+	{
+		return;
+	}
+
+	ACGameState* MatchGS = GetWorld() ? GetWorld()->GetGameState<ACGameState>() : nullptr;
+	if (!MatchGS)
+	{
+		return;
+	}
+
+	bMatchPhaseListenerBound = true;
+	MatchGS->OnMatchPhaseChanged.AddDynamic(this, &ACPlayerController::HandleMatchPhaseChanged);
+
+	// 补偿：绑定前已处于 CG 阶段（加载慢/中途加入的客户端）立即应用，防止漏锁
+	HandleMatchPhaseChanged(MatchGS->GetMatchPhase());
+}
+
+void ACPlayerController::HandleMatchPhaseChanged(EMatchPhase NewPhase)
+{
+	SetBossIntroViewing(NewPhase == EMatchPhase::BossIntro);
+}
+
+void ACPlayerController::SetBossIntroViewing(const bool bActive)
+{
+	// 幂等守卫：阶段广播、绑定补偿、死亡收口等多路径触发，只按状态边沿执行一次
+	if (bActive == bBossIntroViewing)
+	{
+		return;
+	}
+
+	// 退出：恢复玩家输入与视角（先切回再销毁相机，防止黑屏帧）
+	if (!bActive)
+	{
+		bBossIntroViewing = false;
+		SetIgnoreMoveInput(false);
+		SetIgnoreLookInput(false);
+
+		if (IsValid(BossIntroCamera))
+		{
+			AActor* RestoreTarget = GetPawn() ? GetPawn() : static_cast<AActor*>(this);
+			FViewTargetTransitionParams Blend;
+			Blend.BlendTime = 0.4f;
+			SetViewTarget(RestoreTarget, Blend);
+
+			BossIntroCamera->Destroy();
+			BossIntroCamera = nullptr;
+		}
+		UE_LOG(LogTemp, Display, TEXT("[BossIntro] 视角与输入已恢复"));
+		return;
+	}
+
+	// 进入：拿不到编队 Boss（纯小怪区/尚未认领到端）时不切 CG 视角，阶段推进仍由服务器计时兜底
+	const ACGameState* MatchGS = GetWorld() ? GetWorld()->GetGameState<ACGameState>() : nullptr;
+	const AActor* Boss = MatchGS ? MatchGS->GetBossEnemy() : nullptr;
+	if (!Boss)
+	{
+		return;
+	}
+
+	bBossIntroViewing = true;
+	SetIgnoreMoveInput(true);
+	SetIgnoreLookInput(true);
+
+	// 本端临时 CameraActor 运镜：Boss 前上方回看全身（不复制，退出即销毁）
+	const FVector BossLocation = Boss->GetActorLocation();
+	const FVector CamLocation = BossLocation - Boss->GetActorForwardVector() * 450.0f + FVector(0.0f, 0.0f, 170.0f);
+	const FRotator CamRotation = (BossLocation + FVector(0.0f, 0.0f, 90.0f) - CamLocation).Rotation();
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	BossIntroCamera = GetWorld() ? GetWorld()->SpawnActor<ACameraActor>(CamLocation, CamRotation, SpawnParams) : nullptr;
+	if (BossIntroCamera)
+	{
+		FViewTargetTransitionParams Blend;
+		Blend.BlendTime = 0.8f;
+		SetViewTarget(BossIntroCamera, Blend);
+		UE_LOG(LogTemp, Display, TEXT("[BossIntro] 切入入场 CG 视角（%s）"), *Boss->GetName());
+	}
 }
 
 void ACPlayerController::TryEnsureMatchOverlay()
@@ -169,7 +281,7 @@ void ACPlayerController::TryEnsureMatchOverlay()
 
 	const ACGameState* MatchGS = GetWorld() ? GetWorld()->GetGameState<ACGameState>() : nullptr;
 
-	// 仅联机对局创建（单机 BP_Gamemode 下无 ACGameState）；退出联机回单机时 HUD 随 PlayerController 生命周期结束
+	// 仅联机对局创建（Single 模式也挂 ACGameState，但不需要对局状态 HUD）；退出联机回单机时 HUD 随 PlayerController 生命周期结束
 	if (!MatchGS || MatchGS->GetMatchMode() == EMatchMode::Single)
 	{
 		return;

@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
@@ -12,6 +12,8 @@ class UInputMappingContext;
 class UCMatchOverlayWidget;
 class UCPauseMenuWidget;
 class ASpectatorPawn;
+class ACameraActor;
+class ACGameState;
 /**
  *
  */
@@ -56,6 +58,7 @@ private:
 protected:
 	void BeginPlay() override;
 	void Tick(float DeltaTime) override;
+	void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	void SetupInputComponent() override;
 
 	// [REV-DBG] 状态机到达探针：ClientGotoState 复制到各端后 ChangeState 会触发这些钩子，
@@ -77,6 +80,10 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerRequestRematch();
 
+	/** 跳过 Boss 入场 CG：客户端上报服务器结算（任一玩家跳过即全端结束演出进入倒计时；见 ACGameMode::SkipBossIntro） */
+	UFUNCTION(Server, Reliable)
+	void ServerSkipBossIntro();
+
 	/** 服务器 → 本端：旁观起始位置（尸体位置）与朝向。SpawnSpectatorPawn 读的是本端 SpawnLocation（引擎不复制），
 	 *  不同步的话客户端旁观 Pawn 会生在初始出生点而不是死亡位置 */
 	UFUNCTION(Client, Reliable)
@@ -85,6 +92,26 @@ public:
 private:
 	/** 联机对局的极简状态 HUD：等 ACGameState 同步就绪后创建一次（仅联机对局，单机不创建） */
 	void TryEnsureMatchOverlay();
+
+	/** 绑定 ACGameState 阶段广播（GS 可能晚于本 PC 复制到位，Tick 内重试；仅本地控制器） */
+	void TryBindMatchPhaseListener();
+
+	/** 阶段变化：进入 BossIntro 锁输入并切 CG 视角，离开恢复（各端各自由本地 PC 执行） */
+	UFUNCTION()
+	void HandleMatchPhaseChanged(EMatchPhase NewPhase);
+
+	/** Boss 入场 CG 视角的进入/退出（幂等：本端临时 CameraActor 运镜 + 移动/视角输入锁） */
+	void SetBossIntroViewing(bool bActive);
+
+	/** CG 阶段广播绑定标志 */
+	bool bMatchPhaseListenerBound = false;
+
+	/** CG 视角激活态：防重复进入/退出（SetViewTarget 与输入忽略位为幂等敏感操作） */
+	bool bBossIntroViewing = false;
+
+	/** CG 期间本端临时运镜相机（无复制负担，阶段退出/控制器销毁时回收） */
+	UPROPERTY(Transient)
+	TObjectPtr<ACameraActor> BossIntroCamera;
 
 	/** 联机对局的旁观者 Pawn 类（在 BP_PlayerController 中配置为 BP_SpectatorPawn；未配置时 GameMode 保持 C++ 兜底类，缺 IA 配置会导致旁观无法移动/转视角） */
 	UPROPERTY(EditDefaultsOnly, Category = "Spectating")
