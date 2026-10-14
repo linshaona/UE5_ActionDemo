@@ -1,0 +1,57 @@
+// make by linshao
+
+#pragma once
+
+#include "CoreMinimal.h"
+#include "BehaviorTree/BTService.h"
+#include "BehaviorTree/BehaviorTreeTypes.h"
+#include "CBTService_UpdateTargetInfo.generated.h"
+
+/**
+ * 战斗目标信息服务：解析当前目标并写入黑板三键（Actor/距离/位置），
+ * 供 Boss 行为树做距离门控（黑板算术装饰器 Less/Greater 对距离键比较）
+ * 与目标存在性门控（Enemy 键 Is Set 装饰器）。
+ *
+ * 现状基线：全项目感知回调为空、无仇恨链——普通敌人 BT 是"无目标节奏化攻击"。
+ * 本服务只挂在 Boss 行为树上，自带目标解析（不动基类控制器、不改普通敌人基线）：
+ * 1. 优先取控制器 Perception 当前感知到的最近可伤目标（CanDamage 过滤，阵营语义正确）；
+ * 2. 感知为空时兜底取最近存活玩家 Pawn（单机/联机通用——Boss 开战必有玩家，无潜行机制）。
+ * 目标丢失时清空 Actor 键、距离写 -1、位置写零向量——树上 Is Set / 算术装饰器自然失效。
+ *
+ * 招式冷却配合引擎 BTDecorator_Cooldown（每节点独立配置），v1 招式选择 = 优先级 + 距离 + 冷却。
+ */
+UCLASS()
+class ACTIONDEMO_API UCBTService_UpdateTargetInfo : public UBTService
+{
+	GENERATED_BODY()
+
+public:
+	UCBTService_UpdateTargetInfo();
+
+protected:
+	virtual void OnBecomeRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory) override;
+	virtual void TickNode(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, float DeltaSeconds) override;
+
+	/** 解析目标并写入三个黑板键 */
+	void RefreshTargetInfo(UBehaviorTreeComponent& OwnerComp);
+
+	/** 目标写出的黑板键（Object/Actor；Is Set 装饰器用它门控"有目标才出招"） */
+	UPROPERTY(EditAnywhere, Category = "Blackboard")
+	FBlackboardKeySelector TargetActorKey;
+
+	/** 目标距离写出的黑板键（Float，单位 cm；黑板算术装饰器 Less/Greater 做距离门控） */
+	UPROPERTY(EditAnywhere, Category = "Blackboard")
+	FBlackboardKeySelector TargetDistanceKey;
+
+	/** 目标位置写出的黑板键（Vector；树上 MoveTo / 朝向任务可直接绑它） */
+	UPROPERTY(EditAnywhere, Category = "Blackboard")
+	FBlackboardKeySelector TargetLocationKey;
+
+	/** 是否优先用控制器 Perception 当前感知目标（关掉则直接走最近玩家解析） */
+	UPROPERTY(EditAnywhere, Category = "Target")
+	bool bUsePerceptionFirst = true;
+
+	/** 感知为空时是否兜底取最近存活玩家 Pawn（关掉则纯感知驱动，无目标即静默待机） */
+	UPROPERTY(EditAnywhere, Category = "Target")
+	bool bFallbackToNearestPlayer = true;
+};
