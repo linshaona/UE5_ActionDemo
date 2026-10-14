@@ -243,6 +243,7 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReactEnemy, "GameplayCue.Combat.HitReact.Enemy", "HitReact cue for enemy-type characters");
 			// Boss 骨骼独立（Boris 等），在 Enemy 下按区域细分，每区域一张 cue 资产
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReactEnemyArea1Boss, "GameplayCue.Combat.HitReact.Enemy.Area1.Boss", "HitReact cue for Area1 boss characters");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReactEnemyArea2Boss, "GameplayCue.Combat.HitReact.Enemy.Area2.Boss", "HitReact cue for Area2 boss characters (Crunch/Wraith)");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(WeaponTrail, "GameplayCue.Combat.WeaponTrail", "Weapon Trail GameplayCue Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SwordWaveBurst, "GameplayCue.Combat.SwordWave.Burst", "Sword Wave Burst GameplayCue Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PerfectDodgeCue, "GameplayCue.Combat.PerfectDodge", "Perfect Dodge Visual and Audio Cue");
@@ -251,6 +252,7 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(DeadEnemy, "GameplayCue.Combat.Dead.Enemy", "Death cue for enemy-type characters");
 			// Boss 骨骼独立（Boris 等），在 Enemy 下按区域细分，每区域一张 cue 资产
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(DeadEnemyArea1Boss, "GameplayCue.Combat.Dead.Enemy.Area1.Boss", "Death cue for Area1 boss characters");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(DeadEnemyArea2Boss, "GameplayCue.Combat.Dead.Enemy.Area2.Boss", "Death cue for Area2 boss characters (Crunch/Wraith)");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Revive, "GameplayCue.Combat.Revive", "Combat Revive Visual Cue (ragdoll exit + getup montage)");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Knockup, "GameplayCue.Combat.Knockup", "Combat Knockup cue parent tag (namespace root, not dispatched directly)");
 			// 每角色类型一张击飞 cue 资产，由 ACBaseCharacter::KnockupCueTag 路由派发
@@ -258,12 +260,14 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockupEnemy, "GameplayCue.Combat.Knockup.Enemy", "Knockup cue for enemy-type characters");
 			// Boss 骨骼独立（Boris 等），在 Enemy 下按区域细分，每区域一张 cue 资产
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockupEnemyArea1Boss, "GameplayCue.Combat.Knockup.Enemy.Area1.Boss", "Knockup cue for Area1 boss characters");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockupEnemyArea2Boss, "GameplayCue.Combat.Knockup.Enemy.Area2.Boss", "Knockup cue for Area2 boss characters (Crunch/Wraith)");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Knockdown, "GameplayCue.Combat.Knockdown", "Poise Break Knockdown cue parent tag (namespace root, not dispatched directly)");
 			// 每角色类型一张破韧倒地 cue 资产，由 ACBaseCharacter::KnockdownCueTag 路由派发
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockdownPlayer, "GameplayCue.Combat.Knockdown.Player", "Poise Break Knockdown cue for player-type characters");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockdownEnemy, "GameplayCue.Combat.Knockdown.Enemy", "Poise Break Knockdown cue for enemy-type characters");
 			// Boss 骨骼独立，在 Enemy 下按区域细分，每区域一张 cue 资产
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockdownEnemyArea1Boss, "GameplayCue.Combat.Knockdown.Enemy.Area1.Boss", "Poise Break Knockdown cue for Area1 boss characters");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockdownEnemyArea2Boss, "GameplayCue.Combat.Knockdown.Enemy.Area2.Boss", "Poise Break Knockdown cue for Area2 boss characters (Crunch/Wraith)");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SwitchMode, "GameplayCue.Combat.SwitchMode", "Switch Weapon Mode GameplayCue Tag");
 		}
 	}

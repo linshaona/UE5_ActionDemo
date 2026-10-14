@@ -268,6 +268,8 @@ namespace CTags
 			// Boss 骨骼独立（Boris 等），在 Enemy 下按区域细分：Enemy.Area1.Boss、Enemy.Area2.Boss…，
 			// 每区域一张 cue 资产（GC_Combat_HitReact_Boss_Area1）
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReactEnemyArea1Boss);
+			// 区域2 双 Boss（Crunch/Wraith）受击 cue：每区域一张 cue 资产，BP 里手动指定
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReactEnemyArea2Boss);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(WeaponTrail);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SwordWaveBurst);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodgeCue);
@@ -278,6 +280,8 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(DeadEnemy);
 			// Boss 骨骼独立（Boris 等），在 Enemy 下按区域细分，每区域一张 cue 资产
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(DeadEnemyArea1Boss);
+			// 区域2 双 Boss（Crunch/Wraith）死亡 cue：每区域一张 cue 资产，BP 里手动指定
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(DeadEnemyArea2Boss);
 			// 复活表现 Cue：全端本地退出布娃娃并播放起身蒙太奇（服务器 ExecuteGameplayCue 分发）
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Revive);
 			// 击飞表现 Cue：父标签/命名空间根，伤害库不再直接派发——按角色类型的子标签路由
@@ -289,6 +293,8 @@ namespace CTags
 			// Boss 骨骼独立（Boris 等），在 Enemy 下按区域细分：Enemy.Area1.Boss、Enemy.Area2.Boss…，
 			// 每区域一张 cue 资产（GC_Knockup_Boris）
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockupEnemyArea1Boss);
+			// 区域2 双 Boss（Crunch/Wraith）击飞 cue：每区域一张 cue 资产，BP 里手动指定
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockupEnemyArea2Boss);
 			// 破韧倒地表现 Cue：父标签/命名空间根，GA_PoiseBreak 不直接派发——按角色类型的子标签路由
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Knockdown);
 			// 破韧倒地表现 Cue 子标签：每角色类型一张 cue 资产（GC_Combat_Knockdown_Player/Enemy），
@@ -297,6 +303,8 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockdownEnemy);
 			// Boss 骨骼独立，在 Enemy 下按区域细分，每区域一张 cue 资产（GC_Knockdown_Boris）
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockdownEnemyArea1Boss);
+			// 区域2 双 Boss（Crunch/Wraith）破韧倒地 cue：每区域一张 cue 资产，BP 里手动指定
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(KnockdownEnemyArea2Boss);
 			// 切换武器模式表现 Cue
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SwitchMode);
 		}
