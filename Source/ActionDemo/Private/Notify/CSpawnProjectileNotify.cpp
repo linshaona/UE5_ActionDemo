@@ -6,6 +6,7 @@
 #include "Gameobjects/CProjectile.h"
 #include "GameplayTags/Tags.h"
 #include "Damage/CDamageTypes.h"
+#include "Damage/CCombatDamageLibrary.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/World.h"
 #include "DrawDebugHelpers.h"
@@ -33,28 +34,11 @@ void UCSpawnProjectileNotify::Notify(USkeletalMeshComponent* MeshComp, UAnimSequ
 	AActor* OwnerActor = MeshComp->GetOwner();
 	if (!OwnerActor) return;
 
-	// 1. 计算并预览生成点的 Transform (位置与朝向)
+	// 1. 计算并预览生成点的 Transform (位置与朝向；共享 helper：插槽优先 → 偏移兜底)
 	FVector PreviewSpawnLocation;
-	FRotator PreviewSpawnRotation = OwnerActor->GetActorRotation();
-	bool bFoundSocket = false;
-
-	if (!DirectSpawnSocketName.IsNone() && MeshComp->DoesSocketExist(DirectSpawnSocketName))
-	{
-		PreviewSpawnLocation = MeshComp->GetSocketLocation(DirectSpawnSocketName);
-		PreviewSpawnRotation = MeshComp->GetSocketRotation(DirectSpawnSocketName);
-		bFoundSocket = true;
-	}
-
-	if (!bFoundSocket)
-	{
-		const FVector Forward = OwnerActor->GetActorForwardVector();
-		const FVector Right = OwnerActor->GetActorRightVector();
-		const FVector Up = OwnerActor->GetActorUpVector();
-		PreviewSpawnLocation = OwnerActor->GetActorLocation()
-			+ Forward * DirectSpawnOffset.X
-			+ Right * DirectSpawnOffset.Y
-			+ Up * DirectSpawnOffset.Z;
-	}
+	FRotator PreviewSpawnRotation;
+	UCCombatDamageLibrary::CalcWeaponSpawnTransform(OwnerActor, DirectSpawnSocketName, DirectSpawnOffset,
+	                                                PreviewSpawnLocation, PreviewSpawnRotation);
 
 	// 2. 调试可视化：绘制投射物生成的球形线框与朝向箭头
 	if (bDrawDebug && MeshComp->GetWorld())

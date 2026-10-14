@@ -121,6 +121,21 @@ void UCEnemyRangedAttack::OnSpawnProjectile_Implementation(const FGameplayEventD
 	Projectile->InitializeProjectile(DamageParams);
 }
 
+	FCDamageEffectParams UCEnemyRangedAttack::GetRemoteDamageParams() const
+{
+	// 直出通知（UCSpawnRemoteDamageNotify）反查注入用：与 OnSpawnProjectile 的组包同源
+	FCDamageEffectParams Params;
+	Params.SourceActor = GetAvatarActorFromActorInfo();
+	Params.BaseDamage = BaseDamage;
+	Params.ChargeMultiplier = 1.0f;
+	Params.PoiseDamage = PoiseDamage;
+	Params.HitStopDuration = HitStopDuration;
+	Params.HitReaction = HitReactionLevel;
+	Params.KnockupTier = KnockupTier;
+	Params.DamageEffectClass = DamageEffectClass;
+	return Params;
+}
+
 void UCEnemyRangedAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
                                     const FGameplayAbilityActorInfo* ActorInfo,
                                     const FGameplayAbilityActivationInfo ActivationInfo,

@@ -113,6 +113,57 @@ namespace CTags
 					UE_DECLARE_GAMEPLAY_TAG_EXTERN(Normal);
 				}
 			}
+
+				// 区域2 双 Boss：Crunch（近战）与 Wraith（远程），招式按攻击池再分层
+				namespace Area2
+				{
+					// 区域2 近战 Boss（Crunch）
+					namespace Crunch
+					{
+						// 近战池：三连段 + 重击 + 上挑
+						namespace Melee
+						{
+							UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combo01);
+							UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combo02);
+							UE_DECLARE_GAMEPLAY_TAG_EXTERN(Combo03);
+							UE_DECLARE_GAMEPLAY_TAG_EXTERN(HeavyATK);
+							UE_DECLARE_GAMEPLAY_TAG_EXTERN(UpperATK);
+						}
+
+						// 突进池
+						namespace Dash
+						{
+							UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dashing);
+						}
+
+						// 远程池（玩家拉开距离时的远程戳）
+						namespace Ranged
+						{
+							UE_DECLARE_GAMEPLAY_TAG_EXTERN(RangeATK);
+						}
+					}
+
+					// 区域2 远程 Boss（Wraith）
+					namespace Wraith
+					{
+						// 远程池：三档弹幕 + 命中即炸范围弹 + 定距空爆范围炮
+						namespace Ranged
+						{
+							UE_DECLARE_GAMEPLAY_TAG_EXTERN(Primary);
+							UE_DECLARE_GAMEPLAY_TAG_EXTERN(PrimaryFast);
+							UE_DECLARE_GAMEPLAY_TAG_EXTERN(HeavyPrimary);
+							UE_DECLARE_GAMEPLAY_TAG_EXTERN(RemoteExplore);
+							UE_DECLARE_GAMEPLAY_TAG_EXTERN(MiddleExplore);
+						}
+
+						// 近身反制近战池
+						namespace Melee
+						{
+							UE_DECLARE_GAMEPLAY_TAG_EXTERN(Protect);
+							UE_DECLARE_GAMEPLAY_TAG_EXTERN(PrimaryProtect);
+						}
+					}
+				}
 		}
 	}
 

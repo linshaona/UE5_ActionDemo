@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "AbilitySystem/Abilities/CBaseAbility.h"
+#include "AbilitySystem/IRemoteDamageProvider.h"
 #include "Damage/CDamageTypes.h"
 #include "CEnemyRangedAttack.generated.h"
 
@@ -19,14 +20,20 @@ class ACProjectile;
  * 流程：激活 → 监听生成事件 → 播放攻击蒙太奇 →
  * 蒙太奇中的 UCSpawnProjectileNotify 关键帧触发 GameplayEvent → 生成 ACProjectile 弹道 →
  * 弹道命中由 ACProjectile 内部走 UCCombatDamageLibrary::ApplyDamageEffect 统一结算。
+ *
+ * 另实现 IRemoteDamageProvider：直出模式通知（UCSpawnRemoteDamageNotify）反查激活 GA 时
+ * 经 GetRemoteDamageParams 取走本技能配置的伤害参数包，注入通知直接生成的弹体。
  */
 UCLASS()
-class ACTIONDEMO_API UCEnemyRangedAttack : public UCBaseAbility
+class ACTIONDEMO_API UCEnemyRangedAttack : public UCBaseAbility, public IRemoteDamageProvider
 {
 	GENERATED_BODY()
 
 public:
 	UCEnemyRangedAttack();
+
+	/** 直出通知反查入口：返回本 GA 配置的完整伤害参数包（SourceActor=Avatar） */
+	virtual FCDamageEffectParams GetRemoteDamageParams() const override;
 
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	                             const FGameplayAbilityActorInfo* ActorInfo,

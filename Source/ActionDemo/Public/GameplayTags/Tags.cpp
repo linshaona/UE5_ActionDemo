@@ -105,6 +105,52 @@ namespace CTags
 					UE_DEFINE_GAMEPLAY_TAG_COMMENT(Normal,"CTags.Abilities.Enemy.Area1.Enemy_Range_light.Normal","Area1 Light Ranged Minion Attack");
 				}
 			}
+
+				// 区域2 双 Boss：Crunch（近战）与 Wraith（远程）
+				namespace Area2
+				{
+					// 区域2 近战 Boss（Crunch）
+					namespace Crunch
+					{
+						namespace Melee
+						{
+							UE_DEFINE_GAMEPLAY_TAG_COMMENT(Combo01,"CTags.Abilities.Enemy.Area2.Crunch.Melee.Combo01","Area2 Crunch melee combo attack 01");
+							UE_DEFINE_GAMEPLAY_TAG_COMMENT(Combo02,"CTags.Abilities.Enemy.Area2.Crunch.Melee.Combo02","Area2 Crunch melee combo attack 02");
+							UE_DEFINE_GAMEPLAY_TAG_COMMENT(Combo03,"CTags.Abilities.Enemy.Area2.Crunch.Melee.Combo03","Area2 Crunch melee combo attack 03");
+							UE_DEFINE_GAMEPLAY_TAG_COMMENT(HeavyATK,"CTags.Abilities.Enemy.Area2.Crunch.Melee.HeavyATK","Area2 Crunch heavy melee attack (knockdown)");
+							UE_DEFINE_GAMEPLAY_TAG_COMMENT(UpperATK,"CTags.Abilities.Enemy.Area2.Crunch.Melee.UpperATK","Area2 Crunch uppercut launcher (knockup)");
+						}
+
+						namespace Dash
+						{
+							UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dashing,"CTags.Abilities.Enemy.Area2.Crunch.Dash.Dashing","Area2 Crunch dash attack (arc gap closer)");
+						}
+
+						namespace Ranged
+						{
+							UE_DEFINE_GAMEPLAY_TAG_COMMENT(RangeATK,"CTags.Abilities.Enemy.Area2.Crunch.Ranged.RangeATK","Area2 Crunch ranged poke (player keeping distance)");
+						}
+					}
+
+					// 区域2 远程 Boss（Wraith）
+					namespace Wraith
+					{
+						namespace Ranged
+						{
+							UE_DEFINE_GAMEPLAY_TAG_COMMENT(Primary,"CTags.Abilities.Enemy.Area2.Wraith.Ranged.Primary","Area2 Wraith primary shot");
+							UE_DEFINE_GAMEPLAY_TAG_COMMENT(PrimaryFast,"CTags.Abilities.Enemy.Area2.Wraith.Ranged.PrimaryFast","Area2 Wraith fast primary shot");
+							UE_DEFINE_GAMEPLAY_TAG_COMMENT(HeavyPrimary,"CTags.Abilities.Enemy.Area2.Wraith.Ranged.HeavyPrimary","Area2 Wraith heavy primary shot");
+							UE_DEFINE_GAMEPLAY_TAG_COMMENT(RemoteExplore,"CTags.Abilities.Enemy.Area2.Wraith.Ranged.RemoteExplore","Area2 Wraith impact-fuse explosive shot (explodes on hit)");
+							UE_DEFINE_GAMEPLAY_TAG_COMMENT(MiddleExplore,"CTags.Abilities.Enemy.Area2.Wraith.Ranged.MiddleExplore","Area2 Wraith distance-fuse area cannon (air burst at mid range)");
+						}
+
+						namespace Melee
+						{
+							UE_DEFINE_GAMEPLAY_TAG_COMMENT(Protect,"CTags.Abilities.Enemy.Area2.Wraith.Melee.Protect","Area2 Wraith melee counter attack (player in melee range)");
+							UE_DEFINE_GAMEPLAY_TAG_COMMENT(PrimaryProtect,"CTags.Abilities.Enemy.Area2.Wraith.Melee.PrimaryProtect","Area2 Wraith melee counter attack variant 2");
+						}
+					}
+				}
 		}
 	}
 
