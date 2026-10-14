@@ -4,6 +4,7 @@
 #include "AbilitySystemGlobals.h"
 #include "AbilitySystemComponent.h"
 #include "Character/CBaseCharacter.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CCharacterMovementComponent.h"
@@ -11,6 +12,40 @@
 #include "TimerManager.h"
 #include "GameplayTags/Tags.h"
 #include "Utils/CGameFunctionLibrary.h"
+
+bool UCCombatDamageLibrary::CalcWeaponSpawnTransform(AActor* Avatar, const FName SocketName, const FVector& Offset,
+                                                    FVector& OutLocation, FRotator& OutRotation)
+{
+	OutLocation = FVector::ZeroVector;
+	OutRotation = FRotator::ZeroRotator;
+	if (!Avatar)
+	{
+		return false;
+	}
+
+	// 插槽优先：武器/手部骨骼插座（存在即用插座位置与朝向）
+	if (SocketName != NAME_None)
+	{
+		USkeletalMeshComponent* MeshComp = Avatar->FindComponentByClass<USkeletalMeshComponent>();
+		if (MeshComp && MeshComp->DoesSocketExist(SocketName))
+		{
+			OutLocation = MeshComp->GetSocketLocation(SocketName);
+			OutRotation = MeshComp->GetSocketRotation(SocketName);
+			return true;
+		}
+	}
+
+	// 兜底：角色位置 + 前/右/上偏移组合
+	OutRotation = Avatar->GetActorRotation();
+	const FVector Forward = Avatar->GetActorForwardVector();
+	const FVector Right = Avatar->GetActorRightVector();
+	const FVector Up = Avatar->GetActorUpVector();
+	OutLocation = Avatar->GetActorLocation()
+		+ Forward * Offset.X
+		+ Right * Offset.Y
+		+ Up * Offset.Z;
+	return false;
+}
 
 bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& DamageParams)
 {

@@ -1,4 +1,4 @@
-﻿// make by linshao
+// make by linshao
 
 #include "AbilitySystem/Abilities/Player/CWaveAttack.h"
 #include "Character/CPlayerCharacter.h"
@@ -611,34 +611,11 @@ void UCWaveAttack::SpawnSwordWave()
 	UWorld* World = AvatarActor->GetWorld();
 	if (!World) return;
 
-	// 计算剑气生成位置与朝向
+	// 计算剑气生成位置与朝向（共享 helper：插槽优先取插座位置与朝向，否则角色位置+偏移）
 	FVector SpawnLocation;
-	FRotator SpawnRotation = AvatarActor->GetActorRotation();
-
-	bool bUsedSocket = false;
-	if (!CurrentConfig.SwordWaveSocketName.IsNone())
-	{
-		if (USkeletalMeshComponent* Mesh = AvatarActor->FindComponentByClass<USkeletalMeshComponent>())
-		{
-			if (Mesh->DoesSocketExist(CurrentConfig.SwordWaveSocketName))
-			{
-				SpawnLocation = Mesh->GetSocketLocation(CurrentConfig.SwordWaveSocketName);
-				SpawnRotation = Mesh->GetSocketRotation(CurrentConfig.SwordWaveSocketName);
-				bUsedSocket = true;
-			}
-		}
-	}
-
-	if (!bUsedSocket)
-	{
-		const FVector Forward = AvatarActor->GetActorForwardVector();
-		const FVector Right = AvatarActor->GetActorRightVector();
-		const FVector Up = AvatarActor->GetActorUpVector();
-		SpawnLocation = AvatarActor->GetActorLocation()
-			+ Forward * CurrentConfig.SwordWaveSpawnOffset.X
-			+ Right * CurrentConfig.SwordWaveSpawnOffset.Y
-			+ Up * CurrentConfig.SwordWaveSpawnOffset.Z;
-	}
+	FRotator SpawnRotation;
+	UCCombatDamageLibrary::CalcWeaponSpawnTransform(AvatarActor, CurrentConfig.SwordWaveSocketName,
+	                                               CurrentConfig.SwordWaveSpawnOffset, SpawnLocation, SpawnRotation);
 
 	// 绘制生成时的 Debug 立方体形状与朝向箭头 (自身配置开启 或 ACDebugActor 统一开启)
 	const bool bActiveDebug = CurrentConfig.bDrawSpawnDebug || ACDebugActor::IsSwordWaveDebugActive(AvatarActor);

@@ -5,7 +5,6 @@
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "Character/CBaseEnemyCharacter.h"
-#include "Components/SkeletalMeshComponent.h"
 #include "Damage/CCombatDamageLibrary.h"
 #include "Gameobjects/CProjectile.h"
 #include "GameplayTags/Tags.h"
@@ -93,24 +92,13 @@ void UCEnemyRangedAttack::OnSpawnProjectile_Implementation(const FGameplayEventD
 	UWorld* World = GetWorld();
 	if (!World) return;
 
-	// 计算发射点 Transform（插槽优先，其次角色位置+偏移；朝向沿角色前向）
+	// 计算发射点 Transform（共享 helper：插槽优先取插座位置与朝向，否则角色位置+偏移）
+	// 注意：统一后插槽存在时朝向取插座朝向（原实现仅取插座位置、朝向恒为角色朝向）——
+	// 若 GA 资产配置了朝向偏斜的插槽，弹体初向以插座为准（更符合枪口语义）
 	FVector SpawnLocation;
-	FRotator SpawnRotation = EnemyCharacter->GetActorRotation();
-	USkeletalMeshComponent* MeshComp = EnemyCharacter->GetMesh();
-	if (MeshComp && !SpawnSocketName.IsNone() && MeshComp->DoesSocketExist(SpawnSocketName))
-	{
-		SpawnLocation = MeshComp->GetSocketLocation(SpawnSocketName);
-	}
-	else
-	{
-		const FVector Forward = EnemyCharacter->GetActorForwardVector();
-		const FVector Right = EnemyCharacter->GetActorRightVector();
-		const FVector Up = EnemyCharacter->GetActorUpVector();
-		SpawnLocation = EnemyCharacter->GetActorLocation()
-			+ Forward * SpawnOffset.X
-			+ Right * SpawnOffset.Y
-			+ Up * SpawnOffset.Z;
-	}
+	FRotator SpawnRotation;
+	UCCombatDamageLibrary::CalcWeaponSpawnTransform(EnemyCharacter, SpawnSocketName, SpawnOffset,
+	                                                SpawnLocation, SpawnRotation);
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.Owner = EnemyCharacter;

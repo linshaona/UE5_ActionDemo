@@ -3,28 +3,24 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
-#include "Damage/CDamageTypes.h"
+#include "Gameobjects/CRemoteDamageActor.h"
 #include "CProjectile.generated.h"
 
 class USphereComponent;
 class UProjectileMovementComponent;
 class UStaticMeshComponent;
 class UNiagaraComponent;
-class UNiagaraSystem;
-class USoundBase;
 
 /**
  * 通用弹道投射物 (Generic Projectile，移植自 GASBase ACProjectile)
  *
- * 特性：
+ * 判定管线（注入自举/过滤/结算/去重/命中广播/撞墙销毁/生命周期）全部继承
+ * ACRemoteDamageActor 基类；本类只保留球形弹体的"形态"：
  * 1. USphereComponent 球形碰撞 + UProjectileMovementComponent 直线飞行，朝向跟随速度。
- * 2. 与 GAS 伤害框架（UCCombatDamageLibrary::ApplyDamageEffect）无缝集成，统一注入动作值、削韧与受击硬直。
- * 3. 阵营过滤：UCGameFunctionLibrary::CanDamage（协作不伤友军、PvP 仅跨队可伤）。
- * 4. 生命周期：命中有效目标即结算并销毁；撞墙(WorldStatic Block)销毁；超时(FlightLifeSpan)销毁。
+ * 2. Overlap/Hit 事件绑定后把候选喂给基类管线（命中策略默认 SingleHit）。
  */
 UCLASS()
-class ACTIONDEMO_API ACProjectile : public AActor
+class ACTIONDEMO_API ACProjectile : public ACRemoteDamageActor
 {
 	GENERATED_BODY()
 
@@ -32,11 +28,11 @@ public:
 	ACProjectile();
 
 	/**
-	 * 初始化并注入投射物伤害参数（Spawn 后同帧调用；同时登记发起者并忽略其自身与附属 Actor）
+	 * 兼容旧调用入口：转发基类 InitializeRemoteDamage（存量 GA/Notify 调用不变）
 	 * @param InParams 伤害参数包（包含发起者、伤害值、削韧、受击硬直等）
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Projectile|Damage")
-	void InitializeProjectile(const FCDamageEffectParams& InParams);
+	void InitializeProjectile(const FCDamageEffectParams& InParams) { InitializeRemoteDamage(InParams); }
 
 	/** 获取球形碰撞组件 */
 	FORCEINLINE USphereComponent* GetCollisionSphere() const { return CollisionSphere; }
@@ -46,24 +42,19 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual UPrimitiveComponent* GetDamagePrimitive() const override;
 
-	/** 重叠进入：命中角色/动态物体（伤害结算入口） */
+	/** 重叠进入：命中角色/动态物体 → 喂基类判定管线（结算+单发销毁） */
 	UFUNCTION()
 	virtual void OnSphereBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	                                  UPrimitiveComponent* OtherComp, int32 OtherBodyIndex,
 	                                  bool bFromSweep, const FHitResult& SweepResult);
 
-	/** 撞击阻挡：命中墙体/地面等静态几何体（不结算伤害，播命中特效后销毁） */
+	/** 撞击阻挡：命中墙体/地面等静态几何体 → 基类撞墙销毁（播命中表现） */
 	UFUNCTION()
 	virtual void OnSphereHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,
 	                         UPrimitiveComponent* OtherComp, FVector NormalImpulse,
 	                         const FHitResult& Hit);
-
-	/** 对命中目标执行伤害结算与打击反馈，然后销毁自身 */
-	virtual void ApplyDamageAndDestroy(AActor* TargetActor, const FHitResult& HitResult);
-
-	/** 播放命中特效与音效（命中目标与撞墙共用） */
-	virtual void PlayImpactFX(const FHitResult& HitResult);
 
 protected:
 	// -------------------------------------------------------------
@@ -84,27 +75,4 @@ protected:
 	/** 弹道拖尾特效组件（可选，默认无系统，蓝图中配置） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
 	TObjectPtr<UNiagaraComponent> TrailNiagaraComponent;
-
-	// -------------------------------------------------------------
-	// 弹道与生命周期配置
-	// -------------------------------------------------------------
-	/** 投射物存活最长时间 (秒，超时自动销毁；<=0 表示不设超时) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Projectile|Flight")
-	float FlightLifeSpan = 3.0f;
-
-	// -------------------------------------------------------------
-	// 打击反馈与特效
-	// -------------------------------------------------------------
-	/** 命中时生成的粒子特效（可选） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Projectile|VFX")
-	TObjectPtr<UNiagaraSystem> HitImpactVFX = nullptr;
-
-	/** 命中时播放的音效（可选） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Projectile|SFX")
-	TObjectPtr<USoundBase> HitImpactSound = nullptr;
-
-protected:
-	/** 伤害描述参数包（通过 InitializeProjectile 注入） */
-	UPROPERTY(BlueprintReadOnly, Category = "Projectile|Damage")
-	FCDamageEffectParams DamageEffectParams;
 };

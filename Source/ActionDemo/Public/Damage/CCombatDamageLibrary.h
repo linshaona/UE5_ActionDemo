@@ -19,6 +19,20 @@ class ACTIONDEMO_API UCCombatDamageLibrary : public UBlueprintFunctionLibrary
 
 public:
 	/**
+	 * 武器/弹道生成点计算（插槽优先 → 角色位置 + 前右上偏移兜底）
+	 * 原本在远程 GA 与生成 Notify 中各自复制的同款逻辑收编于此。
+	 * @param Avatar 施放者（角色/敌人）
+	 * @param SocketName 生成插槽名（NAME_None 直接走偏移兜底）
+	 * @param Offset 插槽不存在/未配置时的世界偏移（X前/Y右/Z上）
+	 * @param OutLocation 生成位置
+	 * @param OutRotation 生成朝向（插槽存在=插槽朝向，否则=角色朝向）
+	 * @return 是否命中插槽（true=插槽生成；false=偏移兜底）
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Combat|Spawn")
+	static bool CalcWeaponSpawnTransform(AActor* Avatar, const FName SocketName, const FVector& Offset,
+	                                     FVector& OutLocation, FRotator& OutRotation);
+
+	/**
 	 * 统一向目标施加伤害（组装 GAS Spec、注入动作值/蓄力倍率、触发卡肉顿帧）
 	 * @param DamageParams 伤害描述参数结构体
 	 * @return 是否成功施加伤害

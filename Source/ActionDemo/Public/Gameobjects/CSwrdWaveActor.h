@@ -3,8 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Actor.h"
-#include "Damage/CDamageTypes.h"
+#include "Gameobjects/CRemoteDamageActor.h"
 #include "Utils/UCustomDefinition.h"
 #include "CSwrdWaveActor.generated.h"
 
@@ -18,16 +17,16 @@ class UGameplayEffect;
 /**
  * 剑气弹道实体 (Flying Crescent Sword Wave Projectile)
  *
- * 特性：
- * 1. 采用 UProjectileMovementComponent 实现平滑高速直线飞行，支持零重力与初速度调节。
- * 2. 采用 UBoxComponent 作为超宽扁平碰撞盒（贴合剑气月牙形状），支持 Overlap 检测。
- * 3. 搭载 UNiagaraComponent 呈现高品质刀光粒子特效。
- * 4. 内置穿透判定（bIsPiercing）与多目标命中去重（HitActors），单发剑气对每个敌人只结算一次伤害。
- * 5. 与 GAS 伤害框架（UCCombatDamageLibrary）无缝集成，统一注入动作值、削韧与受击硬直。
- * 6. 内置实时 Debug 轮廓绘制（bDrawDebug），在飞行每一帧实时渲染剑气碰撞盒线框。
+ * 判定管线（注入/过滤/结算/去重/命中广播/生命周期）全部继承 ACRemoteDamageActor 基类；
+ * 本类保留剑气的"形态"与"收益"：
+ * 1. UBoxComponent 超宽扁平碰撞盒（贴合剑气月牙形状）+ UProjectileMovementComponent 零重力高速直线飞行。
+ * 2. 内置穿透语义（HitPolicy=Piercing + MaxPierceCount 上限），单发剑气对每个敌人只结算一次伤害。
+ * 3. 命中回能收益走基类 OnDamageSettled 钩子（EnergyRestoreGEClass/EnergyRestoreAmount 配置）。
+ * 4. UNiagaraComponent 呈现刀光粒子特效；内置实时 Debug 轮廓绘制（bDrawDebug）。
+ * 5. 行为对齐历史：不启用滞空受击区过滤（宽体穿波语义）、撞墙不播消散特效（bPlayFXOnBlocked=false）。
  */
 UCLASS()
-class ACTIONDEMO_API ACSwrdWaveActor : public AActor
+class ACTIONDEMO_API ACSwrdWaveActor : public ACRemoteDamageActor
 {
 	GENERATED_BODY()
 
@@ -37,11 +36,11 @@ public:
 	virtual void Tick(float DeltaTime) override;
 
 	/**
-	 * 初始化并注入剑气伤害参数
+	 * 兼容旧调用入口：转发基类 InitializeRemoteDamage（存量 GA/Notify 调用不变）
 	 * @param InParams 伤害参数包（包含发起者、伤害值、削韧、受击硬直等）
 	 */
 	UFUNCTION(BlueprintCallable, Category = "SwordWave|Damage")
-	void InitializeSwordWave(const FCDamageEffectParams& InParams);
+	void InitializeSwordWave(const FCDamageEffectParams& InParams) { InitializeRemoteDamage(InParams); }
 
 	/** 获取碰撞盒组件 */
 	FORCEINLINE UBoxComponent* GetCollisionBox() const { return BoxComponent; }
@@ -69,25 +68,22 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual UPrimitiveComponent* GetDamagePrimitive() const override;
 
-	/** 碰撞重叠回调 */
+	/** 结算成功后的命中回能收益（能量回复 GE / 属性兜底）与命中点 Debug */
+	virtual void OnDamageSettled(AActor* TargetActor, const FHitResult& HitResult) override;
+
+	/** 碰撞重叠回调：喂基类判定管线（穿透策略在基类 HandlePostHit） */
 	UFUNCTION()
 	virtual void OnBoxOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
 	                          UPrimitiveComponent* OtherComp, int32 OtherBodyIndex,
 	                          bool bFromSweep, const FHitResult& SweepResult);
 
-	/** 碰撞阻挡/阻挡碰撞回调（如命中墙壁地面） */
+	/** 碰撞阻挡回调（命中墙壁地面）：基类撞墙销毁 */
 	UFUNCTION()
 	virtual void OnHitBlock(UPrimitiveComponent* HitComponent, AActor* OtherActor,
 	                        UPrimitiveComponent* OtherComp, FVector NormalImpulse,
 	                        const FHitResult& Hit);
-
-	/** 执行命中伤害结算与打击反馈 */
-
-	virtual void ApplyDamageToTarget(AActor* TargetActor, const FHitResult& HitResult);
-
-	/** 播放命中特效/音效并销毁 */
-	virtual void ExplodeAndDestroy(const FHitResult& HitResult);
 
 protected:
 	// -------------------------------------------------------------
@@ -106,20 +102,8 @@ protected:
 	TObjectPtr<UNiagaraComponent> NiagaraComponent;
 
 	// -------------------------------------------------------------
-	// 弹道与穿透配置
+	// 弹道配置
 	// -------------------------------------------------------------
-	/** 是否支持穿透敌人（true = 穿过敌人继续飞行并造成伤害；false = 命中首个敌人即爆炸销毁） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SwordWave|Flight")
-	bool bIsPiercing = true;
-
-	/** 最大穿透敌人数量限制（<= 0 表示无限穿透直至射程终点） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SwordWave|Flight", meta = (EditCondition = "bIsPiercing"))
-	int32 MaxPierceCount = 0;
-
-	/** 剑气飞行存活最长时间 (秒) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SwordWave|Flight")
-	float FlightLifeSpan = 2.0f;
-
 	/** 碰撞检测通道 (默认与项目 ECC_Enemy 保持一致) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SwordWave|Collision")
 	TEnumAsByte<ECollisionChannel> CollisionChannel = ECC_Enemy;
@@ -134,17 +118,6 @@ protected:
 	/** 每次命中敌人回复的能量数值 (通过 SetByCaller: CTags::Data::Damage::Base 注入) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SwordWave|Energy")
 	float EnergyRestoreAmount = 15.0f;
-
-	// -------------------------------------------------------------
-	// 打击反馈与特效
-	// -------------------------------------------------------------
-	/** 命中敌人时生成的粒子特效（可选） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SwordWave|VFX")
-	TObjectPtr<UNiagaraSystem> HitImpactVFX = nullptr;
-
-	/** 命中敌人时播放的音效（可选） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SwordWave|SFX")
-	TObjectPtr<USoundBase> HitImpactSound = nullptr;
 
 	// -------------------------------------------------------------
 	// 调试可视化 (Debug Visualizer)
@@ -164,16 +137,4 @@ protected:
 	/** 命中点 Debug 球体绘制时长 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SwordWave|Debug", meta = (EditCondition = "bDrawDebug"))
 	float DebugHitDuration = 1.0f;
-
-protected:
-	/** 伤害描述参数包（通过 InitializeSwordWave 注入） */
-	UPROPERTY(BlueprintReadOnly, Category = "SwordWave|Damage")
-	FCDamageEffectParams DamageEffectParams;
-
-	/** 本发剑气已经命中过的 Actor 列表（防止多帧重叠产生重复多重伤害） */
-	UPROPERTY()
-	TArray<TWeakObjectPtr<AActor>> HitActors;
-
-	/** 当前已穿透命中的敌人计数 */
-	int32 CurrentPierceCount = 0;
 };
