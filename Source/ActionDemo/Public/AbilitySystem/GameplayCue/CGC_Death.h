@@ -13,7 +13,7 @@ class UAnimMontage;
  * 响应标签: GameplayCue.Combat.Dead（由 ACBaseCharacter::DeathCueTag 按角色类型路由子标签）
  * 参数约定:
  * - RawMagnitude: 0 = 普通死亡(Normal), >=1 = 大击杀死亡(Large)
- * - NormalizedMagnitude: >0 = 蒙太奇结束后开启布娃娃（勾选 bDestroyAfterDeath 时忽略，敌人流程为蒙太奇→销毁）
+ * - NormalizedMagnitude: >0 = 蒙太奇结束后开启布娃娃（勾选 bDestroyAfterDeath 时忽略，敌人流程为蒙太奇 90%→销毁）
  */
 UCLASS()
 class ACTIONDEMO_API UCGC_Death : public UGameplayCueNotify_Static
@@ -39,9 +39,15 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Death")
 	bool bDestroyAfterDeath = false;
 
-	/** 销毁前额外停留时间（秒，自蒙太奇结束起算；可配合溶解等收尾表现） */
+	/** 销毁前额外停留时间（秒，自销毁比例点起算；可配合溶解等收尾表现） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Death", meta = (EditCondition = "bDestroyAfterDeath"))
 	float DestroyDelay = 0.0f;
+
+	/** 销毁时机 = 蒙太奇播放进度比例（0.9 = 播到 90% 即销毁；蒙太奇尾段常是落地回稳帧，
+	 *  满长播完 Mesh 会 blend 回站立 Idle（AnimBP 无死亡态），提前销毁切掉尾段观感更好） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Death",
+		meta = (EditCondition = "bDestroyAfterDeath", ClampMin = "0.05", ClampMax = "1.0"))
+	float DestroyAtMontageRatio = 0.9f;
 
 	/**
 	 * 解析死亡蒙太奇（直接读取蓝图内配置的蒙太奇属性，缺失时告警）

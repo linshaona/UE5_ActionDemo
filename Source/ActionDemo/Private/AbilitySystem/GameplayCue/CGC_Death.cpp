@@ -148,12 +148,13 @@ bool UCGC_Death::OnExecute_Implementation(AActor* MyTarget, const FGameplayCuePa
 		);
 	}
 
-	// 4. 蒙太奇播完后销毁角色（仅服务器执行，Destroy 经复制清理各端；敌人尸体不残留）。
-	//    无蒙太奇/播放失败时给兜底延迟，避免原地闪没
+	// 4. 播到 DestroyAtMontageRatio 比例即销毁角色（仅服务器执行，Destroy 经复制清理各端；敌人尸体不残留）。
+	//    默认 0.9：蒙太奇尾段常是落地回稳帧，满长播完 Mesh 会 blend 回站立 Idle（AnimBP 无死亡态），
+	//    提前销毁切掉尾段。无蒙太奇/播放失败时给兜底延迟，避免原地闪没
 	if (bDestroyAfterDeath && MyTarget->HasAuthority())
 	{
 		const float DestroyDelayTime = MontageDuration > 0.0f
-			? MontageDuration + DestroyDelay
+			? MontageDuration * DestroyAtMontageRatio + DestroyDelay
 			: FMath::Max(DestroyDelay, 0.5f);
 		FTimerHandle DestroyTimerHandle;
 		TargetCharacter->GetWorldTimerManager().SetTimer(
