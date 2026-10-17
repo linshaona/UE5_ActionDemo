@@ -32,4 +32,13 @@ class ACTIONDEMO_API IRemoteDamageProvider
 public:
 	/** 返回本 GA 配置的完整伤害参数包（SourceActor 应填 GA 的 Avatar） */
 	virtual FCDamageEffectParams GetRemoteDamageParams() const { return FCDamageEffectParams(); }
+
+	/**
+	 * 本帧生成数量覆盖（通知每次触发实时询问——运行中可动态变化，如血量阶段 3→5）：
+	 * 返回 >=1 生效，优先于通知实例的静态 SpawnCount；<1 = 不覆盖，用通知配置。
+	 * 默认 -1；GA 蓝图可重写本事件做阶段/狂暴/随机区间等任意动态逻辑。
+	 */
+	UFUNCTION(BlueprintNativeEvent, Category = "RemoteDamage|Spawn")
+	int32 GetRemoteSpawnCount() const;
+	virtual int32 GetRemoteSpawnCount_Implementation() const { return -1; }
 };

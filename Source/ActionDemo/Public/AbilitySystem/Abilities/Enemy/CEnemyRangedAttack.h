@@ -35,6 +35,9 @@ public:
 	/** 直出通知反查入口：返回本 GA 配置的完整伤害参数包（SourceActor=Avatar） */
 	virtual FCDamageEffectParams GetRemoteDamageParams() const override;
 
+	/** 直出通知生成数量实时覆盖：SpawnCountMin<1 = 不覆盖（用通知静态配置）；配置了则每次触发随机抽区间 */
+	virtual int32 GetRemoteSpawnCount_Implementation() const override;
+
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	                             const FGameplayAbilityActorInfo* ActorInfo,
 	                             const FGameplayAbilityActivationInfo ActivationInfo,
@@ -85,6 +88,14 @@ public:
 	/** 发射点相对角色的世界偏移 (插槽不存在或未配置时生效) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Projectile")
 	FVector SpawnOffset = FVector(60.0f, 0.0f, 50.0f);
+
+	/** 批量生成数量下限（<1 = 不覆盖通知静态 SpawnCount；>=1 时每次触发在区间内随机抽取） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Spawn", meta = (ClampMin = "0", ClampMax = "8"))
+	int32 SpawnCountMin = 0;
+
+	/** 批量生成数量上限（低于下限时按下限处理） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Spawn", meta = (ClampMin = "0", ClampMax = "8"))
+	int32 SpawnCountMax = 0;
 
 	/** 动作值基础伤害 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Damage")

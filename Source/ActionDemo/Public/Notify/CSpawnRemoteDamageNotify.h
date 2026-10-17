@@ -12,12 +12,14 @@ class ACRemoteDamageActor;
 /**
  * 通用远程伤害实体生成通知 (Generic Remote Damage Actor Spawn Notify)
  *
- * 放置在任意攻击蒙太奇的生成关键帧，帧到达时生成一个 ACRemoteDamageActor 派生弹体。
+ * 放置在任意攻击蒙太奇的生成关键帧，帧到达时按 SpawnCount 生成 1..N 个 ACRemoteDamageActor 派生弹体
+ * （默认 1，与历史单发行为一致；批量仅直出模式生效）。
  * 双模式（默认直出）：
  * 1. 【直出模式（默认）】：仅权威端 Spawn 由 SpawnClass 指定的弹体类；生成后反查施放者
  *    ASC 当前激活的攻击 GA（IRemoteDamageProvider），取其配置的 FCDamageEffectParams 注入；
  *    查不到 Provider 时弹体走自身 BP 资产默认值自举（SourceActor=Instigator）。
- *    蒙太奇每一帧的通知实例各自配置 SpawnClass——帧级动态选择生成物。
+ *    蒙太奇每一帧的通知实例各自配置 SpawnClass——帧级动态选择生成物；
+ *    通知实例独立序列化，仅个别帧调高 SpawnCount 即可"只给某个招式"开批量，其余蒙太奇零影响。
  * 2. 【GAS 事件模式（bUseGASInstead）】：只发送 EventTag 给 ASC，由监听的 GA 自行生成
  *    （运行时动态参数场景，如玩家蓄力倍率——存量 UCWaveAttack 链路）。
  * 3. 【调试可视化】：触发生成点绘制盒形线框与朝向箭头。
@@ -56,6 +58,18 @@ public:
 	/** 直出后反查激活 GA（IRemoteDamageProvider）注入伤害参数；false=完全走弹体 BP 默认值 */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RemoteDamage|Spawn")
 	bool bQueryActiveGAParams = true;
+
+	/** 一次生成的数量（默认 1=单发，历史行为不变；>1 批量生成，仅直出模式生效）；
+	 *  GA 实现 IRemoteDamageProvider::GetRemoteSpawnCount 返回 >=1 时实时覆盖本值（每次触发动态求值） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RemoteDamage|Spawn",
+		meta = (ClampMin = "1", ClampMax = "8"))
+	int32 SpawnCount = 1;
+
+	/** 批量扇形半张角 (度)：N>1 时第 i 发初向绕 Z 轴在 ±HalfAngle 内等角张开——
+	 *  各发等待点随之排成弧线悬停阵，避免同点生成叠成一坨 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RemoteDamage|Spawn",
+		meta = (ClampMin = "0.0", ClampMax = "180.0", EditCondition = "SpawnCount > 1", EditConditionHides))
+	float SpawnFanHalfAngle = 30.0f;
 
 	// -------------------------------------------------------------
 	// GAS 事件模式（动态参数场景）

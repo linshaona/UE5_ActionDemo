@@ -100,30 +100,56 @@ void UCSpawnRemoteDamageNotify::Notify(USkeletalMeshComponent* MeshComp, UAnimSe
 	SpawnParams.Instigator = Cast<APawn>(OwnerActor);
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-	ACRemoteDamageActor* SpawnedActor = World->SpawnActor<ACRemoteDamageActor>(SpawnClass, SpawnLocation, SpawnRotation, SpawnParams);
-	if (!SpawnedActor) return;
-
-	// 5. 参数注入：反查施放者当前激活的攻击 GA（IRemoteDamageProvider）取参数包。
-	//    敌人攻击 GA 被 Attacking 状态锁串行化，同一时刻唯一；无 GA 的演出蒙太奇
-	//    （如 BossIntro CG 直播 PlayAnimMontage）查不到 Provider，弹体走 BP 默认值自举
-	if (!bQueryActiveGAParams) return;
-
-	UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(OwnerActor);
-	if (!ASC) return;
-
-	for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
+	// 5. 参数包与生成数量：反查施放者当前激活的攻击 GA（IRemoteDamageProvider）取一次，单发/批量共享。
+	//    数量覆盖 >=1 时实时生效（每次触发动态求值——GA 配区间随机或蓝图重写做血量阶段），
+	//    否则用通知实例静态 SpawnCount；敌人攻击 GA 被 Attacking 状态锁串行化，同一时刻唯一；
+	//    无 GA 的演出蒙太奇（如 BossIntro CG 直播 PlayAnimMontage）查不到 Provider，弹体走 BP 默认值自举
+	bool bHaveInjectedParams = false;
+	FCDamageEffectParams InjectedParams;
+	int32 OverrideSpawnCount = -1;
+	if (bQueryActiveGAParams)
 	{
-		if (!Spec.IsActive()) continue;
+		if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(OwnerActor))
+		{
+			for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
+			{
+				if (!Spec.IsActive()) continue;
 
-		UGameplayAbility* AbilityInstance = Spec.GetPrimaryInstance();
-		if (!AbilityInstance)
-		{
-			AbilityInstance = Spec.Ability.Get();
+				UGameplayAbility* AbilityInstance = Spec.GetPrimaryInstance();
+				if (!AbilityInstance)
+				{
+					AbilityInstance = Spec.Ability.Get();
+				}
+				if (IRemoteDamageProvider* Provider = Cast<IRemoteDamageProvider>(AbilityInstance))
+				{
+					InjectedParams = Provider->GetRemoteDamageParams();
+					OverrideSpawnCount = Provider->GetRemoteSpawnCount();
+					bHaveInjectedParams = true;
+					break;
+				}
+			}
 		}
-		if (IRemoteDamageProvider* Provider = Cast<IRemoteDamageProvider>(AbilityInstance))
+	}
+
+	// 6. 批量生成：生效数量 = GA 实时覆盖(>=1) > 通知静态 SpawnCount；N>1 时第 i 发初向绕 Z 轴
+	//    在 ±SpawnFanHalfAngle 内等角张开（扇形），各发等待点排成弧线悬停阵、各自独立锁定起飞；
+	//    同帧互相重叠不引爆（触碰预检仅认存活角色）
+	const int32 Count = FMath::Max(1, OverrideSpawnCount >= 1 ? OverrideSpawnCount : SpawnCount);
+	for (int32 SpawnIndex = 0; SpawnIndex < Count; ++SpawnIndex)
+	{
+		FRotator ActorRotation = SpawnRotation;
+		if (Count > 1)
 		{
-			SpawnedActor->InitializeRemoteDamage(Provider->GetRemoteDamageParams());
-			break;
+			const float Alpha = static_cast<float>(SpawnIndex) / static_cast<float>(Count - 1);
+			ActorRotation.Yaw += FMath::Lerp(-SpawnFanHalfAngle, SpawnFanHalfAngle, Alpha);
+		}
+
+		ACRemoteDamageActor* SpawnedActor = World->SpawnActor<ACRemoteDamageActor>(SpawnClass, SpawnLocation, ActorRotation, SpawnParams);
+		if (!SpawnedActor) continue;
+
+		if (bHaveInjectedParams)
+		{
+			SpawnedActor->InitializeRemoteDamage(InjectedParams);
 		}
 	}
 }

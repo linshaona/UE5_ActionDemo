@@ -28,6 +28,18 @@ class ACTIONDEMO_API UCBTService_UpdateTargetInfo : public UBTService
 public:
 	UCBTService_UpdateTargetInfo();
 
+	/**
+	 * 共享目标解析：感知优先收集当前感知中的可伤目标，为空时兜底收集全部存活玩家 Pawn。
+	 * 本服务写黑板与远程弹体（爆炸弹 WaitStrike 起飞锁定）共用同一逻辑——目标语义单一事实源。
+	 * @param QueryActor 发起查询的 Actor（以其控制器做感知、以其做 CanDamage 发起方）
+	 * @param bPerceptionFirst 是否优先控制器 Perception 当前感知目标
+	 * @param bFallbackNearestPlayer 感知为空时是否兜底存活玩家
+	 * @return 有效目标列表（可能为空；调用方自行取最近/随机）
+	 */
+	static TArray<AActor*> CollectViableTargets(AActor* QueryActor,
+	                                            bool bPerceptionFirst = true,
+	                                            bool bFallbackNearestPlayer = true);
+
 protected:
 	virtual void OnBecomeRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory) override;
 	virtual void TickNode(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, float DeltaSeconds) override;

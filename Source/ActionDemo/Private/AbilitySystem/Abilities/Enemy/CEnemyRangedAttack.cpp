@@ -136,6 +136,17 @@ void UCEnemyRangedAttack::OnSpawnProjectile_Implementation(const FGameplayEventD
 	return Params;
 }
 
+int32 UCEnemyRangedAttack::GetRemoteSpawnCount_Implementation() const
+{
+	// 未配置（Min<1）= 不覆盖，通知用自身静态 SpawnCount；配置了则每次触发随机抽区间。
+	// 战况升级（如血量阶段 3→5）在 GA 蓝图重写 GetRemoteSpawnCount 事件实现
+	if (SpawnCountMin < 1)
+	{
+		return -1;
+	}
+	return FMath::RandRange(SpawnCountMin, FMath::Max(SpawnCountMin, SpawnCountMax));
+}
+
 void UCEnemyRangedAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
                                     const FGameplayAbilityActorInfo* ActorInfo,
                                     const FGameplayAbilityActivationInfo ActivationInfo,
