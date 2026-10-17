@@ -47,6 +47,8 @@ bool UCGC_BaseHitReact::OnExecute_Implementation(AActor* MyTarget, const FGamepl
 	{
 		if (TargetASC->HasMatchingGameplayTag(CTags::Status::Dead))
 		{
+			// [HIT-DBG] 临时诊断
+			UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] skip: target already dead"));
 			return true;
 		}
 	}
@@ -59,6 +61,10 @@ bool UCGC_BaseHitReact::OnExecute_Implementation(AActor* MyTarget, const FGamepl
 
 	// 1. 获取受击等级 (通过 RawMagnitude 传递)
 	const EHitReactionLevel ReactionLevel = static_cast<EHitReactionLevel>(FMath::RoundToInt(Parameters.RawMagnitude));
+
+	// [HIT-DBG] 临时诊断
+	UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] GC OnExecute: target=%s level=%d instigator=%s"),
+		*GetNameSafe(TargetCharacter), static_cast<int32>(ReactionLevel), *GetNameSafe(InstigatorActor));
 
 	// 2. 计算受击方向 (地面蒙太奇 Section 跳转与空中受击共用)
 	ECustomDirection HitDirection = ECustomDirection::F_0;
@@ -89,6 +95,12 @@ bool UCGC_BaseHitReact::OnExecute_Implementation(AActor* MyTarget, const FGamepl
 		&& BaseTarget->GetCharacterMovement()
 		&& BaseTarget->GetCharacterMovement()->IsFalling();
 
+	// [HIT-DBG] 临时诊断
+	UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] flags: skip=%d airborne=%d knockupLevel=%d launched=%d knockdown=%d"),
+		bSkipHitMontage ? 1 : 0, bTargetAirborne ? 1 : 0, bKnockupLevel ? 1 : 0,
+		(BaseTarget && BaseTarget->IsBeingLaunched()) ? 1 : 0,
+		(TargetASC && TargetASC->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown)) ? 1 : 0);
+
 	FName DirectionSectionName = NAME_None;
 	if (InstigatorActor)
 	{
@@ -105,7 +117,16 @@ bool UCGC_BaseHitReact::OnExecute_Implementation(AActor* MyTarget, const FGamepl
 	if (MontageToPlay)
 	{
 		// 4. 在各端本地按受击方向 Section 播放地面受击蒙太奇 (全端同步触发)
-		TargetCharacter->PlayAnimMontage(MontageToPlay, 1.0f, DirectionSectionName);
+		const float PlayRet = TargetCharacter->PlayAnimMontage(MontageToPlay, 1.0f, DirectionSectionName);
+		// [HIT-DBG] 临时诊断
+		UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] play %s section=%s ret=%.2f"),
+			*GetNameSafe(MontageToPlay), *DirectionSectionName.ToString(), PlayRet);
+	}
+	else
+	{
+		// [HIT-DBG] 临时诊断
+		UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] no montage played: skip=%d airborne=%d level=%d"),
+			bSkipHitMontage ? 1 : 0, bTargetAirborne ? 1 : 0, static_cast<int32>(ReactionLevel));
 	}
 
 	// 5. 消费 NormalizedMagnitude 实现局部骨骼动画顿帧 (HitStop)，避免修改 Actor/World 的 CustomTimeDilation

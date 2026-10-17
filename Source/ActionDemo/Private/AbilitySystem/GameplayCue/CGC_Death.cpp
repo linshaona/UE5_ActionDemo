@@ -48,6 +48,10 @@ bool UCGC_Death::OnExecute_Implementation(AActor* MyTarget, const FGameplayCuePa
 		Parameters.NormalizedMagnitude);
 	*/
 
+	// [DEATH-DBG] 临时诊断
+	UE_LOG(LogTemp, Display, TEXT("[DEATH-DBG] GC OnExecute: target=%s Raw=%.1f Norm=%.1f destroy=%d"),
+		*GetNameSafe(MyTarget), Parameters.RawMagnitude, Parameters.NormalizedMagnitude, bDestroyAfterDeath ? 1 : 0);
+
 	// 1. RawMagnitude 编码死亡类型 (0=普通, >=1=大击杀)，大击杀蒙太奇缺失时回退普通
 	const bool bLargeDeath = Parameters.RawMagnitude >= 1.0f;
 
@@ -72,6 +76,8 @@ bool UCGC_Death::OnExecute_Implementation(AActor* MyTarget, const FGameplayCuePa
 		*/
 
 		MontageDuration = TargetCharacter->PlayAnimMontage(MontageToPlay, 1.0f);
+		// [DEATH-DBG] 临时诊断
+		UE_LOG(LogTemp, Display, TEXT("[DEATH-DBG] play %s dur=%.2f"), *GetNameSafe(MontageToPlay), MontageDuration);
 		if (MontageDuration < 0.0f)
 		{
 			UE_LOG(LogTemp, Warning, TEXT("[CGC_Death] %s 播放失败（AnimInstance 无效或蒙太奇不兼容当前角色）"), *GetNameSafe(MontageToPlay));
@@ -156,6 +162,8 @@ bool UCGC_Death::OnExecute_Implementation(AActor* MyTarget, const FGameplayCuePa
 		const float DestroyDelayTime = MontageDuration > 0.0f
 			? MontageDuration * DestroyAtMontageRatio + DestroyDelay
 			: FMath::Max(DestroyDelay, 0.5f);
+		// [DEATH-DBG] 临时诊断
+		UE_LOG(LogTemp, Display, TEXT("[DEATH-DBG] destroy timer %.2fs (montage=%.2f)"), DestroyDelayTime, MontageDuration);
 		FTimerHandle DestroyTimerHandle;
 		TargetCharacter->GetWorldTimerManager().SetTimer(
 			DestroyTimerHandle,
@@ -163,6 +171,8 @@ bool UCGC_Death::OnExecute_Implementation(AActor* MyTarget, const FGameplayCuePa
 			{
 				if (IsValid(TargetCharacter))
 				{
+					// [DEATH-DBG] 临时诊断
+					UE_LOG(LogTemp, Display, TEXT("[DEATH-DBG] destroy fired: %s"), *GetNameSafe(TargetCharacter));
 					TargetCharacter->Destroy();
 				}
 			}),

@@ -199,6 +199,9 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 			KnockupCueParams.SourceObject = SourceActor;
 			KnockupCueParams.RawMagnitude = static_cast<float>(CueHitReaction);
 			KnockupCueParams.EffectContext = ContextHandle;
+			// [HIT-DBG] 临时诊断
+			UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] lib knockup dispatch: target=%s cue=%s tier=%d"),
+				*TargetActor->GetName(), *BaseTarget->GetKnockupCueTag().ToString(), static_cast<int32>(DamageParams.KnockupTier));
 			// 每角色类型一张击飞 cue：标签由角色自带（C++ 子类构造函数给默认，蓝图可改），伤害库按它派发
 			TargetASC->ExecuteGameplayCue(BaseTarget->GetKnockupCueTag(), KnockupCueParams);
 		}
@@ -251,6 +254,10 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 			}
 		}
 
+		// [HIT-DBG] 临时诊断
+		UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] lib dispatch: target=%s cue=%s reaction=%d hitstop=%.2f"),
+			*TargetActor->GetName(), *RoutedHitReactCueTag.ToString(),
+			static_cast<int32>(CueHitReaction), DamageParams.HitStopDuration);
 		TargetASC->ExecuteGameplayCue(RoutedHitReactCueTag, CueParams);
 	}
 

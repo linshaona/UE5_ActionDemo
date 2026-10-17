@@ -86,39 +86,44 @@ void UCEnemyRangedAttack::OnSpawnEventReceived(FGameplayEventData Payload)
 
 void UCEnemyRangedAttack::OnSpawnProjectile_Implementation(const FGameplayEventData& Payload)
 {
-	ACBaseEnemyCharacter* EnemyCharacter = Cast<ACBaseEnemyCharacter>(GetAvatarActorFromActorInfo());
-	if (!EnemyCharacter || !EnemyCharacter->HasAuthority() || !ProjectileClass) return;
-
-	UWorld* World = GetWorld();
-	if (!World) return;
-
-	// 计算发射点 Transform（共享 helper：插槽优先取插座位置与朝向，否则角色位置+偏移）
+	// 计算发射点 Transform（共享 helper：插槽优先取插座位置与朝向，否则角色位置+偏移）。
 	// 注意：统一后插槽存在时朝向取插座朝向（原实现仅取插座位置、朝向恒为角色朝向）——
 	// 若 GA 资产配置了朝向偏斜的插槽，弹体初向以插座为准（更符合枪口语义）
 	FVector SpawnLocation;
 	FRotator SpawnRotation;
+	if (!ResolveSpawnTransform(SpawnLocation, SpawnRotation)) return;
+
+	// 基类每次生成事件恒定 1 发（多发批量见子类 UCEnemyMultiShotAttack）
+	SpawnSingleProjectile(SpawnLocation, SpawnRotation);
+}
+
+bool UCEnemyRangedAttack::ResolveSpawnTransform(FVector& OutLocation, FRotator& OutRotation)
+{
+	ACBaseEnemyCharacter* EnemyCharacter = Cast<ACBaseEnemyCharacter>(GetAvatarActorFromActorInfo());
+	if (!EnemyCharacter || !EnemyCharacter->HasAuthority() || !ProjectileClass) return false;
+
 	UCCombatDamageLibrary::CalcWeaponSpawnTransform(EnemyCharacter, SpawnSocketName, SpawnOffset,
-	                                                SpawnLocation, SpawnRotation);
+	                                                OutLocation, OutRotation);
+	return true;
+}
+
+ACProjectile* UCEnemyRangedAttack::SpawnSingleProjectile(const FVector& Location, const FRotator& Rotation)
+{
+	UWorld* World = GetWorld();
+	ACBaseEnemyCharacter* EnemyCharacter = Cast<ACBaseEnemyCharacter>(GetAvatarActorFromActorInfo());
+	if (!World || !EnemyCharacter || !ProjectileClass) return nullptr;
 
 	FActorSpawnParameters SpawnParams;
 	SpawnParams.Owner = EnemyCharacter;
 	SpawnParams.Instigator = EnemyCharacter;
 	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-	ACProjectile* Projectile = World->SpawnActor<ACProjectile>(ProjectileClass, SpawnLocation, SpawnRotation, SpawnParams);
-	if (!Projectile) return;
+	ACProjectile* Projectile = World->SpawnActor<ACProjectile>(ProjectileClass, Location, Rotation, SpawnParams);
+	if (!Projectile) return nullptr;
 
 	// 组装通用伤害参数包，弹道命中由 ACProjectile 走 UCCombatDamageLibrary 统一结算
-	FCDamageEffectParams DamageParams;
-	DamageParams.SourceActor = EnemyCharacter;
-	DamageParams.BaseDamage = BaseDamage;
-	DamageParams.ChargeMultiplier = 1.0f;
-	DamageParams.PoiseDamage = PoiseDamage;
-	DamageParams.HitStopDuration = HitStopDuration;
-	DamageParams.HitReaction = HitReactionLevel;
-	DamageParams.KnockupTier = KnockupTier;
-	DamageParams.DamageEffectClass = DamageEffectClass;
-	Projectile->InitializeProjectile(DamageParams);
+	Projectile->InitializeProjectile(GetRemoteDamageParams());
+	return Projectile;
 }
 
 	FCDamageEffectParams UCEnemyRangedAttack::GetRemoteDamageParams() const
@@ -134,17 +139,6 @@ void UCEnemyRangedAttack::OnSpawnProjectile_Implementation(const FGameplayEventD
 	Params.KnockupTier = KnockupTier;
 	Params.DamageEffectClass = DamageEffectClass;
 	return Params;
-}
-
-int32 UCEnemyRangedAttack::GetRemoteSpawnCount_Implementation() const
-{
-	// 未配置（Min<1）= 不覆盖，通知用自身静态 SpawnCount；配置了则每次触发随机抽区间。
-	// 战况升级（如血量阶段 3→5）在 GA 蓝图重写 GetRemoteSpawnCount 事件实现
-	if (SpawnCountMin < 1)
-	{
-		return -1;
-	}
-	return FMath::RandRange(SpawnCountMin, FMath::Max(SpawnCountMin, SpawnCountMax));
 }
 
 void UCEnemyRangedAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,

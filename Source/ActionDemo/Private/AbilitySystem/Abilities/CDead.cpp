@@ -1,4 +1,4 @@
-﻿// make by linshao
+// make by linshao
 
 #include "AbilitySystem/Abilities/CDead.h"
 #include "AbilitySystemComponent.h"
@@ -131,6 +131,9 @@ void UCDead::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGam
 				DeathCueTag = DeadCharacter->GetDeathCueTag();
 			}
 		}
+		// [DEATH-DBG] 临时诊断
+		UE_LOG(LogTemp, Display, TEXT("[DEATH-DBG] GA_Dead dispatch: avatar=%s cue=%s Large=%d Ragdoll=%d"),
+			*GetNameSafe(Avatar), *DeathCueTag.ToString(), bLargeDeath ? 1 : 0, bEnableRagdollOnDeath ? 1 : 0);
 		ASC->ExecuteGameplayCue(DeathCueTag, CueParams);
 	}
 

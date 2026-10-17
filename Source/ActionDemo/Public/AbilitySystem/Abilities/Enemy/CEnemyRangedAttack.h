@@ -23,6 +23,9 @@ class ACProjectile;
  *
  * 另实现 IRemoteDamageProvider：直出模式通知（UCSpawnRemoteDamageNotify）反查激活 GA 时
  * 经 GetRemoteDamageParams 取走本技能配置的伤害参数包，注入通知直接生成的弹体。
+ *
+ * 数量语义：基类每个生成事件恒定只出 1 发（GetRemoteSpawnCount 走接口默认 -1 = 不覆盖），
+ * 不携带任何批量数量字段；"一次 N 发"的多发形态由子类 UCEnemyMultiShotAttack 承担。
  */
 UCLASS()
 class ACTIONDEMO_API UCEnemyRangedAttack : public UCBaseAbility, public IRemoteDamageProvider
@@ -34,9 +37,6 @@ public:
 
 	/** 直出通知反查入口：返回本 GA 配置的完整伤害参数包（SourceActor=Avatar） */
 	virtual FCDamageEffectParams GetRemoteDamageParams() const override;
-
-	/** 直出通知生成数量实时覆盖：SpawnCountMin<1 = 不覆盖（用通知静态配置）；配置了则每次触发随机抽区间 */
-	virtual int32 GetRemoteSpawnCount_Implementation() const override;
 
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	                             const FGameplayAbilityActorInfo* ActorInfo,
@@ -58,6 +58,13 @@ protected:
 	UFUNCTION(BlueprintNativeEvent, Category = "Combat|Projectile")
 	void OnSpawnProjectile(const FGameplayEventData& Payload);
 	virtual void OnSpawnProjectile_Implementation(const FGameplayEventData& Payload);
+
+protected:
+	/** 解析发射点 Transform（插槽优先取插座位姿，否则角色位置+偏移）；无效（非权威/无弹类）返回 false */
+	bool ResolveSpawnTransform(FVector& OutLocation, FRotator& OutRotation);
+
+	/** 以指定 Transform 生成单发弹体并注入伤害参数包（OnSpawnProjectile 的执行体，多发子类复用） */
+	ACProjectile* SpawnSingleProjectile(const FVector& Location, const FRotator& Rotation);
 
 	// 蒙太奇状态回调
 	UFUNCTION()
@@ -88,14 +95,6 @@ public:
 	/** 发射点相对角色的世界偏移 (插槽不存在或未配置时生效) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Projectile")
 	FVector SpawnOffset = FVector(60.0f, 0.0f, 50.0f);
-
-	/** 批量生成数量下限（<1 = 不覆盖通知静态 SpawnCount；>=1 时每次触发在区间内随机抽取） */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Spawn", meta = (ClampMin = "0", ClampMax = "8"))
-	int32 SpawnCountMin = 0;
-
-	/** 批量生成数量上限（低于下限时按下限处理） */
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Spawn", meta = (ClampMin = "0", ClampMax = "8"))
-	int32 SpawnCountMax = 0;
 
 	/** 动作值基础伤害 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Damage")
