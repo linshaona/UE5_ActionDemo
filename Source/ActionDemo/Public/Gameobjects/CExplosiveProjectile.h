@@ -62,14 +62,14 @@ protected:
 	virtual void BeginPlay() override;
 
 	/** 触碰目标：两种引信都提前引爆（不直接结算触碰者——统一进爆风收集，基类去重防双算） */
-	virtual void OnSphereBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
-	                                  UPrimitiveComponent* OtherComp, int32 OtherBodyIndex,
-	                                  bool bFromSweep, const FHitResult& SweepResult) override;
+	virtual void OnCapsuleBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+	                                   UPrimitiveComponent* OtherComp, int32 OtherBodyIndex,
+	                                   bool bFromSweep, const FHitResult& SweepResult) override;
 
 	/** 撞墙：引爆（爆心整体表现替代单发命中特效） */
-	virtual void OnSphereHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,
-	                         UPrimitiveComponent* OtherComp, FVector NormalImpulse,
-	                         const FHitResult& Hit) override;
+	virtual void OnCapsuleHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,
+	                          UPrimitiveComponent* OtherComp, FVector NormalImpulse,
+	                          const FHitResult& Hit) override;
 
 	/** 结算前参数钩子：满挡半径外目标击飞挡位降一档 */
 	virtual void ModifyTargetParams(FCDamageEffectParams& Params, AActor* Target) override;

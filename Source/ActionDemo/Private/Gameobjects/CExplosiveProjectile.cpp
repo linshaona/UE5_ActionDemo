@@ -98,9 +98,9 @@ void ACExplosiveProjectile::Tick(float DeltaTime)
 	}
 }
 
-void ACExplosiveProjectile::OnSphereBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
-                                                 UPrimitiveComponent* OtherComp, int32 OtherBodyIndex,
-                                                 bool bFromSweep, const FHitResult& SweepResult)
+void ACExplosiveProjectile::OnCapsuleBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+                                                  UPrimitiveComponent* OtherComp, int32 OtherBodyIndex,
+                                                  bool bFromSweep, const FHitResult& SweepResult)
 {
 	if (!OtherActor || OtherActor == this) return;
 
@@ -118,9 +118,9 @@ void ACExplosiveProjectile::OnSphereBeginOverlap(UPrimitiveComponent* Overlapped
 	}
 }
 
-void ACExplosiveProjectile::OnSphereHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,
-                                        UPrimitiveComponent* OtherComp, FVector NormalImpulse,
-                                        const FHitResult& Hit)
+void ACExplosiveProjectile::OnCapsuleHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,
+                                         UPrimitiveComponent* OtherComp, FVector NormalImpulse,
+                                         const FHitResult& Hit)
 {
 	// 撞墙：在撞击点引爆（不撞源的判定与 Detonate 内管线一致，直接引爆）
 	if (HasAuthority())

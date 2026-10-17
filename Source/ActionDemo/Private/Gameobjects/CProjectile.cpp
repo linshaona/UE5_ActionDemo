@@ -1,7 +1,7 @@
 // make by linshao
 
 #include "Gameobjects/CProjectile.h"
-#include "Components/SphereComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "NiagaraComponent.h"
@@ -9,18 +9,19 @@
 
 ACProjectile::ACProjectile()
 {
-	// 1. 球形碰撞体（RootComponent）：角色与动态物 Overlap，静态几何阻挡
-	CollisionSphere = CreateDefaultSubobject<USphereComponent>(TEXT("CollisionSphere"));
-	CollisionSphere->InitSphereRadius(15.0f);
-	CollisionSphere->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
-	CollisionSphere->SetCollisionObjectType(ECC_WorldDynamic);
-	CollisionSphere->SetCollisionResponseToAllChannels(ECR_Ignore);
-	CollisionSphere->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
-	CollisionSphere->SetCollisionResponseToChannel(ECC_Enemy, ECR_Overlap);
-	CollisionSphere->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Overlap);
-	CollisionSphere->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
-	CollisionSphere->SetGenerateOverlapEvents(true);
-	RootComponent = CollisionSphere;
+	// 1. 胶囊碰撞体（RootComponent）：角色与动态物 Overlap，静态几何阻挡
+	//    默认半高=半径（球形等价），BP 可调 CapsuleHalfHeight 拉长弹体受击区
+	CollisionCapsule = CreateDefaultSubobject<UCapsuleComponent>(TEXT("CollisionCapsule"));
+	CollisionCapsule->InitCapsuleSize(15.0f, 15.0f);
+	CollisionCapsule->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	CollisionCapsule->SetCollisionObjectType(ECC_WorldDynamic);
+	CollisionCapsule->SetCollisionResponseToAllChannels(ECR_Ignore);
+	CollisionCapsule->SetCollisionResponseToChannel(ECC_Pawn, ECR_Overlap);
+	CollisionCapsule->SetCollisionResponseToChannel(ECC_Enemy, ECR_Overlap);
+	CollisionCapsule->SetCollisionResponseToChannel(ECC_WorldDynamic, ECR_Overlap);
+	CollisionCapsule->SetCollisionResponseToChannel(ECC_WorldStatic, ECR_Block);
+	CollisionCapsule->SetGenerateOverlapEvents(true);
+	RootComponent = CollisionCapsule;
 
 	// 2. 弹体网格（纯外观，不参与碰撞）
 	ProjectileMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("ProjectileMesh"));
@@ -34,7 +35,7 @@ ACProjectile::ACProjectile()
 
 	// 4. 飞行动力学组件（直线飞行，朝向跟随速度；弹道参数蓝图可调）
 	ProjectileMovement = CreateDefaultSubobject<UProjectileMovementComponent>(TEXT("ProjectileMovement"));
-	ProjectileMovement->UpdatedComponent = CollisionSphere;
+	ProjectileMovement->UpdatedComponent = CollisionCapsule;
 	ProjectileMovement->InitialSpeed = 1800.0f;
 	ProjectileMovement->MaxSpeed = 1800.0f;
 	ProjectileMovement->bRotationFollowsVelocity = true;
@@ -47,40 +48,40 @@ void ACProjectile::BeginPlay()
 	Super::BeginPlay();
 
 	// 绑定碰撞与阻挡事件（生命时长与自举在基类 BeginPlay）
-	if (CollisionSphere)
+	if (CollisionCapsule)
 	{
-		CollisionSphere->OnComponentBeginOverlap.AddDynamic(this, &ACProjectile::OnSphereBeginOverlap);
-		CollisionSphere->OnComponentHit.AddDynamic(this, &ACProjectile::OnSphereHit);
+		CollisionCapsule->OnComponentBeginOverlap.AddDynamic(this, &ACProjectile::OnCapsuleBeginOverlap);
+		CollisionCapsule->OnComponentHit.AddDynamic(this, &ACProjectile::OnCapsuleHit);
 
 		if (AActor* InstigatorActor = GetInstigator())
 		{
-			CollisionSphere->IgnoreActorWhenMoving(InstigatorActor, true);
+			CollisionCapsule->IgnoreActorWhenMoving(InstigatorActor, true);
 		}
 	}
 }
 
 UPrimitiveComponent* ACProjectile::GetDamagePrimitive() const
 {
-	return CollisionSphere;
+	return CollisionCapsule;
 }
 
-void ACProjectile::OnSphereBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
-                                        UPrimitiveComponent* OtherComp, int32 OtherBodyIndex,
-                                        bool bFromSweep, const FHitResult& SweepResult)
+void ACProjectile::OnCapsuleBeginOverlap(UPrimitiveComponent* OverlappedComponent, AActor* OtherActor,
+                                         UPrimitiveComponent* OtherComp, int32 OtherBodyIndex,
+                                         bool bFromSweep, const FHitResult& SweepResult)
 {
 	if (!OtherActor || OtherActor == this) return;
 
 	// 判定管线（权威端守卫/忽略源/存活/阵营/滞空受击区/去重）与结算全部在基类
-	const FVector TestPoint = CollisionSphere ? CollisionSphere->GetComponentLocation() : GetActorLocation();
+	const FVector TestPoint = CollisionCapsule ? CollisionCapsule->GetComponentLocation() : GetActorLocation();
 	if (!CanSettleDamageTo(OtherActor, TestPoint)) return;
 
 	SettleDamageTo(OtherActor, SweepResult);
 	HandlePostHit();
 }
 
-void ACProjectile::OnSphereHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,
-                              UPrimitiveComponent* OtherComp, FVector NormalImpulse,
-                              const FHitResult& Hit)
+void ACProjectile::OnCapsuleHit(UPrimitiveComponent* HitComponent, AActor* OtherActor,
+                                UPrimitiveComponent* OtherComp, FVector NormalImpulse,
+                                const FHitResult& Hit)
 {
 	// 撞墙/撞地：基类销毁（播命中表现后销毁）
 	HandleBlocked(OtherActor, Hit);
