@@ -80,29 +80,33 @@ void ACWaitStrikeProjectile::SetWaitStrikePhase(const EWaitStrikePhase NewPhase)
 
 void ACWaitStrikeProjectile::LaunchStrike()
 {
-	// 起飞瞬间锁定：随机选一个可伤目标（多发弹各自独立随机 → coop 分摊到各玩家），
-	// 落点 = 其位置周围散布半径内水平面随机取点（多发弹落点互不相同）
-	AActor* LockTarget = nullptr;
-	if (AActor* SourceActor = DamageEffectParams.SourceActor.Get())
+	// 起飞瞬间锁定：共享抽取器 PickTargetStrikeLocation（与爆炸弹 TargetLocation 同一选点公式）——
+	// 随机抽取（多发弹各自独立随机 → coop 分摊到各玩家）+ 散布半径内水平随机落点。
+	// SourceActor 缺失时取 Instigator 兜底（与爆炸弹自解析一致）。
+	AActor* QueryActor = DamageEffectParams.SourceActor.Get();
+	if (!QueryActor)
 	{
-		const TArray<AActor*> Candidates = UCBTService_UpdateTargetInfo::CollectViableTargets(SourceActor);
-		if (Candidates.Num() > 0)
-		{
-			LockTarget = Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
-		}
+		QueryActor = GetInstigator();
 	}
 
 	StrikeTravelStart = GetActorLocation();
-	FVector StrikeDirection;
-	if (LockTarget)
+	if (QueryActor)
 	{
-		// 平面内均匀散布（半径开方去中心聚簇）
-		const float Angle = FMath::FRandRange(0.0f, 2.0f * PI);
-		const float Radius = StrikeScatterRadius * FMath::Sqrt(FMath::FRand());
-		StrikeTargetLocation = LockTarget->GetActorLocation()
-			+ FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, 0.0f);
-		bHasStrikeTarget = true;
+		bool bHasLockTarget = false;
+		StrikeTargetLocation = UCBTService_UpdateTargetInfo::PickTargetStrikeLocation(
+			QueryActor, StrikeTravelStart, /*bPickNearest=*/false, StrikeScatterRadius,
+			bHasLockTarget);
+		bHasStrikeTarget = bHasLockTarget;
+	}
+	else
+	{
+		StrikeTargetLocation = FVector::ZeroVector;
+		bHasStrikeTarget = false;
+	}
 
+	FVector StrikeDirection;
+	if (bHasStrikeTarget)
+	{
 		StrikeDirection = (StrikeTargetLocation - StrikeTravelStart).GetSafeNormal();
 		if (StrikeDirection.IsNearlyZero())
 		{
@@ -151,22 +155,14 @@ void ACWaitStrikeProjectile::FaceNearestViableTarget()
 	AActor* SourceActor = DamageEffectParams.SourceActor.Get();
 	if (!SourceActor) return;
 
-	// 共享解析器取有效目标列表，取最近者转向（候选少、悬停仅一次调用，开销可忽略）
-	const TArray<AActor*> Candidates = UCBTService_UpdateTargetInfo::CollectViableTargets(SourceActor);
-	AActor* FacingTarget = nullptr;
-	float BestDistSq = TNumericLimits<float>::Max();
-	for (AActor* Candidate : Candidates)
-	{
-		const float DistSq = FVector::DistSquared(GetActorLocation(), Candidate->GetActorLocation());
-		if (DistSq < BestDistSq)
-		{
-			BestDistSq = DistSq;
-			FacingTarget = Candidate;
-		}
-	}
-	if (!FacingTarget) return;
+	// 共享抽取器最近规则（与爆炸弹 TargetLocation 同一选点公式），零散布=精确取目标位置
+	bool bHasFacingTarget = false;
+	const FVector FacingLocation = UCBTService_UpdateTargetInfo::PickTargetStrikeLocation(
+		SourceActor, GetActorLocation(), /*bPickNearest=*/true, /*ScatterRadius=*/0.0f,
+		bHasFacingTarget);
+	if (!bHasFacingTarget) return;
 
-	const FVector ToTarget = FacingTarget->GetActorLocation() - GetActorLocation();
+	const FVector ToTarget = FacingLocation - GetActorLocation();
 	if (!ToTarget.IsNearlyZero())
 	{
 		SetActorRotation(ToTarget.Rotation());

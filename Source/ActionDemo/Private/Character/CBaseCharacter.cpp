@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "ActionDemo/Public/Character/CBaseCharacter.h"
@@ -620,10 +620,18 @@ void ACBaseCharacter::SetKnockdownEffectHandle(const FActiveGameplayEffectHandle
 		return;
 	}
 
-	KnockdownEffectHandle = Handle;
+	// 追加而非覆盖：连续击飞会重复施加锁 GE，覆盖旧句柄会让之前的 GE 永久残留
+	if (Handle.IsValid())
+	{
+		KnockdownEffectHandles.Add(Handle);
+	}
+
+	// 在途的旧句柄顺手清一遍（已自然失效的移除，避免数组无限增长）
+	KnockdownEffectHandles.RemoveAll([](const FActiveGameplayEffectHandle& H) { return !H.IsValid(); });
 
 	// 超时兜底：正常流程由起身蒙太奇末尾 UCNotify_KnockupRecover 解锁，Timer 只防
-	// 蒙太奇异常中断（布娃娃切换等）导致的永久锁死，正常永远走不到
+	// 蒙太奇异常中断（布娃娃切换等）导致的永久锁死，正常永远走不到。
+	// ClearKnockdownState 会一次性清空全部积压句柄，故单一 Timer 足够（重复 SetTimer 只刷新到期时间）
 	GetWorldTimerManager().SetTimer(KnockdownUnlockTimerHandle, this, &ACBaseCharacter::ClearKnockdownState, 8.0f, false);
 }
 
@@ -636,13 +644,21 @@ void ACBaseCharacter::ClearKnockdownState()
 
 	GetWorldTimerManager().ClearTimer(KnockdownUnlockTimerHandle);
 
-	if (KnockdownEffectHandle.IsValid())
+	// 清空全部积压的锁 GE 句柄（不只是最后一个）——这是"击飞 N 次后彻底动不了"的修复点：
+	// 旧实现单槽位覆盖句柄，起身只解掉最新一条，之前的无限时长 Knockdown GE 会一直挂着
+	if (KnockdownEffectHandles.Num() > 0)
 	{
 		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
 		{
-			ASC->RemoveActiveGameplayEffect(KnockdownEffectHandle);
+			for (const FActiveGameplayEffectHandle& Handle : KnockdownEffectHandles)
+			{
+				if (Handle.IsValid())
+				{
+					ASC->RemoveActiveGameplayEffect(Handle);
+				}
+			}
 		}
-		KnockdownEffectHandle.Invalidate();
+		KnockdownEffectHandles.Reset();
 	}
 }
 

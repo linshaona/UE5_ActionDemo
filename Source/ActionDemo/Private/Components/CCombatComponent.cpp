@@ -4,6 +4,7 @@
 #include "AbilitySystemComponent.h"
 #include "AbilitySystemInterface.h"
 #include "AbilitySystemGlobals.h"
+#include "Abilities/GameplayAbility.h"
 #include "GameFramework/Character.h"
 #include "Components/CCharacterMovementComponent.h"
 #include "GameplayTags/Tags.h"
@@ -272,28 +273,31 @@ bool UCCombatComponent::TryMoveCancelAttack()
 		return false;
 	}
 
-	// 移动取消闸门：仅在移动取消窗口（UCMoveCancelWindow ANS 赋予的 Window.MoveCancel 标签，
-	// 与闪避取消的 Window.Cancel 为兄弟标签互不通用）且正在攻击时生效
-	const bool bIsAttacking = ASC->HasMatchingGameplayTag(CTags::Action::State::Attacking)
-		|| ASC->HasMatchingGameplayTag(CTags::Action::State::WaveAttacking)
-		|| ASC->HasMatchingGameplayTag(CTags::Action::State::HeavyAttacking);
-	if (!bIsAttacking || !ASC->HasMatchingGameplayTag(CTags::Window::MoveCancel))
+	// 泛化后的移动取消闸门：只要求"移动取消窗口开着"（UCMoveCancelWindow ANS 赋予的
+	// Window.MoveCancel 标签，与闪避取消的 Window.Cancel 为兄弟标签互不通用）。
+	// 取消对象不再硬编码攻击三件套——由 GetAnimatingAbility 反查"当前蒙太奇的驱动 GA"：
+	// 窗口摆在哪个 GA 的蒙太奇上，哪个 GA 的后摇就可被移动取消（攻击、技能、道具、
+	// 任何 AbilityTask_PlayMontageAndWait 驱动的 GA 皆可），无需每类 GA 改一次组件。
+	// 无驱动 GA（纯演出蒙太奇，如击飞/起身）时窗口对移动无意义，直接不取消。
+	if (!ASC->HasMatchingGameplayTag(CTags::Window::MoveCancel))
 	{
 		return false;
 	}
 
-	// 与闪避取消对齐：取消攻击时清空预输入与连段缓存，避免取消后残留旧输入接出旧招
+	UGameplayAbility* AnimatingAbility = ASC->GetAnimatingAbility();
+	if (!AnimatingAbility)
+	{
+		return false;
+	}
+
+	// 与闪避取消对齐：取消时清空预输入与连段缓存，避免取消后残留旧输入接出旧招
 	ClearPreInput();
 	bHasBufferedWaveAttack = false;
 	bInWaveComboWindow = false;
 
-	// 取消当前攻击 Ability（CancelAbilities 按资产标签匹配，攻击能力的资产标签已包含对应状态标签），
-	// 被取消能力的蒙太奇由 PlayMontageAndWait (bStopWhenAbilityEnds) 自动停止
-	FGameplayTagContainer AttackTags;
-	AttackTags.AddTag(CTags::Action::State::Attacking);
-	AttackTags.AddTag(CTags::Action::State::WaveAttacking);
-	AttackTags.AddTag(CTags::Action::State::HeavyAttacking);
-	ASC->CancelAbilities(&AttackTags);
+	// 精确取消当前驱动蒙太奇的 GA：其 PlayMontageAndWait (bStopWhenAbilityEnds) 随 EndAbility
+	// 自动停止蒙太奇并走 OnCancelled 路径，后摇即刻结束、恢复自由移动
+	AnimatingAbility->K2_CancelAbility();
 
 	return true;
 }

@@ -102,6 +102,36 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosive|SFX")
 	TObjectPtr<USoundBase> ExplosionSound = nullptr;
 
+	// -------------------------------------------------------------
+	// 调试可视化（PIE 核对爆风结算范围）
+	// -------------------------------------------------------------
+	/** 是否在引爆点绘制爆风范围球形线框（半径=BlastRadius） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosive|Debug")
+	bool bDrawBlastDebug = true;
+
+	/** 爆风范围线框显示持续时间 (秒) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosive|Debug",
+		meta = (EditCondition = "bDrawBlastDebug", EditConditionHides))
+	float BlastDebugDrawDuration = 3.0f;
+
+	// -------------------------------------------------------------
+	// 目标位置（发射前瞄准语义：空爆点贴目标而非死板定距）
+	// -------------------------------------------------------------
+	/**
+	 * 外部注入的目标位置（BP/GA 出弹前 SetTargetLocation 精确瞄准）。
+	 * 优先级：注入 > 生成时自解析 > 无目标回退（原直射行为不变）。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Explosive|Target")
+	void SetTargetLocation(const FVector& InTargetLocation);
+
+	/** 是否在生成时自解析目标位置（无注入时走 CollectViableTargets 取最近可伤目标） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosive|Target")
+	bool bAutoResolveTargetOnSpawn = true;
+
+	/** 当前生效的目标位置（BeginPlay 后可读；无效=零向量） */
+	UPROPERTY(BlueprintReadOnly, Category = "Explosive|Target")
+	FVector TargetLocation = FVector::ZeroVector;
+
 protected:
 	/** 已引爆标记（防重复引爆：重叠帧内多目标/撞墙并发触发） */
 	bool bDetonated = false;

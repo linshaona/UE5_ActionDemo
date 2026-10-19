@@ -99,9 +99,10 @@ public:
 	void DoDodge();
 
 	/**
-	 * 移动取消：仅当处于移动取消窗口 (Window.MoveCancel，由 UCMoveCancelWindow ANS 赋予)
-	 * 且当前正在攻击 (Attacking / WaveAttacking / HeavyAttacking) 时，取消当前攻击 Ability
-	 * （蒙太奇随之停止），并清空预输入/连段缓存。由移动输入 (ACPlayerCharacter::Move) 调用。
+	 * 移动取消（泛化版）：处于移动取消窗口 (Window.MoveCancel，由 UCMoveCancelWindow ANS 赋予)
+	 * 时，取消当前正在驱动蒙太奇的 GA（GetAnimatingAbility 反查），并清空预输入/连段缓存。
+	 * 窗口摆在哪个 GA 的蒙太奇上，哪个 GA 的后摇就可被移动取消——不限攻击类。
+	 * 无驱动 GA（纯演出蒙太奇如击飞/起身）时不取消。由移动输入 (ACPlayerCharacter::Move) 调用。
 	 * @return 是否发生了取消
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Combat|Abilities")

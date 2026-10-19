@@ -96,6 +96,58 @@ TArray<AActor*> UCBTService_UpdateTargetInfo::CollectViableTargets(AActor* Query
 	return Targets;
 }
 
+FVector UCBTService_UpdateTargetInfo::PickTargetStrikeLocation(AActor* QueryActor, const FVector& FromLocation,
+                                                               bool bPickNearest, float ScatterRadius,
+                                                               bool& bOutHasTarget)
+{
+	bOutHasTarget = false;
+
+	// 目标位置零向量 = "无目标"哨兵（消费方一致约定），选不出来保持零
+	FVector ResultLocation = FVector::ZeroVector;
+	AActor* PickedTarget = nullptr;
+
+	if (bPickNearest)
+	{
+		// 发射瞄准语义：取离基准点最近的可伤目标（爆炸弹 TargetLocation / BT 最近目标同规则）
+		float BestDistSq = TNumericLimits<float>::Max();
+		for (AActor* Candidate : CollectViableTargets(QueryActor))
+		{
+			const float DistSq = FVector::DistSquared(FromLocation, Candidate->GetActorLocation());
+			if (DistSq < BestDistSq)
+			{
+				BestDistSq = DistSq;
+				PickedTarget = Candidate;
+			}
+		}
+	}
+	else
+	{
+		// 弹幕分摊语义：均匀随机抽取（WaitStrike 起飞锁定原公式——多发弹落点互不相同、coop 分摊各玩家）
+		const TArray<AActor*> Candidates = CollectViableTargets(QueryActor);
+		if (Candidates.Num() > 0)
+		{
+			PickedTarget = Candidates[FMath::RandRange(0, Candidates.Num() - 1)];
+		}
+	}
+
+	if (PickedTarget)
+	{
+		ResultLocation = PickedTarget->GetActorLocation();
+
+		// 落点散布：目标位置周围水平面内均匀随机（角度均匀 + 半径开方防中心聚簇）
+		if (ScatterRadius > 0.0f)
+		{
+			const float Angle = FMath::FRandRange(0.0f, 2.0f * PI);
+			const float Radius = ScatterRadius * FMath::Sqrt(FMath::FRand());
+			ResultLocation += FVector(FMath::Cos(Angle) * Radius, FMath::Sin(Angle) * Radius, 0.0f);
+		}
+
+		bOutHasTarget = true;
+	}
+
+	return ResultLocation;
+}
+
 void UCBTService_UpdateTargetInfo::OnBecomeRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
 {
 	Super::OnBecomeRelevant(OwnerComp, NodeMemory);

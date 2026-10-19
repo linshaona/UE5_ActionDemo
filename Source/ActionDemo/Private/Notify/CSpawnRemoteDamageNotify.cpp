@@ -115,18 +115,20 @@ void UCSpawnRemoteDamageNotify::Notify(USkeletalMeshComponent* MeshComp, UAnimSe
 			{
 				if (!Spec.IsActive()) continue;
 
-				UGameplayAbility* AbilityInstance = Spec.GetPrimaryInstance();
-				if (!AbilityInstance)
-				{
-					AbilityInstance = Spec.Ability.Get();
-				}
-				if (IRemoteDamageProvider* Provider = Cast<IRemoteDamageProvider>(AbilityInstance))
-				{
-					InjectedParams = Provider->GetRemoteDamageParams();
-					OverrideSpawnCount = Provider->GetRemoteSpawnCount();
-					bHaveInjectedParams = true;
-					break;
-				}
+			UGameplayAbility* AbilityInstance = Spec.GetPrimaryInstance();
+			if (!AbilityInstance)
+			{
+				AbilityInstance = Spec.Ability.Get();
+			}
+			if (IRemoteDamageProvider* Provider = Cast<IRemoteDamageProvider>(AbilityInstance))
+			{
+				InjectedParams = Provider->GetRemoteDamageParams();
+				// GetRemoteSpawnCount 是接口 BlueprintNativeEvent——C++ 只能走 Execute_ 分发，
+				// 直接虚调会命中 UHT 生成的断言桩（Do not directly call Event functions in Interfaces）
+				OverrideSpawnCount = IRemoteDamageProvider::Execute_GetRemoteSpawnCount(AbilityInstance);
+				bHaveInjectedParams = true;
+				break;
+			}
 			}
 		}
 	}

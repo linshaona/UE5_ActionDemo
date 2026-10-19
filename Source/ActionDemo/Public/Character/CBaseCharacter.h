@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
@@ -205,10 +205,14 @@ protected:
 	 * 击飞水平速从 750 压到 500）；与 PreLaunchBrakingDeceleration 同一套进入/退出路径 */
 	float PreLaunchAirControl = 0.f;
 
-	/** 击飞技能锁 GE 的活动句柄（服务端专用，起身 Notify 与兜底路径据此移除） */
-	FActiveGameplayEffectHandle KnockdownEffectHandle;
+	/** 击飞技能锁 GE 的活动句柄（服务端专用，起身 Notify 与兜底路径据此移除）。
+	 *  用数组而非单句柄：连续击飞会重复施加 GLock GE，单槽位会让旧句柄被覆盖而永久残留，
+	 *  叠加到一定次数后 HasMatchingGameplayTag(Knockdown) 恒为 true，冲刺/攻击/跳跃全部被
+	 *  UCBaseAbility::CanActivateAbility 硬闸掉（表现为"击飞 N 次后再也动不了"） */
+	TArray<FActiveGameplayEffectHandle> KnockdownEffectHandles;
 
-	/** 击飞锁超时兜底 Timer（只在蒙太奇异常中断导致 Notify 丢失时触发，正常流程走不到） */
+	/** 击飞锁超时兜底 Timer（只在蒙太奇异常中断导致 Notify 丢失时触发，正常流程走不到）。
+	 *  同样要求每次击飞独立计时，否则新击飞会重置旧 Timer、把前面积累的锁 GE 漏掉不清理 */
 	FTimerHandle KnockdownUnlockTimerHandle;
 
 	//~ 破韧倒地成员

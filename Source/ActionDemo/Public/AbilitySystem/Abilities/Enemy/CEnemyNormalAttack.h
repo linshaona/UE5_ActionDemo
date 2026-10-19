@@ -40,9 +40,9 @@ protected:
 	void OnAttackHit(const FGameplayEventData& Payload);
 	virtual void OnAttackHit_Implementation(const FGameplayEventData& Payload);
 
-	/** 接收来自 ANS_AttackTrace 的命中事件 */
+	/** 接收来自 ANS_AttackTrace 的命中事件（virtual：派生类可在转发父类后追加收招等逻辑） */
 	UFUNCTION()
-	void OnHitEventReceived(FGameplayEventData Payload);
+	virtual void OnHitEventReceived(FGameplayEventData Payload);
 
 	// 蒙太奇状态回调
 	UFUNCTION()
