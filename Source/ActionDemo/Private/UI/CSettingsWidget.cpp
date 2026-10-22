@@ -212,6 +212,14 @@ void UCSettingsWidget::SetLockOnTurnSpeed(float InSpeed)
 	}
 }
 
+void UCSettingsWidget::SetLockOnSwitchSensitivity(float InSensitivity)
+{
+	if (UserSettings)
+	{
+		UserSettings->LockOnSwitchSensitivity = FMath::Clamp(InSensitivity, 0.1f, 3.0f);
+	}
+}
+
 void UCSettingsWidget::SetLockOnOcclusionCheck(bool bEnable)
 {
 	if (UserSettings)
@@ -282,6 +290,11 @@ float UCSettingsWidget::GetCurrentGamepadSensitivity() const
 float UCSettingsWidget::GetCurrentLockOnTurnSpeed() const
 {
 	return UserSettings ? UserSettings->LockOnTurnInterpSpeed : 3.0f;
+}
+
+float UCSettingsWidget::GetCurrentLockOnSwitchSensitivity() const
+{
+	return UserSettings ? UserSettings->LockOnSwitchSensitivity : 1.0f;
 }
 
 bool UCSettingsWidget::GetCurrentLockOnOcclusionCheck() const

@@ -112,6 +112,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Settings|CombatCamera")
 	void SetLockOnTurnSpeed(float InSpeed);
 
+	/** 设置锁定目标鼠标切换灵敏度 (0.1 ~ 3.0，调大更容易触发切换) */
+	UFUNCTION(BlueprintCallable, Category = "Settings|CombatCamera")
+	void SetLockOnSwitchSensitivity(float InSensitivity);
+
 	/** 设置锁定视线遮挡自动断锁 */
 	UFUNCTION(BlueprintCallable, Category = "Settings|CombatCamera")
 	void SetLockOnOcclusionCheck(bool bEnable);
@@ -159,6 +163,9 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Settings|Query")
 	float GetCurrentLockOnTurnSpeed() const;
+
+	UFUNCTION(BlueprintPure, Category = "Settings|Query")
+	float GetCurrentLockOnSwitchSensitivity() const;
 
 	UFUNCTION(BlueprintPure, Category = "Settings|Query")
 	bool GetCurrentLockOnOcclusionCheck() const;

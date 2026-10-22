@@ -107,8 +107,14 @@ protected:
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> LockAction;
 
+	/** 切换锁定目标（手柄摇杆路径：IA_SwitchTarget，IMC 映射层自带死区+缩放，逐帧直切保持原手感） */
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> SwitchTargetAction;
+
+	/** 切换锁定目标（鼠标路径专用 IA_SwitchTargetMouse：绑 SwitchTargetMouse，
+	 * Mouse2D 裸像素增量先进 CLockedTargetComponent 累积器过阈值防手抖再切；编译后需在 BP 中赋值） */
+	UPROPERTY(EditAnywhere, Category="Input")
+	TObjectPtr<UInputAction> SwitchTargetMouseAction;
 
 	UPROPERTY(EditAnywhere, Category="Input")
 	TObjectPtr<UInputAction> NormalAttackAction;
@@ -229,7 +235,10 @@ protected:
 
 	// 锁定
 	void Locked();
+	/** 切换锁定目标（手柄摇杆路径：IMC 映射层自带死区+缩放过滤，逐帧直切保持原手感） */
 	void SwitchTarget(const FInputActionValue& Value);
+	/** 切换锁定目标（鼠标路径：Mouse2D 每帧原始像素增量先进累积器过阈值防手抖，再切） */
+	void SwitchTargetMouse(const FInputActionInstance& InputInstance);
 
 	void NormalAttack();
 

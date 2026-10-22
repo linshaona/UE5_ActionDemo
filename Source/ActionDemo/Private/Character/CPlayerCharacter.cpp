@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #include "Character/CPlayerCharacter.h"
 
@@ -434,7 +434,12 @@ void ACPlayerCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
 
 		// Lock
 		EnhancedInputComponent->BindAction(LockAction, ETriggerEvent::Started, this, &ThisClass::Locked);
+		// 切换目标：手柄摇杆逐帧直切（IMC 自带死区）；鼠标路径走累积防抖（Mouse2D 裸增量阈值过滤）
 		EnhancedInputComponent->BindAction(SwitchTargetAction, ETriggerEvent::Triggered, this, &ThisClass::SwitchTarget);
+		if (SwitchTargetMouseAction)
+		{
+			EnhancedInputComponent->BindAction(SwitchTargetMouseAction, ETriggerEvent::Triggered, this, &ThisClass::SwitchTargetMouse);
+		}
 
 		// Ability Inputs
 		EnhancedInputComponent->BindAction(NormalAttackAction, ETriggerEvent::Started, this, &ThisClass::NormalAttack);
@@ -653,6 +658,19 @@ void ACPlayerCharacter::SwitchTarget(const FInputActionValue& Value)
 	if (LockedComp)
 	{
 		LockedComp->DoSwitchTarget(SwitchAxisVector);
+	}
+}
+
+void ACPlayerCharacter::SwitchTargetMouse(const FInputActionInstance& InputInstance)
+{
+	// 死亡后保留视角但禁止切换目标
+	if (!GetAlive()) return;
+
+	if (LockedComp)
+	{
+		// Mouse2D 增量是每帧原始像素、无死区无缩放：1~2px 手抖经 GetSafeNormal 会变满强度方向指令，
+		// 必须先进累积器（阈值+衰减）过滤掉抖动，有意的甩动/持续拖动才触发切换
+		LockedComp->AccumulateSwitchInput(InputInstance.GetValue().Get<FVector2D>());
 	}
 }
 

@@ -56,6 +56,8 @@ void UCLockedTargetComponent::SyncFromUserSettings()
 		TurnInterpSpeed = FMath::Clamp(Settings->LockOnTurnInterpSpeed, 1.0f, 10.0f);
 		LockedPitchOffset = Settings->LockedPitchOffset;
 		bEnableOcclusionCheck = Settings->bEnableLockOnOcclusionCheck;
+		// 切换灵敏度是倍率不是终值：设计师基准阈值在 BP 上（SwitchInputThreshold），玩家滑条缩放它
+		SwitchSensitivityScale = FMath::Clamp(Settings->LockOnSwitchSensitivity, 0.1f, 3.0f);
 	}
 }
 
@@ -75,6 +77,10 @@ void UCLockedTargetComponent::TickComponent(float DeltaTime, ELevelTick TickType
 
 	// 校验与镜头追踪只在本地控制端执行（自动解锁经由 SetLockOn 内的 RPC 同步给服务端）
 	if (!bIsLocked || !OwnerCharacter || !OwnerCharacter->IsLocallyControlled()) return;
+
+	// 鼠标切换输入按帧指数衰减：离散的小抖动在累积到阈值前就被抹掉，
+	// 只挂输入事件不挂 Tick 的话，鼠标停住的瞬间累积值会冻结、下次轻碰直接越过阈值
+	PendingSwitchInput *= FMath::Exp(-SwitchInputDecayRate * DeltaTime);
 
 	// 降低物理射线频率至约 15Hz，累积计时传入以保证 BreakLockDelay 宽限期统计精准
 	TargetValidationTimer += DeltaTime;
@@ -224,6 +230,7 @@ void UCLockedTargetComponent::SetLockOn(const bool Value)
 			AActor* OldTarget = CurLockedTarget;
 			CurLockedTarget = nullptr;
 			bEnableCameraTracking = false;
+			PendingSwitchInput = FVector2D::ZeroVector;
 			if (OldTarget != nullptr)
 			{
 				OnLockedTargetChanged.Broadcast(nullptr, OldTarget);
@@ -240,6 +247,7 @@ void UCLockedTargetComponent::SetLockOn(const bool Value)
 	CurLockedTarget = NewTarget;
 	TargetValidationTimer = 0.0f;
 	LostTargetTime = 0.0f;
+	PendingSwitchInput = FVector2D::ZeroVector;
 	bEnableCameraTracking = Value;
 	OnLockStateChanged.Broadcast(bIsLocked);
 	if (OldTarget != CurLockedTarget)
@@ -337,6 +345,31 @@ void UCLockedTargetComponent::DoSwitchTarget(FVector2D StickInput)
 	if (!OwnerCharacter) return;
 
 	SwitchTarget(StickInput, LockedSearchRadius);
+}
+
+void UCLockedTargetComponent::AccumulateSwitchInput(const FVector2D& Delta)
+{
+	if (!GetWorld()) return;
+
+	// 未锁定（含刚被自动解锁）：清空累积，避免残留输入跨锁定状态误触发
+	if (!bIsLocked)
+	{
+		PendingSwitchInput = FVector2D::ZeroVector;
+		return;
+	}
+
+	PendingSwitchInput += Delta;
+
+	// 未达生效阈值（基准阈值 / 玩家灵敏度倍率）：继续累积等下一帧（衰减由 TickComponent 按帧执行）
+	if (PendingSwitchInput.Size() < SwitchInputThreshold / SwitchSensitivityScale) return;
+
+	// 冷却期内不消费也不触发：持续拖动会在冷却结束的瞬间用当前累积方向切一次（与手柄按住循环节奏一致）
+	const float CurrentTime = GetWorld()->GetTimeSeconds();
+	if (CurrentTime - LastSwitchTargetTime < SwitchTargetCooldown) return;
+
+	// 达标且冷却结束：以整段累积向量做方向（比单帧增量方向稳定得多，斜向甩动不会误判成正交方向）
+	DoSwitchTarget(PendingSwitchInput);
+	PendingSwitchInput = FVector2D::ZeroVector; // 消费掉本次甩动，下一次切换需重新累积
 }
 
 void UCLockedTargetComponent::SetEnableCameraTracking(bool bEnable)

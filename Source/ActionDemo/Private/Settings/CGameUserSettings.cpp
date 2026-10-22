@@ -94,6 +94,7 @@ void UCGameUserSettings::SetToDefaults()
 	MouseSensitivity = 1.0f;
 	GamepadLookSensitivity = 1.0f;
 	LockOnTurnInterpSpeed = 3.0f;
+	LockOnSwitchSensitivity = 1.0f;
 	LockedPitchOffset = -20.0f;
 	bEnableLockOnOcclusionCheck = true;
 

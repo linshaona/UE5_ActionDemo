@@ -76,6 +76,22 @@ protected:
 
 	float LastSwitchTargetTime{-1.0f};
 
+	// ---- 鼠标切换输入累积（防手抖误切）----
+
+	/** 触发一次切换所需的最小累积输入强度（鼠标像素增量累积；小幅抖动永远够不到） */
+	UPROPERTY(EditAnywhere, Category = "LockOn|Switch", meta = (ClampMin = "20.0", ClampMax = "1000.0"))
+	float SwitchInputThreshold{120.0f};
+
+	/** 累积输入的指数衰减速率（1/秒）：越大越偏向"快速甩动才切"，越小越容许慢速拖动累积 */
+	UPROPERTY(EditAnywhere, Category = "LockOn|Switch", meta = (ClampMin = "0.5", ClampMax = "10.0"))
+	float SwitchInputDecayRate{3.0f};
+
+	/** 当前累积中的切换输入（仅锁定期间有意义；衰减在 TickComponent 按帧执行） */
+	FVector2D PendingSwitchInput{FVector2D::ZeroVector};
+
+	/** 玩家设置切换灵敏度（SyncFromUserSettings 拉取；生效阈值 = SwitchInputThreshold / 该倍率，调大更容易切） */
+	float SwitchSensitivityScale{1.0f};
+
 	UPROPERTY(Replicated, BlueprintReadWrite, Category="Locked")
 	bool bEnableCameraTracking{false};
 
@@ -126,6 +142,17 @@ public:
 
 	UFUNCTION(BlueprintCallable)
 	void DoSwitchTarget(FVector2D StickInput);
+
+	/**
+	 * @brief 鼠标专用切换输入累积入口（防手抖误切）：
+	 * Mouse2D 每帧原始像素增量先累积进 PendingSwitchInput（Tick 中指数衰减），
+	 * 累积强度达到生效阈值（SwitchInputThreshold / SwitchSensitivityScale，玩家设置缩放）
+	 * 才触发一次切换，方向取整段累积向量——
+	 * 小幅抖动在达到阈值前就衰减归零，永远不会误切；有意的甩动/持续拖动快速达标触发。
+	 * 手柄不走此路径（IMC 映射自带死区过滤，保持逐帧直切语义），勿把摇杆值喂进来（单位是 0~1，够不到阈值）。
+	 */
+	UFUNCTION(BlueprintCallable, Category = "LockOn|Switch")
+	void AccumulateSwitchInput(const FVector2D& Delta);
 
 	UFUNCTION(BlueprintCallable, Category="Input")
 	bool GetLocked() const { return bIsLocked; }

@@ -76,6 +76,10 @@ public:
 	UPROPERTY(config, EditAnywhere, BlueprintReadWrite, Category = "ActionDemo|Settings|CombatCamera", meta = (ClampMin = "1.0", ClampMax = "10.0"))
 	float LockOnTurnInterpSpeed{3.0f};
 
+	/** 锁定目标鼠标切换灵敏度 (0.1 ~ 3.0，默认 1.0；调大 = 累积阈值降低 = 更容易触发切换) */
+	UPROPERTY(config, EditAnywhere, BlueprintReadWrite, Category = "ActionDemo|Settings|CombatCamera", meta = (ClampMin = "0.1", ClampMax = "3.0"))
+	float LockOnSwitchSensitivity{1.0f};
+
 	/** 锁定镜头俯仰高低偏移角度 (-45.0 ~ 10.0，默认 -20.0) */
 	UPROPERTY(config, EditAnywhere, BlueprintReadWrite, Category = "ActionDemo|Settings|CombatCamera")
 	float LockedPitchOffset{-20.0f};
