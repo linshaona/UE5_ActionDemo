@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "AbilitySystem/Abilities/CBaseAbility.h"
+#include "AbilitySystem/Abilities/Enemy/CBaseEnemyAttack.h"
 #include "Damage/CDamageTypes.h"
 #include "CSecondaryBlast.generated.h"
 
@@ -24,7 +24,7 @@ class UCameraShakeBase;
  * OuterRadius 外不命中；非击飞类等级先经 ApplyRadialKnockback 做带衰减的径向推动，伤害库端不再产生位移。
  */
 UCLASS()
-class ACTIONDEMO_API UCSecondaryBlast : public UCBaseAbility
+class ACTIONDEMO_API UCSecondaryBlast : public UCBaseEnemyAttack
 {
 	GENERATED_BODY()
 

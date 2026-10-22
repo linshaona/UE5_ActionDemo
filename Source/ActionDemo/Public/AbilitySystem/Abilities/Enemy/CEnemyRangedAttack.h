@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "AbilitySystem/Abilities/CBaseAbility.h"
+#include "AbilitySystem/Abilities/Enemy/CBaseEnemyAttack.h"
 #include "AbilitySystem/IRemoteDamageProvider.h"
 #include "Damage/CDamageTypes.h"
 #include "CEnemyRangedAttack.generated.h"
@@ -28,7 +28,7 @@ class ACProjectile;
  * 不携带任何批量数量字段；"一次 N 发"的多发形态由子类 UCEnemyMultiShotAttack 承担。
  */
 UCLASS()
-class ACTIONDEMO_API UCEnemyRangedAttack : public UCBaseAbility, public IRemoteDamageProvider
+class ACTIONDEMO_API UCEnemyRangedAttack : public UCBaseEnemyAttack, public IRemoteDamageProvider
 {
 	GENERATED_BODY()
 

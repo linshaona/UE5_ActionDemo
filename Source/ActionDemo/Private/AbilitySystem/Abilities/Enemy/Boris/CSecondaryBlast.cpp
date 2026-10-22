@@ -16,13 +16,8 @@
 
 UCSecondaryBlast::UCSecondaryBlast()
 {
-	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
-
 	// 默认监听蒙太奇冲击帧事件
 	BlastEventTag = CTags::Event::Combat::Blast;
-
-	// 爆发期间赋予攻击状态标签（Boss 受击时可被敌方攻击统一取消，与普攻同规则）
-	ActivationOwnedTags.AddTag(CTags::Action::State::Attacking);
 }
 
 void UCSecondaryBlast::ActivateAbility(const FGameplayAbilitySpecHandle Handle,

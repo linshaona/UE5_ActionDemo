@@ -10,13 +10,8 @@
 
 UCEnemyNormalAttack::UCEnemyNormalAttack()
 {
-	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
-
 	// 默认监听命中事件 Tag
 	HitEventTag = CTags::Event::Combat::Hit;
-
-	// 攻击激活期间赋予角色 Attacking 状态标签
-	ActivationOwnedTags.AddTag(CTags::Action::State::Attacking);
 }
 
 void UCEnemyNormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,

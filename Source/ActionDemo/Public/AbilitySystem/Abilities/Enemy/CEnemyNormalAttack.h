@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "AbilitySystem/Abilities/CBaseAbility.h"
+#include "AbilitySystem/Abilities/Enemy/CBaseEnemyAttack.h"
 #include "Damage/CDamageTypes.h"
 #include "CEnemyNormalAttack.generated.h"
 
@@ -14,9 +14,10 @@ class UGameplayEffect;
 
 /**
  * 敌人基础普攻技能 (解耦玩家专属逻辑，专注于通用蒙太奇播放与伤害结算)
+ * 攻击互斥（Attacking 期间拒绝再激活）由基类 UCBaseEnemyAttack 统一承担
  */
 UCLASS()
-class ACTIONDEMO_API UCEnemyNormalAttack : public UCBaseAbility
+class ACTIONDEMO_API UCEnemyNormalAttack : public UCBaseEnemyAttack
 {
 	GENERATED_BODY()
 

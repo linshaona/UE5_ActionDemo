@@ -11,13 +11,8 @@
 
 UCEnemyRangedAttack::UCEnemyRangedAttack()
 {
-	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
-
 	// 默认监听投射物生成事件 Tag
 	SpawnEventTag = CTags::Event::Combat::SpawnProjectile;
-
-	// 攻击激活期间赋予角色 Attacking 状态标签
-	ActivationOwnedTags.AddTag(CTags::Action::State::Attacking);
 }
 
 void UCEnemyRangedAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
