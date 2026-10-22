@@ -42,11 +42,11 @@ public:
 
 	/**
 	 * 共享目标落点抽取：从候选目标中按选择规则取一个，其位置周围 ScatterRadius 水平面内
-	 * 均匀随机取落点（角度均匀 + 半径开方防中心聚簇）——爆炸弹 TargetLocation 与
-	 * WaitStrike 起飞锁定共用同一选点公式，目标语义单一事实源。
+	 * 均匀随机取落点（角度均匀 + 半径开方防中心聚簇）——WaitStrike 起飞锁定与
+	 * 悬停朝向共用同一选点公式，目标语义单一事实源。
 	 * @param QueryActor 发起查询的 Actor（CollectViableTargets 的查询方）
 	 * @param FromLocation 距离基准点（"最近"规则以此为原点量距离）
-	 * @param bPickNearest true=取离 FromLocation 最近目标（发射瞄准语义）；false=均匀随机（弹幕分摊语义）
+	 * @param bPickNearest true=取离 FromLocation 最近目标（WaitStrike 悬停朝向语义）；false=均匀随机（弹幕分摊语义）
 	 * @param ScatterRadius 落点散布半径 (cm，<=0 = 精确取目标位置)
 	 * @param bOutHasTarget 是否抽到有效目标（false 时 OutLocation 为零向量）
 	 * @return 抽取的落点（无目标时零向量）

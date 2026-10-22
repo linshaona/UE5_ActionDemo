@@ -80,9 +80,9 @@ void ACWaitStrikeProjectile::SetWaitStrikePhase(const EWaitStrikePhase NewPhase)
 
 void ACWaitStrikeProjectile::LaunchStrike()
 {
-	// 起飞瞬间锁定：共享抽取器 PickTargetStrikeLocation（与爆炸弹 TargetLocation 同一选点公式）——
+	// 起飞瞬间锁定：共享抽取器 PickTargetStrikeLocation——
 	// 随机抽取（多发弹各自独立随机 → coop 分摊到各玩家）+ 散布半径内水平随机落点。
-	// SourceActor 缺失时取 Instigator 兜底（与爆炸弹自解析一致）。
+	// SourceActor 缺失时取 Instigator 兜底。
 	AActor* QueryActor = DamageEffectParams.SourceActor.Get();
 	if (!QueryActor)
 	{
@@ -155,7 +155,7 @@ void ACWaitStrikeProjectile::FaceNearestViableTarget()
 	AActor* SourceActor = DamageEffectParams.SourceActor.Get();
 	if (!SourceActor) return;
 
-	// 共享抽取器最近规则（与爆炸弹 TargetLocation 同一选点公式），零散布=精确取目标位置
+	// 共享抽取器最近规则，零散布=精确取目标位置
 	bool bHasFacingTarget = false;
 	const FVector FacingLocation = UCBTService_UpdateTargetInfo::PickTargetStrikeLocation(
 		SourceActor, GetActorLocation(), /*bPickNearest=*/true, /*ScatterRadius=*/0.0f,

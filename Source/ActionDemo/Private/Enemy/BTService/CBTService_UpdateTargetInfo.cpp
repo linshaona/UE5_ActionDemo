@@ -108,7 +108,7 @@ FVector UCBTService_UpdateTargetInfo::PickTargetStrikeLocation(AActor* QueryActo
 
 	if (bPickNearest)
 	{
-		// 发射瞄准语义：取离基准点最近的可伤目标（爆炸弹 TargetLocation / BT 最近目标同规则）
+		// 最近规则：取离基准点最近的可伤目标（WaitStrike 悬停朝向 / BT 最近目标同规则）
 		float BestDistSq = TNumericLimits<float>::Max();
 		for (AActor* Candidate : CollectViableTargets(QueryActor))
 		{

@@ -5,7 +5,6 @@
 #include "Components/CapsuleComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/OverlapResult.h"
-#include "Enemy/BTService/CBTService_UpdateTargetInfo.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Damage/CCombatDamageLibrary.h"
@@ -28,43 +27,6 @@ void ACExplosiveProjectile::BeginPlay()
 
 	// TravelDistance 引信的飞行起点
 	TravelStartLocation = GetActorLocation();
-
-	// 目标位置解析：外部注入优先 > 生成时自解析（共享抽取器 PickTargetStrikeLocation——
-	// 与 WaitStrike 起飞锁定同一选点公式，目标语义单一事实源；发射瞄准语义取最近目标）。
-	// 仅 TravelDistance 引信消费目标位置（空爆点贴目标），ImpactHit 碰触即爆不做无谓感知查询；
-	// 无目标=零向量，引信回退原直射定距行为。
-	// 时序注意：直出链路 InitializeRemoteDamage 在 SpawnActor 之后才调用——BeginPlay 时
-	// DamageEffectParams 尚未注入，SourceActor 取 Instigator 兜底（通知 SpawnParams 恒有）
-	if (!HasAuthority()) return;
-	if (TargetLocation.IsZero() && bAutoResolveTargetOnSpawn
-		&& FusePolicy == EExplosiveFuse::TravelDistance)
-	{
-		AActor* QueryActor = DamageEffectParams.SourceActor.Get();
-		if (!QueryActor)
-		{
-			QueryActor = GetInstigator();
-		}
-		if (QueryActor)
-		{
-			bool bHasResolvedTarget = false;
-			TargetLocation = UCBTService_UpdateTargetInfo::PickTargetStrikeLocation(
-				QueryActor, TravelStartLocation, /*bPickNearest=*/true, /*ScatterRadius=*/0.0f,
-				bHasResolvedTarget);
-		}
-	}
-
-#if ENABLE_DRAW_DEBUG
-	// 调试可视化：解析出的目标位置画红色点（核对"瞄向谁"）；空爆范围线框在 Detonate 内画
-	if (bDrawBlastDebug && !TargetLocation.IsZero())
-	{
-		DrawDebugPoint(GetWorld(), TargetLocation, 20.0f, FColor::Red, false, BlastDebugDrawDuration, 0);
-	}
-#endif
-}
-
-void ACExplosiveProjectile::SetTargetLocation(const FVector& InTargetLocation)
-{
-	TargetLocation = InTargetLocation;
 }
 
 void ACExplosiveProjectile::Tick(float DeltaTime)
@@ -73,16 +35,13 @@ void ACExplosiveProjectile::Tick(float DeltaTime)
 
 	if (!HasAuthority() || bDetonated) return;
 
-	// 定距引信：飞行距离达到即空爆（客户端经爆炸表现广播 + 实体销毁看到效果）
-	// 有目标位置时定距取"生成点→目标位置"的实测距离——瞄准正确则空爆落在目标脚下；
-	// 玩家中途冲脸/撞墙由 Overlap/Hit 回调提前引爆兜底；无目标回退配置 DetonateDistance
+	// 定距引信：飞行固定距离即空爆（客户端经爆炸表现广播 + 实体销毁看到效果）。
+	// 不做目标位置获取——纯发射方向定距（2026-10-22 回退：MiddleExplore 空爆点
+	// 不贴角色，恢复 42b6948 引入瞄准语义之前的直射定距行为）；
+	// 玩家中途冲脸/撞墙由 Overlap/Hit 回调提前引爆兜底
 	if (FusePolicy == EExplosiveFuse::TravelDistance)
 	{
-		const float EffectiveDetonateDistance = !TargetLocation.IsZero()
-			? FVector::Dist(TravelStartLocation, TargetLocation)
-			: DetonateDistance;
-
-		if (FVector::Dist(TravelStartLocation, GetActorLocation()) >= EffectiveDetonateDistance)
+		if (FVector::Dist(TravelStartLocation, GetActorLocation()) >= DetonateDistance)
 		{
 			FHitResult AirBurstHit;
 			AirBurstHit.ImpactPoint = GetActorLocation();
