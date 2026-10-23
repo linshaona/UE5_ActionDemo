@@ -401,6 +401,35 @@ void FCNetCommands::BossDistantATK(const TArray<FString>& Args, UWorld* World)
 	}
 }
 
+void FCNetCommands::BorisRemoteATK(const TArray<FString>& Args, UWorld* World)
+{
+	// 服务器命令：触发 Boris 远程压制技——验证胶囊推进波判定区（推进/扩张/穿透结算），不依赖行为树
+	const ACGameState* MatchGS = World ? World->GetGameState<ACGameState>() : nullptr;
+	ACBaseEnemyCharacter* Boss = MatchGS ? MatchGS->GetBossEnemy() : nullptr;
+	if (!Boss)
+	{
+		UE_LOG(LogCNet, Warning, TEXT("[Net] BorisRemoteATK 失败：当前没有 Boss（不在 coop 对局，或战斗尚未开始）"));
+		return;
+	}
+
+	UAbilitySystemComponent* BossASC = Boss->GetAbilitySystemComponent();
+	if (!BossASC)
+	{
+		return;
+	}
+
+	const FGameplayTag RemoteTag = CTags::Abilities::Enemy::Area1::Boss::Ranged::RemoteATK;
+	FGameplayTagContainer RemoteTags(RemoteTag);
+	if (BossASC->TryActivateAbilitiesByTag(RemoteTags))
+	{
+		UE_LOG(LogCNet, Display, TEXT("[Net] BorisRemoteATK：已触发 %s"), *RemoteTag.ToString());
+	}
+	else
+	{
+		UE_LOG(LogCNet, Warning, TEXT("[Net] BorisRemoteATK：%s 激活被拒（攻击中互踩锁，等上一招结束）"), *RemoteTag.ToString());
+	}
+}
+
 void FCNetCommands::SkipIntro(const TArray<FString>& Args, UWorld* World)
 {
 	// 任一端输入即生效：服务器/单机拓扑直接结算（GM 仅在 BossIntro 阶段放行，幂等）；
@@ -464,6 +493,11 @@ namespace
 		TEXT("ActionDemo.BossDistantATK"),
 		TEXT("调试：触发 Boss 突进拉近技（验证 Root Motion Source 位移/距离门禁）：ActionDemo.BossDistantATK [P1|P2]"),
 		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&FCNetCommands::BossDistantATK));
+
+	FAutoConsoleCommandWithWorldAndArgs GCmdBorisRemoteATK(
+		TEXT("ActionDemo.BorisRemoteATK"),
+		TEXT("调试：触发 Boris 远程压制技（验证胶囊推进波判定区：随时间前向推进+可选半径扩张）：ActionDemo.BorisRemoteATK"),
+		FConsoleCommandWithWorldAndArgsDelegate::CreateStatic(&FCNetCommands::BorisRemoteATK));
 
 	FAutoConsoleCommandWithWorldAndArgs GCmdKillAllPlayers(
 		TEXT("ActionDemo.KillPlayers"),

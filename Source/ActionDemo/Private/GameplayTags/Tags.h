@@ -94,6 +94,12 @@ namespace CTags
 						UE_DECLARE_GAMEPLAY_TAG_EXTERN(DistantP2);
 					}
 
+					// 远程池（玩家拉开距离时的远程压制：胶囊判定区随时间前向推进，同冲击波推进模式）
+					namespace Ranged
+					{
+						UE_DECLARE_GAMEPLAY_TAG_EXTERN(RemoteATK);
+					}
+
 					// 特殊技池（Boss 爆发等）
 					namespace Special
 					{

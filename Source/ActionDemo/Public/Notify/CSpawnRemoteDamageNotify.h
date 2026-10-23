@@ -51,6 +51,14 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RemoteDamage|Spawn")
 	FName SpawnSocketName = NAME_None;
 
+	/** 方向来源开关（仅配了 SpawnSocketName 时生效）：
+	 *  false（默认，历史行为）= 生成朝向取插座世界旋转——插座挂动画骨骼（头/手）时，
+	 *  播放中姿势随骨骼运动，触发帧朝向不可静态预期（编辑器 T-pose 调好 PIE 里也歪）；
+	 *  true = 插座只定位置，朝向取角色 ActorRotation（水平稳定向前）——
+	 *  "从手/头部位发出、沿角色朝向推进"的经典语义（同 UCEnemyRangedAttack 旧实现） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RemoteDamage|Spawn")
+	bool bUseActorForward = false;
+
 	/** 生成偏移（X前/Y右/Z上；插槽不存在/未配置时生效） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RemoteDamage|Spawn")
 	FVector SpawnOffset = FVector(60.0f, 0.0f, 50.0f);

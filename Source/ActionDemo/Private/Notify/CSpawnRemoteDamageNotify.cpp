@@ -37,10 +37,15 @@ void UCSpawnRemoteDamageNotify::Notify(USkeletalMeshComponent* MeshComp, UAnimSe
 	AActor* OwnerActor = MeshComp->GetOwner();
 	if (!OwnerActor) return;
 
-	// 1. 生成点计算（共享 helper：插槽优先取插座位姿 → 角色位置+前右上偏移兜底）
+	// 1. 生成点计算（共享 helper：插槽优先取插座位置与朝向 → 角色位置+前右上偏移兜底）；
+	//    bUseActorForward：插座只定位置、朝向覆盖为角色 ActorRotation（动画骨骼插座朝向不可预期的兜底）
 	FVector SpawnLocation;
 	FRotator SpawnRotation;
 	UCCombatDamageLibrary::CalcWeaponSpawnTransform(OwnerActor, SpawnSocketName, SpawnOffset, SpawnLocation, SpawnRotation);
+	if (bUseActorForward && SpawnSocketName != NAME_None)
+	{
+		SpawnRotation = OwnerActor->GetActorRotation();
+	}
 
 	// 2. 调试可视化：生成点盒形线框 + 朝向箭头 + 标注
 	if (bDrawDebug && MeshComp->GetWorld())

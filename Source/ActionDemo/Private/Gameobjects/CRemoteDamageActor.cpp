@@ -5,6 +5,7 @@
 #include "Components/PrimitiveComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Kismet/GameplayStatics.h"
+#include "GameplayEffect.h"
 #include "Damage/CCombatDamageLibrary.h"
 #include "Character/CBaseCharacter.h"
 #include "Utils/CGameFunctionLibrary.h"
@@ -46,6 +47,15 @@ void ACRemoteDamageActor::BeginPlay()
 void ACRemoteDamageActor::InitializeRemoteDamage(const FCDamageEffectParams& InParams)
 {
 	DamageEffectParams = InParams;
+
+	// 注入包未携带伤害 GE 类时回落本资产默认值：GA 实例(InstancedPerActor)的属性是首次激活时刻的
+	// CDO 快照、此后不刷新——GA 资产后补的 GE 类对存活中的旧实例恒为空，此处兜底避免"注入空类
+	// 顶掉弹体 BP 自配的合法 GE"导致零伤害（伤害数值同理不过通常同源不踩）
+	if (!DamageEffectParams.DamageEffectClass)
+	{
+		DamageEffectParams.DamageEffectClass = DamageEffectClass;
+	}
+
 	bInitialized = true;
 
 	if (InParams.SourceActor.IsValid())

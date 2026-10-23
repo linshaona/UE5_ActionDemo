@@ -89,6 +89,12 @@ namespace CTags
 						UE_DEFINE_GAMEPLAY_TAG_COMMENT(DistantP2,"CTags.Abilities.Enemy.Area1.Boss.Melee.Distant.P2","Area1 Boss dash-in attack variant 2 (gap closer via Root Motion Source)");
 					}
 
+					// 远程池（玩家拉开距离时的远程压制）
+					namespace Ranged
+					{
+						UE_DEFINE_GAMEPLAY_TAG_COMMENT(RemoteATK,"CTags.Abilities.Enemy.Area1.Boss.Ranged.RemoteATK","Area1 Boss ranged attack: capsule damage zone advancing forward over time (shockwave-style)");
+					}
+
 					namespace Special
 					{
 						UE_DEFINE_GAMEPLAY_TAG_COMMENT(Blast,"CTags.Abilities.Enemy.Area1.Boss.Special.Blast","Area1 Boss special blast attack");
