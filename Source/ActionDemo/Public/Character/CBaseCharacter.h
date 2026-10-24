@@ -80,6 +80,13 @@ private:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UWidgetComponent> LockOnWidget;
 
+	/** 锁定标记锚定目标名：骨骼或插槽二选一填名字即可（挂接时先按插槽解析、无则按骨骼，
+	 *  标记钉在目标原点）。默认 spine_03 在役四套骨架（UE4 Mannequin/Paragon Boris、Crunch、
+	 *  Wraith）均已验证同名骨骼；改角色骨架命名不同/想挂动画插槽时在 BP 的 Class Defaults 改此值。
+	 *  留空或骨架上不存在 = 保持胶囊锚点并打日志 */
+	UPROPERTY(EditDefaultsOnly, Category = "LockOn")
+	FName LockOnAnchorName = TEXT("spine_03");
+
 	/** Mesh 的标准相对变换（PostInitializeComponents 时捕获 authored 姿态）。复活恢复用它而非死亡时保存的值：
 	 *  死亡时保存的值可能是旧值/世界坐标（重复死亡、复活早于布娃娃定时器等竞态），套用会把 Mesh 顶到半空 */
 	FTransform MeshCanonicalRelativeTransform;

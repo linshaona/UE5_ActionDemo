@@ -74,6 +74,19 @@ void ACBaseCharacter::PostInitializeComponents()
 		// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] canonical mesh transform captured: %s"),
 		// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
 		// 	*MeshCanonicalRelativeTransform.ToString());
+
+		// 锁定标记锚点：挂到网格体 LockOnAnchorName 目标（骨骼或插槽，先按插槽解析、无则按骨骼，
+		// DoesSocketExist 两者都认）——随身体姿势走（冲刺前倾/俯冲团身/倒地）。目标名/留空或骨架上
+		// 不存在时保持胶囊锚点兜底并留日志。SnapToTarget 钉在目标原点（蓝图偏移不生效，位置即锚点）
+		if (LockOnWidget && LockOnAnchorName != NAME_None && MeshComp->DoesSocketExist(LockOnAnchorName))
+		{
+			LockOnWidget->AttachToComponent(MeshComp, FAttachmentTransformRules::SnapToTargetNotIncludingScale, LockOnAnchorName);
+		}
+		else if (LockOnWidget)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[%s] LockOnWidget: 骨架缺少 '%s' 骨骼/插槽，保持胶囊锚点"),
+				*GetName(), *LockOnAnchorName.ToString());
+		}
 	}
 }
 

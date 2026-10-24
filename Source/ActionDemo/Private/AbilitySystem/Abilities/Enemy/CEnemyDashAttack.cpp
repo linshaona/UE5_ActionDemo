@@ -3,6 +3,7 @@
 #include "AbilitySystem/Abilities/Enemy/CEnemyDashAttack.h"
 
 #include "Engine/World.h"
+#include "Components/CapsuleComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
@@ -13,6 +14,36 @@
 UCEnemyDashAttack::UCEnemyDashAttack()
 {
 	// 无 Tick 需求：距离/落地判定由 Timer 驱动（UGameplayAbility 无 Tick 能力）
+}
+
+namespace
+{
+	// 突进期间让冲刺者胶囊忽略所有玩家胶囊：突进落点锁的是玩家位置，高速砸进/冲进玩家胶囊
+	// 会被双方胶囊的 Blocking 阻挡解析弹飞。MoveIgnoreActors 只影响冲刺者自身的移动扫掠
+	// （穿过玩家不触发阻挡解析），玩家侧与其余角色间碰撞语义不变；
+	// GA 结束（收招/打断/死亡全路径走 EndAbility）恢复，常规推挤照旧——
+	// 恢复时若仍与玩家重叠，按行走速度做常规去穿插（轻微推开，非高速弹飞）
+	void SetDashIgnorePlayerCapsules(ACharacter* DashCharacter, bool bIgnore)
+	{
+		if (!DashCharacter || !DashCharacter->GetCapsuleComponent()) return;
+		const UWorld* World = DashCharacter->GetWorld();
+		if (!World) return;
+
+		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+		{
+			APawn* PlayerPawn = It->Get() ? It->Get()->GetPawn() : nullptr;
+			if (!PlayerPawn || PlayerPawn == DashCharacter) continue;
+
+			if (bIgnore)
+			{
+				DashCharacter->GetCapsuleComponent()->MoveIgnoreActors.AddUnique(PlayerPawn);
+			}
+			else
+			{
+				DashCharacter->GetCapsuleComponent()->MoveIgnoreActors.Remove(PlayerPawn);
+			}
+		}
+	}
 }
 
 AActor* UCEnemyDashAttack::ResolveDashTarget(const FGameplayAbilityActorInfo* ActorInfo) const
@@ -91,6 +122,9 @@ void UCEnemyDashAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	bDashLaunched = true;
 	DashStartTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
 	LastDashTickTime = DashStartTime;
+
+	// 突进全程胶囊忽略玩家（防落点重叠弹飞）；EndAbility 全路径恢复
+	SetDashIgnorePlayerCapsules(DashCharacter, true);
 
 	// 距离/落地判定轮询（30Hz；判定内部再做权威端守卫，避免客户端抢跳 section）
 	if (UWorld* World = GetWorld())
@@ -228,6 +262,9 @@ void UCEnemyDashAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
 	{
 		World->GetTimerManager().ClearTimer(DashProgressTimerHandle);
 	}
+
+	// 恢复与玩家胶囊的常规碰撞（avatar 已销毁时跳过——组件随角色一同销毁，无需清理）
+	SetDashIgnorePlayerCapsules(Cast<ACharacter>(GetAvatarActorFromActorInfo()), false);
 
 	// 退出状态复位，避免下次激活残留
 	bDashLaunched = false;
