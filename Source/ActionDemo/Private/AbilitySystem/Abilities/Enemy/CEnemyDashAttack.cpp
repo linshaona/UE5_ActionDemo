@@ -55,6 +55,7 @@ void UCEnemyDashAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	bObservedAirborne = false;
 	DashStartLocation = FVector::ZeroVector;
 	DashStartTime = 0.0f;
+	LastDashTickTime = 0.0f;
 
 	// 蒙太奇播放与命中结算沿用普攻；提交失败时父类已 EndAbility
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
@@ -72,25 +73,24 @@ void UCEnemyDashAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		return;
 	}
 
-	// 弹道突进：以发动 GA 时的玩家位置为落点解算初速度，起跳瞬间锁定
+	// 突进位移形态由子类钩子决定（基类默认=弧线 Launch）；目标位置激活瞬间锁定
 	const FVector StartLoc = DashCharacter->GetActorLocation();
 	const FVector EndLoc = DashTarget->GetActorLocation();
 
 	UE_LOG(LogTemp, Display, TEXT("[%s] Dash target distance: %d"),
 		*GetNameSafe(DashCharacter), FMath::RoundToInt(FVector::Dist(StartLoc, EndLoc)));
 
-	FVector LaunchVelocity;
-	if (!UGameplayStatics::SuggestProjectileVelocity_CustomArc(this, LaunchVelocity, StartLoc, EndLoc, 0.f, DashArcParam))
+	if (!LaunchDashMovement(DashCharacter, StartLoc, EndLoc))
 	{
 		// 解算失败（落点不可达/参数非法）：不出位移，直接收招
 		HandleDashExit(TEXT("SolveFailed"));
 		return;
 	}
 
-	DashCharacter->LaunchCharacter(LaunchVelocity, true, true);
 	DashStartLocation = StartLoc;
 	bDashLaunched = true;
 	DashStartTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0f;
+	LastDashTickTime = DashStartTime;
 
 	// 距离/落地判定轮询（30Hz；判定内部再做权威端守卫，避免客户端抢跳 section）
 	if (UWorld* World = GetWorld())
@@ -98,6 +98,18 @@ void UCEnemyDashAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		World->GetTimerManager().SetTimer(DashProgressTimerHandle, this,
 			&ThisClass::OnDashProgressTick, 1.0f / 30.0f, true);
 	}
+}
+
+bool UCEnemyDashAttack::LaunchDashMovement(ACharacter* DashCharacter, const FVector& StartLoc, const FVector& TargetLoc)
+{
+	// 默认形态：CustomArc 弧线（XY/Z 全覆盖，目标中途移动不跟踪，飞行时长由弧线数学决定）
+	FVector LaunchVelocity;
+	if (!UGameplayStatics::SuggestProjectileVelocity_CustomArc(this, LaunchVelocity, StartLoc, TargetLoc, 0.f, DashArcParam))
+	{
+		return false;
+	}
+	DashCharacter->LaunchCharacter(LaunchVelocity, true, true);
+	return true;
 }
 
 void UCEnemyDashAttack::OnDashProgressTick()
@@ -108,12 +120,23 @@ void UCEnemyDashAttack::OnDashProgressTick()
 	AActor* Avatar = GetAvatarActorFromActorInfo();
 	if (!Avatar || !Avatar->HasAuthority()) return;
 
+	// ---- 推进钩子 ----
+	// 子类弹道逻辑（直线加速写速度/顶点拦截下砸等）随同一 tick 走；钩子内可触发收招
+	const UWorld* World = GetWorld();
+	const float Now = World ? World->GetTimeSeconds() : 0.0f;
+	const float DeltaSeconds = FMath::Max(Now - LastDashTickTime, 0.0f);
+	LastDashTickTime = Now;
+	UpdateDashMovement(DeltaSeconds);
+	if (!IsDashInProgress())
+	{
+		return;
+	}
+
 	// ---- 超时兜底（最高优先级）----
 	// 三条条件都可能在极端配置下不成立（如贴地突进无滞空 + 距离未达上限 + 全程未命中），
 	// 而蒙太奇若被外部事件卡在中间段就会永远退不出。给突进一个硬上限，到点强制收招。
 	if (DashMaxDuration > 0.0f)
 	{
-		const UWorld* World = GetWorld();
 		const float Elapsed = World ? World->GetTimeSeconds() - DashStartTime : 0.0f;
 		if (Elapsed >= DashMaxDuration)
 		{
@@ -212,6 +235,7 @@ void UCEnemyDashAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
 	bObservedAirborne = false;
 	DashStartLocation = FVector::ZeroVector;
 	DashStartTime = 0.0f;
+	LastDashTickTime = 0.0f;
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
 }

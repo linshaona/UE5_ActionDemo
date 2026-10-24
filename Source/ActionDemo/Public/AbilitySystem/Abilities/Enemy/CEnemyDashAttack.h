@@ -7,13 +7,16 @@
 #include "CEnemyDashAttack.generated.h"
 
 /**
- * 敌人突进攻击：在普攻（蒙太奇播放+命中结算）之上叠加一次弹道突进。
- * 激活瞬间取最近玩家位置为目标，用 SuggestProjectileVelocity_CustomArc 解算初速度并
- * LaunchCharacter 扑过去（XY/Z 全覆盖）——目标中途移动不跟踪，飞行时长由弧线数学决定。
+ * 敌人突进攻击：在普攻（蒙太奇播放+命中结算）之上叠加一次突进位移。
+ * 本类是突进骨架：目标解析（最近玩家）、30Hz 退出轮询、收招跳 section、Attacking 标签流程。
+ * 位移形态由子类经两个钩子定制：
+ * - LaunchDashMovement：发起位移（基类默认=CustomArc 弧线 Launch，目标中途移动不跟踪，
+ *   飞行时长由弧线数学决定；子类示例=直线加速/抛物线顶点下砸）。
+ * - UpdateDashMovement：随退出轮询同 tick 的推进钩子（权威端），直线加速写速度、
+ *   顶点拦截转下砸等；钩子内可触发 HandleDashExit（如卡墙退出）。
  * 蒙太奇本体无需 root motion。距离门禁/落点回收等战术决策由后续行为树负责，GA 内不做。
  *
- * 退出机制（本类新增，修突进卡住退不出的问题）：
- * 出招由蒙太奇内的通知负责，"什么时候收招"由本类三条退出条件中**最先满足**的一条触发：
+ * 退出机制（"什么时候收招"由最先满足的一条触发）：
  * 1. 【命中退出】父类 OnAttackHit_Implementation 结算后跳到 End section（蒙太奇里需配攻击
  *    判定通知；只在 Payload.Target 有效时触发——挥空不断招）；
  * 2. 【距离退出】服务器 30Hz 轮询当前坐标与突进起点的水平距离，达到 MaxDashDistance 即跳 End
@@ -49,14 +52,22 @@ protected:
 	/** 解析突进目标：取最近玩家（即发动 GA 时的玩家位置；接 AI 黑板目标后在此替换） */
 	AActor* ResolveDashTarget(const FGameplayAbilityActorInfo* ActorInfo) const;
 
+	/** 位移发起钩子：按子类弹道语义解算并发起位移（默认=CustomArc 弧线 Launch）。
+	 *  返回 false 表示解算失败/无法发起，基类统一 HandleDashExit("SolveFailed") 收招 */
+	virtual bool LaunchDashMovement(ACharacter* DashCharacter, const FVector& StartLoc, const FVector& TargetLoc);
+
+	/** 弹道推进钩子（权威端，随退出轮询同 tick 调用，DeltaSeconds=距上 tick 世界时间差）：
+	 *  直线加速写速度、顶点拦截转下砸等。钩子内可触发 HandleDashExit（如卡墙退出） */
+	virtual void UpdateDashMovement(float DeltaSeconds) {}
+
 	/** 命中事件：先转发父类统一结算，命中有效目标即收招（挥空不退出） */
 	virtual void OnHitEventReceived(FGameplayEventData Payload) override;
 
-	/** 突进进度轮询（Timer 30Hz 驱动，仅权威端做判定）：距离退出 + 落地退出 */
+	/** 突进进度轮询（Timer 30Hz 驱动，仅权威端做判定）：推进钩子 + 距离退出 + 落地退出 */
 	void OnDashProgressTick();
 
 	/** 三条退出条件共用的收招入口：幂等，只在突进进行中生效 */
-	void HandleDashExit(const FString& Reason);
+	virtual void HandleDashExit(const FString& Reason);
 
 	/** 是否仍在突进（已发起 + 未收招 + 能力仍激活） */
 	bool IsDashInProgress() const;
@@ -99,6 +110,9 @@ private:
 
 	/** 突进开始时的世界时间（超时兜底基准） */
 	float DashStartTime = 0.0f;
+
+	/** 上次推进 tick 的世界时间（推进钩子 DeltaSeconds 基准） */
+	float LastDashTickTime = 0.0f;
 
 	/** 本次激活是否已发起突进（未发起时不做任何判定） */
 	bool bDashLaunched = false;
