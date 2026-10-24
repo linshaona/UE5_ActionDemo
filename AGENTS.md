@@ -22,6 +22,24 @@
 - **规则**：执行 shell 命令一律用 Git Bash（本环境默认 shell）；不要切 PowerShell（pwsh/powershell）跑构建、路径操作或脚本。
 - **原因**：PowerShell 下路径转义、引号传递、退出码语义与 Git Bash 不一致，会出问题（用户明确要求，2026-10-07）。
 
+## 锁定标记锚点：骨骼/插槽名（2026-10-24 代码落地）
+
+- **实现**：`ACBaseCharacter::PostInitializeComponents` 把 `LockOnWidget` 从胶囊固定偏移换挂到网格体 `LockOnAnchorName`（EditDefaultsOnly，**骨骼/插槽二选一填名**——`DoesSocketExist` 两者都认，先插槽后骨骼；默认 `spine_03`，UE4 Mannequin 与 Paragon Boris/Crunch/Wraith 四套在役骨架同名已验证）+ `SnapToTargetNotIncludingScale` 钉在目标原点；骨骼缺失回退胶囊锚点打 Warning。
+- **根因**：胶囊固定偏移是"站姿标定"，快速位移 GA（冲刺前倾/俯冲团身）期间可见身体大幅偏离胶囊轴，Boss 体型越大越明显；骨骼锚点随姿势走，但不选 head——转头/甩头高频抖动全传导给标记（实测"乱飘"），上胸骨骼是稳定与跟姿势的平衡点。
+- **取舍记录**：试过 KeepRelative/KeepWorld 让 BP 视口可拖拽——BP 侧拖的是"胶囊空间"偏移、换挂后坐标系含义变了，视口显示与游戏位置不一致（用户否决回退）；**当前形态 = Snap 钉骨骼原点、位置不可拖**，要微调位置换骨骼名或加新属性前先想清楚 BP 拖拽值的坐标系语义。加 UPROPERTY 的改动 Live Coding 打不了补丁，必须关编辑器全量编译。
+
+## 角色间碰撞：突进 GA 临时忽略玩家，禁全局穿透（2026-10-24 用户裁决）
+
+- **问题**：突进类 GA 落点锁玩家位置，Boss 高速砸进玩家胶囊被双方胶囊 Blocking 阻挡解析弹飞（不是爆炸卷进判定——Notify 生成时 Instigator=施放者，爆风过滤链本来就忽略源）。
+- **解法（唯一）**：`UCEnemyDashAttack` 激活把玩家 pawn 加冲刺者胶囊 `MoveIgnoreActors`、EndAbility 全路径（收招/打断/死亡）恢复——弧线/直线/跃砸三形态覆盖，只影响冲刺者自身移动扫掠，玩家侧与其余角色间碰撞不变。
+- **禁止**：基类胶囊对 Pawn/Enemy 通道改 Ignore 的"根治"方案试过即回退——角色直接互穿，用户明确否决（2026-10-24"改回去"）；角色间硬碰撞是本项目手感基准，勿再动。
+- **关联陷阱**：判定物 BP（ACExplosiveProjectile 等）若生成点在角色胶囊体积内，必须关碰撞体（`CollisionCapsule.collisionEnabled=NoCollision`，爆风本来就是 OverlapMultiByObjectType 纯查询不需要碰撞体）+ ProjectileMovement 速度归零——默认 1800 弹速从角色胶囊内部高速扫掠穿出同样触发弹飞（BP_BorisSlamImpact 踩过）。
+
+## Agent 执行环境：优先用 Git Bash，禁用 PowerShell
+
+- **规则**：执行 shell 命令一律用 Git Bash（本环境默认 shell）；不要切 PowerShell（pwsh/powershell）跑构建、路径操作或脚本。
+- **原因**：PowerShell 下路径转义、引号传递、退出码语义与 Git Bash 不一致，会出问题（用户明确要求，2026-10-07）。
+
 ## GAS 表现 Cue 标签：必须在蓝图中手动指定，禁止在 C++ 构造函数里初始化
 
 - **规则**：所有 GameplayCue 路由标签类配置（`HitReactCueTag` / `KnockupCueTag` / `KnockdownCueTag` / `DeathCueTag`，以及今后新增的同类"每角色类型一张 cue 资产"的标签），一律在角色蓝图（BP_BorisBoss、各敌人 BP、玩家 BP 等）中手动指定具体子标签；不要依赖 C++ 构造函数赋默认值。
