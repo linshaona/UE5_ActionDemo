@@ -9,6 +9,7 @@
 class UCCombatComponent;
 class UWidgetComponent;
 class UCEnemyHealthBarWidget;
+class UCThreatComponent;
 
 UCLASS()
 class ACTIONDEMO_API ACBaseEnemyCharacter : public ACBaseCharacter
@@ -23,6 +24,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Component")
 	UCCombatComponent* GetCombatComponent() const { return CombatComp; }
+
+	/** 威胁组件（伤害仇恨）：写入在伤害库、消费在 BT Service（Boss 开 bThreatTargetingEnabled） */
+	UFUNCTION(BlueprintPure, Category = "Component")
+	UCThreatComponent* GetThreatComponent() const { return ThreatComp; }
 
 	/** 预置敌人待战开关：服务器权威；开启时冻结 AI/移动/技能/伤害，战斗开始后恢复 */
 	void SetAwaitBattle(bool bNewAwaitBattle);
@@ -57,6 +62,10 @@ private:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UCCombatComponent> CombatComp;
+
+	/** 威胁组件：记录来源伤害（指数衰减），Boss 目标选择的威胁档数据源 */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Component", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UCThreatComponent> ThreatComp;
 
 	/** 头顶血条组件（WidgetClass 在各敌人蓝图中设为继承 UCEnemyHealthBarWidget 的 WBP；缺省为空则不显示） */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "UI", meta = (AllowPrivateAccess = "true"))

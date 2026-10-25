@@ -10,6 +10,7 @@
 #include "AIController.h"
 #include "BrainComponent.h"
 #include "Components/CCombatComponent.h"
+#include "Components/CThreatComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Engine/World.h"
@@ -65,6 +66,10 @@ ACBaseEnemyCharacter::ACBaseEnemyCharacter()
 	AttributeSet = CreateDefaultSubobject<UCBaseAttributeSet>("AttributeSet");//这里后面换成敌人的attributeset
 
 	CombatComp = CreateDefaultSubobject<UCCombatComponent>(TEXT("CombatComponent"));
+
+	// 威胁组件（伤害仇恨，指数衰减）：全敌人默认创建恒记录，是否参与目标选择由组件开关决定
+	// （CBossEnemy ctor 开 bThreatTargetingEnabled；普通敌人仅记录不消费，零成本）
+	ThreatComp = CreateDefaultSubobject<UCThreatComponent>(TEXT("ThreatComponent"));
 
 	// 头顶血条组件（屏幕空间跟随头顶；血条绑定逻辑见 UCEnemyHealthBarWidget，由 BeginPlay 推送初始化）
 	HealthBarWidget = CreateDefaultSubobject<UWidgetComponent>(TEXT("HealthBarWidget"));

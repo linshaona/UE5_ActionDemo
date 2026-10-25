@@ -138,6 +138,18 @@ ApplyDamageEffect
 
 滞空目标不是全身可命中:击飞浮空中全身可打;**跳跃滞空只有胶囊上半段(腰线以上)可命中**(`IsInAirborneHurtZone`)——贴地扫腿打不到跳跃中的人。
 
+### 4.6 受击打断规则(Boss 伪霸体,2026-10-25)
+
+**语义:默认不可打断,仅前摇的可打断窗口内可打断**。三档:
+
+- 攻击中·窗口外(出招/后摇):**不打断**——伤害库跳过 CancelAbilities,受击蒙太奇(UpperBody 槽位)与攻击蒙太奇并存叠加,顿帧保留;
+- 攻击中·窗口内(前摇,`UCInterruptibleWindow` 授 `Window.Interruptible`):打断(= 历史行为:取消攻击 + 受击硬直);
+- 非攻击状态:正常受击。
+
+**开关**:`CBaseEnemyCharacter::bAttackHitArmor`(默认 false,`CBossEnemy` ctor 开;普通敌人/玩家保持"受击即打断"现状)。例外不受保护:致死一击、真击飞(未免疫目标实际进入击飞位移;免疫者被击飞级打击退化 Heavy 后仍受保护)、已处 Knockdown(破韧倒地显式让位——破韧那一击 GE 应用先于取消块、锁已挂上,不显式让位则出招 GA 只能靠倒地蒙太奇全停被动终止)。**削韧不受影响**:伪霸体只挡硬直打断,玩家破韧收益完整保留。
+
+**打断机制真相(重要认知)**:历史"被打断"的真正主体是受击 Cue 的 `PlayAnimMontage` → 内部 `Montage_Play` 默认 `bStopAllMontages=true`——**播受击蒙太奇前全停角色所有活动蒙太奇,与槽位无关**,攻击 GA 的 PlayMontageAndWait 被动终止;**不是伤害库的 CancelAbilities**(它按 GA 资产标签匹配,敌人攻击 GA 资产里只有区域招式 tag、未配 Attacking 资产标签,恒空跑;对玩家 GA 才有效)。保护受击:伤害库判定成立时随 Cue 参数下发 `Status.HitReactOverlay`,Cue 收标记改 `Montage_Play(bStopAllMontages=false)` + 手动 JumpToSection——受击蒙太奇(UpperBody)与攻击蒙太奇(DefaultSlot)并存。UpperBody 槽位是叠加的必要条件(不全停时同槽新蒙太奇照样组内顶替)。
+
 ---
 
 ## 5. GameplayCue 表现路由
@@ -148,7 +160,7 @@ ApplyDamageEffect
 
 | Cue 类 | 行为要点 |
 |---|---|
-| `UCGC_BaseHitReact` | 按攻击者方向折算 4 个受击 Section(斜 45° 归侧/背);击飞级/浮空/锁内跳过蒙太奇(让位击飞/倒地 cue)但顿帧保留;卡肉消费;玩家子类 `UCGC_PlayerHitReact` 补滞空受击蒙太奇 |
+| `UCGC_BaseHitReact` | 按攻击者方向折算 4 个受击 Section(斜 45° 归侧/背);击飞级/浮空/锁内跳过蒙太奇(让位击飞/倒地 cue)但顿帧保留;硬直保护受击(HitReactOverlay 标记)改 `Montage_Play(bStopAllMontages=false)` 不顶攻击蒙太奇(§4.6);卡肉消费;玩家子类 `UCGC_PlayerHitReact` 补滞空受击蒙太奇 |
 | `UCGC_Knockup` | 置位击飞态 + 回写蒙太奇缓存 + 播 Start 段(§6) |
 | `UCGC_Knockdown` | 锁移动 + 倒地蒙太奇 Loop 自循环 + 定时跳 End 段起身(§7) |
 | `UCGC_Death` | RawMagnitude≥1 用大击杀死亡蒙太奇;蒙太奇结束前 0.4s(缺失 0.75s)定时提前切布娃娃,防"先站起再瘫倒" |
@@ -207,6 +219,7 @@ ExecCalc 累加 Poise → PostGameplayEffectExecute 钳制 + TryTriggerPoiseBrea
 | `UCBaseAttackTraceWindow` | **武器扫掠判定**(下详);玩家子类默认读武器插槽 |
 | `UCCombatWindow` | 通用 LooseTag 窗口(默认 Window.Combat)——连段推进的"闸门" |
 | `UCCancelWindow` / `UCMoveCancelWindow` | 闪避取消 / 移动取消窗口(分别授 Window.Cancel / Window.MoveCancel,**兄弟 tag 互不通用**——层级误匹配防线) |
+| `UCInterruptibleWindow` | 攻击可打断窗口(授 Window.Interruptible,摆 Boss 攻击蒙太奇**前摇段**):硬直保护角色(bAttackHitArmor)仅此窗口内受击可被打断(§4.6);与 Cancel/MoveCancel 保持兄弟层级 |
 | `UCInvincibleWindow` | 无敌帧(授 Abilities.State.Invincible,伤害库与 ExecCalc 双处拦截) |
 | `UCPerfectDodgeWindow` | 完美闪避判定(建议放闪避前 0~0.15s) |
 | `UCPreInputWindow` | 预输入:Begin 开窗(不清窗口前输入),End 消费缓存输入触发下一段 |
@@ -272,14 +285,27 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 
 `CBTBlackboardKeys` 常量头是键名唯一权威;节点内键引用一律 `FBlackboardKeySelector`(编辑器下拉 + 类型过滤)。
 
-### 11.5 敌人突进攻击(弹道扑击)
+### 11.5 敌人突进攻击(三形态突进)
 
-`UCEnemyDashAttack`(继承 `UCEnemyNormalAttack`;Boris 远程拉近技 GA_Boris_DistantATK_P1/P2 挂此类):
+`UCEnemyDashAttack`(继承 `UCEnemyNormalAttack`)= 突进骨架,位移形态经两个虚钩子由子类定制:`LaunchDashMovement`(发起,基类默认=弧线)+ `UpdateDashMovement`(随退出轮询同 tick 的推进钩子)。骨架统一负责:目标解析(激活瞬间最近玩家 `ResolveDashTarget`,AI 黑板目标接入点)、30Hz 退出轮询(**命中退出**=挥空不断招 / **距离退出**=MaxDashDistance 800 / **落地退出**=空中→地面跳变,Dist2D 防弧顶抬升误触发)、DashMaxDuration 3s 硬超时兜底、收招统一跳 DashEndSection 由蒙太奇自然播完(不直接 EndAbility,保证收招动画播完 + Attacking 标签配平)、**突进全程冲刺者胶囊 MoveIgnore 玩家**(落点锁玩家位置,防高速砸进玩家胶囊被双方 Blocking 弹飞;EndAbility 全路径恢复;禁"基类胶囊全局穿透"方案——角色间硬碰撞是手感基准)。
 
-- **机制**:蒙太奇播放与命中结算全部沿用普攻;激活瞬间取最近玩家位置为目标(`ResolveDashTarget`,后续 AI 黑板目标的接入点),`SuggestProjectileVelocity_CustomArc`(世界重力)按 `DashArcParam` 解算初速度 → `LaunchCharacter`(XY/Z 全覆盖)弹道扑击;
-- **特性**:起跳瞬间锁定落点,目标中途移动**不跟踪**;飞行时长由弧线数学决定(无独立时长参数);蒙太奇本体无需 root motion;落点即玩家当前位置,GA 内不做回收偏移;
+| 形态 | 类 | 服役 | 机制要点 |
+|---|---|---|---|
+| 弧线扑击(基类默认) | `UCEnemyDashAttack` | Boris DistantATK_P1 | `SuggestProjectileVelocity_CustomArc` 按 `DashArcParam`(0.5)解初速 → `LaunchCharacter`;目标中途移动不跟踪,飞行时长由弧线数学决定 |
+| **直线加速** | `UCEnemyStraightDashAttack` | Crunch Dashing(Area2) | 激活瞬间锁水平方向切 **Flying** 移动模式(豁免重力/地面摩擦/坡度,轨迹严格直线;save/restore),推进钩子持续写速度:初速 600 + 加速 2000/s² 封顶 1800;新增**卡墙退出**(连续 3 帧实际位移 << 预期位移,防单帧误判);bExitOnLand 贴地突进自然不触发 |
+| **跃砸(两段式)** | `UCEnemyLeapSlamAttack` | Boris DistantATK_P2 | 前段开口向下抛物线,落点=发动瞬间目标位置(预判锁定,目标跑开砸空由落地/超时兜底);顶点拦截(竖直速度过零)清 XY 速度**笔直加速下坠**,落地跳变退出收招,落地伤害走蒙太奇 hit 通知管线。**蒙太奇同步模式**(默认开):弹道时间轴由 AttackMontage 长度 × 比例锚点驱动(ApexTimeRatio 0.343 / LandTimeRatio 0.571,起跳/顶点/落地与动画逐帧同拍,动画起跳须在第 0 帧)——定时长 × 定高度反解重力 g=2h/t² 与初速(临时改 GravityScale,退出/结束恢复;爬升段与下砸段独立解算);关闭同步 = 纯物理参数模式(ApexHeight 500 定高度 + PlungeSpeed 1200 定下砸初速),时长物理自然决定不对拍 |
+
 - **职责划分(设计决策)**:GA 只负责"扑出去"一件事——距离门禁(参考值下限 350 / 上限 1500)、落点回收(DashStopDistance 200)、何时触发等战术决策全部归行为树层(BT 任务按 tag 激活前自行判定),`CanActivateAbility` 不做距离判断;
 - **方案取舍**:RootMotionSource 方案(`ApplyRootMotionMoveToActorForce`)实测出现"激活成功但零位移、无任何告警"的静默失败,暂弃;MotionWarping 路线(要求动画自带 root motion + 蒙太奇 MotionWarping notify 窗)留作打击感升级方向——步频与位移匹配、观感更好,代价是资产制作约束与时长绑死动画段。
+
+### 11.6 Boss 目标选择:威胁(伤害仇恨)档(2026-10-25)
+
+`UCThreatComponent` 挂敌人基类**恒记录**(写入在伤害库 `ApplyDamageEffect` 结算成功尾部 `ReportDamage(Base×Charge)`;CanDamage 拒绝/无敌/完美闪避早退不记,削韧不计入);消费在 `UCBTService_UpdateTargetInfo` 新增第 0 档(黑板三键与 BT 图零改动,失败回落感知档/最近玩家档):
+
+- **指数衰减模型**(弃硬滑动窗口):懒衰减零 tick——每来源存(累计值, 最后时刻),读取按半衰期折算 `Value × 2^(-Δt/HalfLife)`,老伤害逐渐遗忘、最近伤害权重大,无硬窗口边界伤害突失引发的莫名转头;
+- **滞回防抖**(在组件 `GetPreferredTarget`,不配则两人伤害接近时 Boss 抖头):新目标折算威胁 ≥ 当前 × SwitchRatio 且已过最短锁定时长才切换;当前目标死亡/失效立即降级;
+- **参数**(Boss BP 的组件面板可调,勿硬编码):HalfLife **5s** / SwitchRatio **1.2** / MinLockTime **3s**;`bThreatTargetingEnabled`(消费开关)`CBossEnemy` ctor 开,普通敌人仅记录不消费("无目标节奏化攻击"不变);
+- 纯服务器数据零复制(写入权威端、消费 BT 仅服务器);开战前/BossIntro 演出期无伤害记录 → 表空 → 自然走兜底,行为与历史一致。
 
 ---
 
@@ -368,6 +394,7 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 - **自动解锁**:死亡/超半径/遮挡持续 0.3s(宽限)才断;验证 15Hz;死亡判定双路:Status.Dead tag + 复制血量 ≤0 兜底(远端 loose tag 不可靠);
 - 镜头:仅本地端 RInterpTo 追转,Pitch 偏移默认 -20°(用户设置可调);锁定时禁用手动视角;
 - 网络客户端预测 + Server RPC 对齐;bIsLocked/CurLockedTarget 均复制。
+- **标记锚点(小白点脱位修复,2026-10-24)**:锁定标记 `LockOnWidget` 曾挂胶囊固定偏移——属"站姿标定",快速位移 GA(冲刺前倾/俯冲团身)期间身体大幅偏离胶囊轴,体型越大越明显,表现为小白点**脱位**。现 `PostInitializeComponents` 换挂网格体 `LockOnAnchorName`(骨骼/插槽二选一填名,`DoesSocketExist` 两者都认,默认 `spine_03`;UE4 Mannequin 与 Paragon 在役骨架同名已验证)+ `SnapToTargetNotIncludingScale` 钉骨骼原点,随姿势走;骨骼缺失回退胶囊锚点打 Warning。**选型记录**:不选 head——转头/甩头高频抖动全传导给标记(实测"乱飘"),上胸骨骼是稳定与跟姿势的平衡;**坐标系陷阱**:BP 视口可拖偏移是"胶囊空间"语义,换挂后失效(KeepRelative 方案被否决回退)——当前形态=Snap 钉骨骼原点、位置不可拖,微调位置换骨骼名;改动此区域 UPROPERTY 须关编辑器全量编译(Live Coding 打不了补丁)。
 
 ---
 
@@ -404,7 +431,8 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 | 重击 | 倍率 [1.2, 2.0] 插值,满蓄 2.0;未满 Heavy / 满蓄 KnockDown |
 | 剑气 | 4 段,连段保留 2.0s;命中回能 15;弹速 2200/2500 |
 | 冲击波 | 1200 + 3000 加速封顶 3500;最大半径 900;高度窗 ±200;~250cm 外降挡;Base 25/削韧 20 |
-| 突进 | DashArcParam 0.5(0 贴地直线~1 高抛,越大弧顶越高滞空越久);行为树参考:门禁 350~1500、落点回收 200 |
+| 突进 | DashArcParam 0.5(0 贴地直线~1 高抛,越大弧顶越高滞空越久);MaxDashDistance 800(途中收招上限);DashMaxDuration 3s 兜底;行为树参考:门禁 350~1500、落点回收 200 |
+| 威胁 | 半衰期 5s / 切换阈值 ×1.2 / 最短锁定 3s(Boss BP 组件面板可调);Boss 伪霸体 bAttackHitArmor 默认开(普通敌人/玩家关) |
 | 锁定 | 搜索 3000cm;评分 0.6/0.4;切换 CD 0.85s;断锁宽限 0.3s;验证 15Hz;Pitch -20° |
 | 完美闪避 | 慢动作 0.2 倍率 / 0.25s;镜头 260 / 0.5s |
 | Trace | 采样 5 点;球半径 15cm;通道 ECC_Enemy |
@@ -432,6 +460,9 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 12. **根运动污染击飞滞空段**:蒙太奇 End 段根运动标记会把抛物线退化成直上直下——滞空期 CMC 逐帧剥离根运动。
 13. **蓝图子类无法精确 IsA 匹配失效场景**:WaveAttack 到期回调用 IsA(GA_WaveAttack_C) 遍历定位(精确类引用失效的兜底)。
 14. **UE 不消费 URL 的 ?port=**:自定义端口须开局前覆写 FURL 默认端口。
+15. **`PlayAnimMontage` 默认全停所有蒙太奇**(`Montage_Play` 的 `bStopAllMontages=true`,与槽位无关):历史受击打断的真正主体;叠加/分层表现必须显式传 false(§4.6)。顺带:伤害库 `CancelAbilities` 对敌人 GA 恒空跑(按 GA 资产标签匹配,敌人 GA 未配 Attacking 资产标签),对玩家 GA 才有效。
+16. **攻击 GA 监听 Hit 事件 = 自伤回环**:监听 tag 与受击事件同源(伤害库也给受击者派发 Event.Combat.Hit),GA 存活期间(如伪霸体保护模式)受击事件触发"自己打自己"循环至血尽——四个攻击 GA 加 `Instigator==自己 && Target!=自己` 镜像防御;**今后任何监听 Hit 事件的 GA 必带这对防御之一**(受击侧 UCHitReact 是反向镜像)。
+17. **径向击退(`ApplyRadialKnockback`)漏置位击飞态**:只 LaunchCharacter、不套 Knockdown 锁也不置 IsBeingLaunched → 被掀翻滞空被 NormalAttack 误判为可操作空中态、点攻击打出下落攻击——补 `BeginLaunchState`(正规击飞由 UCGC_Knockup 表现层置位)+ NormalAttack 滞空分支拦截(主动跳跃才有空中攻击资格)。
 
 ---
 
@@ -440,4 +471,5 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 - 曲线表 CT_InitPlayerAttribute 各行具体数值(编辑器内可查);
 - 键位表(在 IMC/BP 资产中配置,可截图);
 - 各连段取消窗口/攻击判定窗口的帧数据(蒙太奇上逐段标注);
+- Boss 各攻击蒙太奇前摇段摆 Interruptible Window(逐招,资产侧;Area2 双 Boss 受击蒙太奇槽位已 UpperBody 化);
 - Coop 关卡的区域摆位图(BT_BorisBoss 行为树结构图)。

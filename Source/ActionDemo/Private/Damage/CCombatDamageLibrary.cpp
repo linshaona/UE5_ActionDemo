@@ -9,6 +9,7 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CCharacterMovementComponent.h"
+#include "Components/CThreatComponent.h"
 #include "Engine/World.h"
 #include "TimerManager.h"
 #include "GameplayTags/Tags.h"
@@ -301,6 +302,17 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 		TargetHitPayload.EventMagnitude = static_cast<float>(DamageParams.HitReaction);
 		TargetHitPayload.ContextHandle = ContextHandle;
 		TargetASC->HandleGameplayEvent(CTags::Event::Combat::Hit, &TargetHitPayload);
+	}
+
+	// 6. 威胁统计（伤害仇恨）：结算成功记一笔到受击者的威胁组件（指数衰减，Boss 目标选择数据源）。
+	// 记参数伤害 Base×Charge 而非 ExecCalc 实际结算值——威胁差异主要来自攻击频率与档位，近似够用；
+	// 削韧不计入（2026-10-25 用户裁决）。玩家无威胁组件（Find 返回空）自然跳过
+	if (ACBaseEnemyCharacter* ThreatHolder = Cast<ACBaseEnemyCharacter>(TargetActor))
+	{
+		if (UCThreatComponent* ThreatComponent = ThreatHolder->GetThreatComponent())
+		{
+			ThreatComponent->ReportDamage(SourceActor, DamageParams.BaseDamage * DamageParams.ChargeMultiplier);
+		}
 	}
 
 	return true;

@@ -45,6 +45,14 @@
 - **自伤回环（Boris M01/M02 一打即"死"的真相）**：敌人近战 GA（UCEnemyNormalAttack）与玩家三个攻击 GA（CNormalAttack/CWaveAttack/CHeavyAttack）都监听 `Event.Combat.Hit` 接收"自己打中目标"的通知；而伤害库第 5 步会给**受击者 ASC 派发同 tag 的受击事件（Target=自己）**——攻击 GA 的 OnHitEventReceived 裸转发两者通吃。历史上没炸只因受击会全停蒙太奇令攻击 GA 立即终止（监听器随 EndTask 消失）；硬直保护模式 GA 存活后，玩家打一下=种子：GA 收到自己的受击事件 → OnAttackHit(自己打自己) → 伤害库再派发受击事件 → 每帧数次循环直至血量耗尽。日志特征：连续 `lib dispatch target==instigator==BP_BorisBoss`。RemoteATK 不炸因监听的是 SpawnProjectile 事件。**修复**：四个攻击 GA 的 OnHitEventReceived 只结算 `Instigator==自己 && Target!=自己`（与 UCHitReact 的防御互为镜像——它只处理 Instigator!=自己 && Target==自己）。**今后任何监听 Hit 事件的 GA 都要带这对防御之一**。
 - **爆风掀翻滞空可打出下落攻击**：ApplyRadialKnockback 只 LaunchCharacter——不套 Knockdown 锁（正规击飞有锁+CanActivateAbility 硬闸）、也不置 IsBeingLaunched（正规击飞由 UCGC_Knockup 表现层置位）→ 被掀翻玩家 IsFalling 且无任何"被击飞"标记 → UCCombatComponent::NormalAttack 滞空分支切 AirAttack。修复两层：①ApplyRadialKnockback 对目标调 BeginLaunchState（客户端 ClientKnockupLaunch 镜像内部本就置位，服务器/单机补齐）；②NormalAttack 滞空分支 IsBeingLaunched 直接 return——被外力击飞的滞空不可操作，主动跳跃才是空中攻击资格。
 
+## Boss 目标选择：威胁（伤害仇恨）档（2026-10-25 代码落地）
+
+- **三段式分工**：威胁数据挂被击者——`UCThreatComponent`（Components/）挂 `ACBaseEnemyCharacter` 全敌人默认创建恒记录；写入在伤害库 `ApplyDamageEffect` 结算成功尾部 `ReportDamage(Base×Charge)`（CanDamage 拒绝/无敌/完美闪避早退不记；记参数伤害非 ExecCalc 实际值的近似；削韧不计入——用户裁决）；消费在 `UCBTService_UpdateTargetInfo` 新增第 0 档（黑板三键与 BT 图零改动，失败回落感知档/最近玩家档原逻辑）。
+- **衰减模型（用户裁决，弃硬滑动窗口）**：懒衰减零 tick——每来源存 (累计值, 最后时刻)，读取按半衰期折算 `Value × 2^(-Δt/HalfLife)`；参数全部 EditDefaultsOnly 可编辑器调（勿硬编码）：`ThreatHalfLife=5s` / `ThreatSwitchRatio=1.2`（切换滞回阈值）/ `ThreatMinLockTime=3s`（最短锁定）。**纯服务器数据零复制**（写入权威端、消费 BT 仅服务器）。
+- **启用范围（用户裁决：基类挂组件+开关）**：组件恒记录，`bThreatTargetingEnabled`（组件上，默认 false）控制消费——`CBossEnemy` ctor 开启，普通敌人保持"无目标节奏化攻击"零影响；BT Service 侧另有 `bUseThreatPriority`（默认 true，树上可关）。
+- **滞回防抖在组件 `GetPreferredTarget`**：遍历折算求最高（顺带清理指针无效/死亡/衰减殆尽表项），当前目标存活且（未过最短锁定 或 新目标 < 当前×Ratio）则保持；当前目标死亡立即降级最高者。组件已过滤存活，Service 侧补 CanDamage（与 CollectViableTargets 口径对齐）。
+- **边界**：开战前/BossIntro 演出期无伤害记录 → 威胁表空 → 走兜底（行为与历史一致）；coop 全服务器无网络负担；未来 DoT 类周期伤害若不走伤害库需另补 ReportDamage（当前所有伤害路径唯一入口在伤害库）。
+
 ## Boss 受击打断规则：默认伪霸体 + 蒙太奇可打断窗口（2026-10-25 代码落地，资产待配）
 
 - **语义（用户裁决：窗口内可打断，默认一律不可打断）**：启用硬直保护的角色攻击期间受击**不打断**攻击——伤害库跳过 `CancelAbilities`、攻击蒙太奇不被顶，表现走叠加 flinch；仅当攻击蒙太奇处于**可打断窗口**（`UCInterruptibleWindow` → `Window.Interruptible`，摆前摇段"起手→出招判定前"）内才可被打断（= 取消攻击 + 全身受击蒙太奇的历史行为）。某招全程可打断 = 整段摆满窗口；不摆 = 全程伪霸体。例外不受保护：致死一击、**真击飞**（未免疫目标实际进入击飞位移；KnockupImmune 目标被击飞级打击只退化为 Heavy 表现，按"默认不可打断"语义仍受保护——判据 `bActualKnockup = bKnockupClassHit && !bKnockupImmune` 与击飞分支进入条件对齐）、以及**已处于 Knockdown（破韧/击飞倒地锁）**——破韧那一击 GE 应用（削韧满→PoiseBreak GA 内联激活挂锁）先于伤害库取消块执行，若仍按保护跳过取消，出招 GA 只能靠倒地蒙太奇 PlayAnimMontage 全停被动终止（动画层巧合，2026-10-25 补显式让位）。**削韧不受保护影响**：伤害 GE 照常结算，伪霸体只挡硬直打断不挡削韧，玩家破韧收益保留；PoiseBreak 走属性集 event 激活不经保护判据，Boss 免疫击飞不影响破韧路径。

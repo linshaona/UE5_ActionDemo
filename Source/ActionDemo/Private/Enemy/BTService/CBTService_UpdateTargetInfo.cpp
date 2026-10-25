@@ -5,6 +5,8 @@
 #include "AIController.h"
 #include "BehaviorTree/BlackboardComponent.h"
 #include "Character/CBaseCharacter.h"
+#include "Character/CBaseEnemyCharacter.h"
+#include "Components/CThreatComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -170,18 +172,45 @@ void UCBTService_UpdateTargetInfo::RefreshTargetInfo(UBehaviorTreeComponent& Own
 		return;
 	}
 
-	// 共享解析器收集全部有效目标（与远程弹体 WaitStrike 起飞锁定同源），服务侧取最近者写黑板
-	const TArray<AActor*> Candidates = CollectViableTargets(ControlledPawn, bUsePerceptionFirst, bFallbackToNearestPlayer);
-
 	AActor* Target = nullptr;
 	float BestDistanceSq = TNumericLimits<float>::Max();
-	for (AActor* Candidate : Candidates)
+
+	// 0. 威胁档（伤害仇恨，Boss 默认开）：威胁最高者为目标（滞回防抖在组件内）。
+	// 组件未挂/未启用消费/威胁表空时回落既有解析档——开战前无人输出、BossIntro 演出期
+	// CanDamage 拒绝零记录，天然走兜底，行为与历史一致
+	if (bUseThreatPriority)
 	{
-		const float DistanceSq = FVector::DistSquared(ControlledPawn->GetActorLocation(), Candidate->GetActorLocation());
-		if (DistanceSq < BestDistanceSq)
+		if (const ACBaseEnemyCharacter* EnemyPawn = Cast<ACBaseEnemyCharacter>(ControlledPawn))
 		{
-			BestDistanceSq = DistanceSq;
-			Target = Candidate;
+			if (UCThreatComponent* ThreatComponent = EnemyPawn->GetThreatComponent())
+			{
+				if (ThreatComponent->bThreatTargetingEnabled)
+				{
+					AActor* ThreatTarget = ThreatComponent->GetPreferredTarget();
+					// 组件已过滤指针有效/存活，这里补阵营语义（CanDamage）——模式级防御，
+					// 与 CollectViableTargets 的过滤口径对齐
+					if (ThreatTarget && UCGameFunctionLibrary::CanDamage(ControlledPawn, ThreatTarget))
+					{
+						Target = ThreatTarget;
+						BestDistanceSq = FVector::DistSquared(ControlledPawn->GetActorLocation(), ThreatTarget->GetActorLocation());
+					}
+				}
+			}
+		}
+	}
+
+	if (!Target)
+	{
+		// 共享解析器收集全部有效目标（与远程弹体 WaitStrike 起飞锁定同源），服务侧取最近者写黑板
+		const TArray<AActor*> Candidates = CollectViableTargets(ControlledPawn, bUsePerceptionFirst, bFallbackToNearestPlayer);
+		for (AActor* Candidate : Candidates)
+		{
+			const float DistanceSq = FVector::DistSquared(ControlledPawn->GetActorLocation(), Candidate->GetActorLocation());
+			if (DistanceSq < BestDistanceSq)
+			{
+				BestDistanceSq = DistanceSq;
+				Target = Candidate;
+			}
 		}
 	}
 

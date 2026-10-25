@@ -81,4 +81,9 @@ protected:
 	/** 感知为空时是否兜底取最近存活玩家 Pawn（关掉则纯感知驱动，无目标即静默待机） */
 	UPROPERTY(EditAnywhere, Category = "Target")
 	bool bFallbackToNearestPlayer = true;
+
+	/** 是否优先威胁档（伤害仇恨，UCThreatComponent，Boss 默认开组件开关）：威胁最高者为目标，
+	 *  组件未挂/未启用/威胁表空时回落感知档与最近玩家档。滞回防抖（切换阈值/最短锁定）在组件内 */
+	UPROPERTY(EditAnywhere, Category = "Target")
+	bool bUseThreatPriority = true;
 };

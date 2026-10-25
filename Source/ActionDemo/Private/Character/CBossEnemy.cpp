@@ -4,6 +4,7 @@
 
 #include "AbilitySystem/CBaseAttributeSet.h"
 #include "AbilitySystemComponent.h"
+#include "Components/CThreatComponent.h"
 #include "GameplayTags/Tags.h"
 
 ACBossEnemy::ACBossEnemy()
@@ -15,6 +16,14 @@ ACBossEnemy::ACBossEnemy()
 	// flinch），仅攻击蒙太奇前摇的可打断窗口（UCInterruptibleWindow → Window.Interruptible）内可被打断；
 	// 真击飞与致死一击不受保护。各攻击蒙太奇资产按招式摆放窗口
 	bAttackHitArmor = true;
+
+	// Boss 目标选择启用威胁档（伤害仇恨，2026-10-25）：威胁组件恒记录（伤害库写入），
+	// 此开关让 BT Service 的 UpdateTargetInfo 按威胁最高者选目标（带滞回防抖），
+	// 失败回落感知/最近玩家档；普通敌人不启此开关保持无目标节奏化攻击
+	if (UCThreatComponent* BossThreatComp = GetThreatComponent())
+	{
+		BossThreatComp->bThreatTargetingEnabled = true;
+	}
 
 	// 受击表现路由：Boss 骨骼独立（Boris），在 Enemy 下按区域细分标签并覆写基类默认的
 	// Enemy 子标签——否则会命中 GC_HitReact_NormalEnemy，普通敌人（小人骨骼）的蒙太奇
