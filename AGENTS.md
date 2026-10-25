@@ -47,7 +47,7 @@
 
 ## Boss 受击打断规则：默认伪霸体 + 蒙太奇可打断窗口（2026-10-25 代码落地，资产待配）
 
-- **语义（用户裁决：窗口内可打断，默认一律不可打断）**：启用硬直保护的角色攻击期间受击**不打断**攻击——伤害库跳过 `CancelAbilities`、攻击蒙太奇不被顶，表现走叠加 flinch；仅当攻击蒙太奇处于**可打断窗口**（`UCInterruptibleWindow` → `Window.Interruptible`，摆前摇段"起手→出招判定前"）内才可被打断（= 取消攻击 + 全身受击蒙太奇的历史行为）。某招全程可打断 = 整段摆满窗口；不摆 = 全程伪霸体。例外不受保护：致死一击与**真击飞**（未免疫目标实际进入击飞位移；KnockupImmune 目标被击飞级打击只退化为 Heavy 表现，按"默认不可打断"语义仍受保护——判据 `bActualKnockup = bKnockupClassHit && !bKnockupImmune` 与击飞分支进入条件对齐）。
+- **语义（用户裁决：窗口内可打断，默认一律不可打断）**：启用硬直保护的角色攻击期间受击**不打断**攻击——伤害库跳过 `CancelAbilities`、攻击蒙太奇不被顶，表现走叠加 flinch；仅当攻击蒙太奇处于**可打断窗口**（`UCInterruptibleWindow` → `Window.Interruptible`，摆前摇段"起手→出招判定前"）内才可被打断（= 取消攻击 + 全身受击蒙太奇的历史行为）。某招全程可打断 = 整段摆满窗口；不摆 = 全程伪霸体。例外不受保护：致死一击、**真击飞**（未免疫目标实际进入击飞位移；KnockupImmune 目标被击飞级打击只退化为 Heavy 表现，按"默认不可打断"语义仍受保护——判据 `bActualKnockup = bKnockupClassHit && !bKnockupImmune` 与击飞分支进入条件对齐）、以及**已处于 Knockdown（破韧/击飞倒地锁）**——破韧那一击 GE 应用（削韧满→PoiseBreak GA 内联激活挂锁）先于伤害库取消块执行，若仍按保护跳过取消，出招 GA 只能靠倒地蒙太奇 PlayAnimMontage 全停被动终止（动画层巧合，2026-10-25 补显式让位）。**削韧不受保护影响**：伤害 GE 照常结算，伪霸体只挡硬直打断不挡削韧，玩家破韧收益保留；PoiseBreak 走属性集 event 激活不经保护判据，Boss 免疫击飞不影响破韧路径。
 - **首版曾按反向语义（摆"不可打断窗口"于出招段）实现，用户纠正后反转**——勿再改回：正向窗口（标记可打断段）才是设计意图，"默认伪霸体"是 Boss 手感基准。
 - **启用范围按角色开关**：`CBaseEnemyCharacter::bAttackHitArmor`（EditDefaultsOnly + `IsAttackHitArmorEnabled()`，默认 false = 普通敌人/玩家保持现状受击即打断），`CBossEnemy` ctor 置 true（Boss 全体默认伪霸体）。窗口 tag 挂 `CTags::Window` 命名空间（与 Cancel/MoveCancel 同惯例：蒙太奇窗口 ANS 各端本地加/删 loose tag 不复制，兄弟层级防 HasMatchingGameplayTag 层级匹配误伤其他窗口闸门）。
 - **判定单点在伤害库**：`ApplyDamageEffect` 3.8 块计算 `bHitArmorProtected`（取消块已从 GE 应用后的原位置挪到击飞类/致死判定之后），保护时跳过 `CancelAbilities(Attacking/WaveAttacking/HeavyAttacking)`。窗口 loose tag 不复制、各端本地维护；取消 GA 是服务器语义，服务器自己播着攻击蒙太奇状态准，判定只在服务器做。

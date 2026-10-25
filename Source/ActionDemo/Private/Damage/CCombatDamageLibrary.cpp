@@ -171,7 +171,11 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 	AttackCancelTags.AddTag(CTags::Action::State::HeavyAttacking);
 	const bool bActualKnockup = bKnockupClassHit && !bKnockupImmune;
 	const ACBaseEnemyCharacter* EnemyTarget = Cast<ACBaseEnemyCharacter>(TargetActor);
+	// 已处于 Knockdown（破韧倒地/击飞倒地锁）时无条件让位、不走保护：破韧那一击的结算顺序是
+	// GE 应用（削韧满 → PoiseBreak GA 内联激活、锁已挂上）→ 本取消块，若仍按保护跳过取消，
+	// 正在出招的攻击 GA 只能靠倒地蒙太奇 PlayAnimMontage 全停被动终止（动画层巧合，无逻辑保证）
 	const bool bHitArmorProtected = !bKillingBlow && !bActualKnockup
+		&& !TargetASC->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown)
 		&& EnemyTarget && EnemyTarget->IsAttackHitArmorEnabled()
 		&& TargetASC->HasAnyMatchingGameplayTags(AttackCancelTags)
 		&& !TargetASC->HasMatchingGameplayTag(CTags::Window::Interruptible);
