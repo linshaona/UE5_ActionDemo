@@ -40,6 +40,24 @@
 - **规则**：执行 shell 命令一律用 Git Bash（本环境默认 shell）；不要切 PowerShell（pwsh/powershell）跑构建、路径操作或脚本。
 - **原因**：PowerShell 下路径转义、引号传递、退出码语义与 Git Bash 不一致，会出问题（用户明确要求，2026-10-07）。
 
+## 攻击 GA 监听 Hit 事件的自伤回环 + 爆风掀翻滞空可操作（2026-10-25 定位修复）
+
+- **自伤回环（Boris M01/M02 一打即"死"的真相）**：敌人近战 GA（UCEnemyNormalAttack）与玩家三个攻击 GA（CNormalAttack/CWaveAttack/CHeavyAttack）都监听 `Event.Combat.Hit` 接收"自己打中目标"的通知；而伤害库第 5 步会给**受击者 ASC 派发同 tag 的受击事件（Target=自己）**——攻击 GA 的 OnHitEventReceived 裸转发两者通吃。历史上没炸只因受击会全停蒙太奇令攻击 GA 立即终止（监听器随 EndTask 消失）；硬直保护模式 GA 存活后，玩家打一下=种子：GA 收到自己的受击事件 → OnAttackHit(自己打自己) → 伤害库再派发受击事件 → 每帧数次循环直至血量耗尽。日志特征：连续 `lib dispatch target==instigator==BP_BorisBoss`。RemoteATK 不炸因监听的是 SpawnProjectile 事件。**修复**：四个攻击 GA 的 OnHitEventReceived 只结算 `Instigator==自己 && Target!=自己`（与 UCHitReact 的防御互为镜像——它只处理 Instigator!=自己 && Target==自己）。**今后任何监听 Hit 事件的 GA 都要带这对防御之一**。
+- **爆风掀翻滞空可打出下落攻击**：ApplyRadialKnockback 只 LaunchCharacter——不套 Knockdown 锁（正规击飞有锁+CanActivateAbility 硬闸）、也不置 IsBeingLaunched（正规击飞由 UCGC_Knockup 表现层置位）→ 被掀翻玩家 IsFalling 且无任何"被击飞"标记 → UCCombatComponent::NormalAttack 滞空分支切 AirAttack。修复两层：①ApplyRadialKnockback 对目标调 BeginLaunchState（客户端 ClientKnockupLaunch 镜像内部本就置位，服务器/单机补齐）；②NormalAttack 滞空分支 IsBeingLaunched 直接 return——被外力击飞的滞空不可操作，主动跳跃才是空中攻击资格。
+
+## Boss 受击打断规则：默认伪霸体 + 蒙太奇可打断窗口（2026-10-25 代码落地，资产待配）
+
+- **语义（用户裁决：窗口内可打断，默认一律不可打断）**：启用硬直保护的角色攻击期间受击**不打断**攻击——伤害库跳过 `CancelAbilities`、攻击蒙太奇不被顶，表现走叠加 flinch；仅当攻击蒙太奇处于**可打断窗口**（`UCInterruptibleWindow` → `Window.Interruptible`，摆前摇段"起手→出招判定前"）内才可被打断（= 取消攻击 + 全身受击蒙太奇的历史行为）。某招全程可打断 = 整段摆满窗口；不摆 = 全程伪霸体。例外不受保护：致死一击与**真击飞**（未免疫目标实际进入击飞位移；KnockupImmune 目标被击飞级打击只退化为 Heavy 表现，按"默认不可打断"语义仍受保护——判据 `bActualKnockup = bKnockupClassHit && !bKnockupImmune` 与击飞分支进入条件对齐）。
+- **首版曾按反向语义（摆"不可打断窗口"于出招段）实现，用户纠正后反转**——勿再改回：正向窗口（标记可打断段）才是设计意图，"默认伪霸体"是 Boss 手感基准。
+- **启用范围按角色开关**：`CBaseEnemyCharacter::bAttackHitArmor`（EditDefaultsOnly + `IsAttackHitArmorEnabled()`，默认 false = 普通敌人/玩家保持现状受击即打断），`CBossEnemy` ctor 置 true（Boss 全体默认伪霸体）。窗口 tag 挂 `CTags::Window` 命名空间（与 Cancel/MoveCancel 同惯例：蒙太奇窗口 ANS 各端本地加/删 loose tag 不复制，兄弟层级防 HasMatchingGameplayTag 层级匹配误伤其他窗口闸门）。
+- **判定单点在伤害库**：`ApplyDamageEffect` 3.8 块计算 `bHitArmorProtected`（取消块已从 GE 应用后的原位置挪到击飞类/致死判定之后），保护时跳过 `CancelAbilities(Attacking/WaveAttacking/HeavyAttacking)`。窗口 loose tag 不复制、各端本地维护；取消 GA 是服务器语义，服务器自己播着攻击蒙太奇状态准，判定只在服务器做。
+- **打断机制真相（2026-10-25 PIE 实测 Boris RemoteATK 被打即断排查确立，此前认知有误）**：历史"被打断"的真正主体是受击 Cue 里 `ACharacter::PlayAnimMontage` → 内部 `Montage_Play` **默认 `bStopAllMontages=true`：播受击蒙太奇前全停角色身上所有活动蒙太奇（与槽位无关！）**→ 攻击蒙太奇被顶 → 攻击 GA 的 PlayMontageAndWait 收到 Interrupted 被动 EndAbility。**不是伤害库的 CancelAbilities**——它按 GA 资产标签（AbilityTags）匹配，而敌人攻击 GA 资产里只配了区域招式 tag（如 Area1.Boss.Ranged.RemoteATK）、没配 Attacking 资产标签（ctor 只加 ActivationOwnedTags，不参与 CancelAbilities 匹配），对敌人 GA 恒空跑；对玩家 GA（BP 资产标签有 Attacking，见 CNormalAttack 注释）才真正生效。
+- **叠加修复（同日落地）**：保护受击时伤害库把 `Status.HitReactOverlay` 塞进 `CueParams.AggregatedTargetTags` 随受击 Cue 下发（服务器单点判定→各端表现一致）；`UCGC_BaseHitReact` 收到标记改用 `Anim->Montage_Play(蒙太奇, 1.0, MontageLength, 0, /*bStopAllMontages=*/false)` + 手动 `Montage_JumpToSection`（镜像 ACharacter::PlayAnimMontage 内部两步）——受击蒙太奇与攻击蒙太奇并存，攻击继续。正常受击（打断）保持 PlayAnimMontage 全停顶替（历史机制依赖它）。**UpperBody 槽位仍是叠加的必要条件**（bStopAllMontages=false 只是不全停，同 slot 新蒙太奇照样顶替旧蒙太奇、slot 组内换人），Area2 受击蒙太奇改 UpperBody 的待办不变；曾一度按"槽位即分界"的错误认知把下发标记删过一天，勿再犯。
+- **受击蒙太奇槽位现状（grep uasset 实测 2026-10-25）**：Boris `AM_HitReact_Boris`=UpperBody ✔；Area2 双 Boss `AM_HitReact`(Crunch)/`AM_Hitreact`(Wraith)=DefaultSlot ✘ 待改 UpperBody；普通敌人（AM_HitReact_Melee/Ranged）与玩家（AM_Hit_Combat 等）=DefaultSlot——Boss 保护规则不涉及它们（默认关），保持现状即可（受击即打断、全身顶替，玩家侧受击硬直是有意设计）。
+- **同类排查手法**：Saved/Logs/ActionDemo.log 里 [HIT-DBG] 链可直接还原受击路径（等级/flags/蒙太奇/overlay）；BP 资产二进制 grep 明文可查父类路径（`ActionDemo.CBossEnemy`）、tag 字符串（`CTags.Action.State.Attacking`）、属性覆盖痕迹（`ActivationOwnedTags` 字符串存在=BP 覆盖过该容器）——比开编辑器逐个点开快。
+- **UCHitReact ctor 的三行 CancelAbilitiesWithTag 是死代码**：ActivateOnGiven 常驻 GA 只在开局激活那一瞬间生效过，后续受击从不重新激活——攻击取消的唯一真实入口是伤害库。排查受击打断问题别看 GA 配置，看伤害库这块。
+- **资产侧待办（编辑器手工，蒙太奇 notify 轨道与槽位修改超出 MCP 能力）**：①Boss 各攻击蒙太奇前摇段摆 Interruptible Window（起手→出招判定前；某招全程可打断=整段摆满，不摆=全程伪霸体）；②Area2 两张受击蒙太奇 Slot 轨道 DefaultSlot→UpperBody（Boris 已是；改前确认 Crunch/Wraith 骨架 AnimBP 有 UpperBody slot 分层——Boris 的 ABP 能播 UpperBody 必已配，Area2 骨架若没有需加 Layered blend per bone + Slot 节点）。
+
 ## GAS 表现 Cue 标签：必须在蓝图中手动指定，禁止在 C++ 构造函数里初始化
 
 - **规则**：所有 GameplayCue 路由标签类配置（`HitReactCueTag` / `KnockupCueTag` / `KnockdownCueTag` / `DeathCueTag`，以及今后新增的同类"每角色类型一张 cue 资产"的标签），一律在角色蓝图（BP_BorisBoss、各敌人 BP、玩家 BP 等）中手动指定具体子标签；不要依赖 C++ 构造函数赋默认值。

@@ -4,6 +4,7 @@
 #include "AbilitySystemGlobals.h"
 #include "AbilitySystemComponent.h"
 #include "Character/CBaseCharacter.h"
+#include "Character/CBaseEnemyCharacter.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -123,16 +124,6 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 		}
 	}
 
-	// 3. 在服务器打断受击目标的攻击动作状态
-	if (TargetActor->HasAuthority() || TargetASC->IsOwnerActorAuthoritative())
-	{
-		FGameplayTagContainer AttackCancelTags;
-		AttackCancelTags.AddTag(CTags::Action::State::Attacking);
-		AttackCancelTags.AddTag(CTags::Action::State::WaveAttacking);
-		AttackCancelTags.AddTag(CTags::Action::State::HeavyAttacking);
-		TargetASC->CancelAbilities(&AttackCancelTags);
-	}
-
 	// 致死判定：上面的伤害 GE 为瞬时类型，在服务器上内联结算完毕。
 	// 若目标已死亡(GA_Dead 已被属性集触发并赋予 Status.Dead)，则跳过后续受击表现——
 	// 死亡 Cue 已接管表现层，此刻再播受击蒙太奇会在同一动画槽位上顶掉死亡蒙太奇
@@ -163,6 +154,33 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 	const EHitReactionLevel CueHitReaction = (bKnockupImmune && bKnockupClassHit)
 		? EHitReactionLevel::Heavy
 		: (bAirHeavyAsKnockup ? EHitReactionLevel::KnockUp : DamageParams.HitReaction);
+
+	// 3.8 【攻击硬直保护 / Boss 伪霸体（2026-10-25 用户裁决：默认不可打断，仅窗口内可打断）】
+	// 启用者（CBaseEnemyCharacter::bAttackHitArmor，Boss 默认开）攻击期间（Attacking 类 tag 持有）
+	// 受击不打断攻击：跳过攻击取消——攻击 GA 与攻击蒙太奇继续，受击蒙太奇（Boss 侧配 UpperBody
+	// 槽位）自然叠加在上半身，打断/叠加在表现层无区分，唯一差别就是攻击是否被取消。
+	// 仅当攻击蒙太奇处于可打断窗口（UCInterruptibleWindow → Window.Interruptible，通常摆前摇段）
+	// 内才可被打断（= 历史行为：取消攻击 + 受击表现）。
+	// 例外不受保护：致死一击，以及真击飞（未免疫目标实际进入击飞位移；免疫目标被击飞级打击
+	// 只退化为 Heavy 表现，按"默认不可打断"语义仍受保护）。
+	// 窗口 loose tag 各端本地维护不复制；取消 GA 是服务器语义，服务器自己播着攻击蒙太奇、
+	// 窗口状态本地准确，判定只在服务器做即可
+	FGameplayTagContainer AttackCancelTags;
+	AttackCancelTags.AddTag(CTags::Action::State::Attacking);
+	AttackCancelTags.AddTag(CTags::Action::State::WaveAttacking);
+	AttackCancelTags.AddTag(CTags::Action::State::HeavyAttacking);
+	const bool bActualKnockup = bKnockupClassHit && !bKnockupImmune;
+	const ACBaseEnemyCharacter* EnemyTarget = Cast<ACBaseEnemyCharacter>(TargetActor);
+	const bool bHitArmorProtected = !bKillingBlow && !bActualKnockup
+		&& EnemyTarget && EnemyTarget->IsAttackHitArmorEnabled()
+		&& TargetASC->HasAnyMatchingGameplayTags(AttackCancelTags)
+		&& !TargetASC->HasMatchingGameplayTag(CTags::Window::Interruptible);
+
+	// 在服务器打断受击目标的攻击动作状态（原无条件取消，2026-10-25 起受硬直保护约束）
+	if (!bHitArmorProtected && (TargetActor->HasAuthority() || TargetASC->IsOwnerActorAuthoritative()))
+	{
+		TargetASC->CancelAbilities(&AttackCancelTags);
+	}
 
 	// 3.7 【击飞类受击】服务端：施加向后击飞位移 + 套技能锁 GE（Abilities.State.Knockdown，
 	// UCBaseAbility::CanActivateAbility 据此硬闸其他技能）；随后全端发击飞表现 Cue
@@ -231,6 +249,13 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 		// 将卡肉时长注入 NormalizedMagnitude，交由各端本地表现层执行局部骨骼动画慢放/顿帧
 		CueParams.NormalizedMagnitude = DamageParams.HitStopDuration;
 		CueParams.EffectContext = ContextHandle;
+		// 硬直保护受击：叠加标记随 Cue 下发——受击 Cue 收到后用 Montage_Play(bStopAllMontages=false)
+		// 播受击蒙太奇（ACharacter::PlayAnimMontage 默认全停所有蒙太奇、槽位无关，会把攻击蒙太奇
+		// 顶掉令攻击 GA 被动终止——这曾是被打即断的真正主体，不是下方的 CancelAbilities）
+		if (bHitArmorProtected)
+		{
+			CueParams.AggregatedTargetTags.AddTag(CTags::Status::HitReactOverlay);
+		}
 		if (DamageParams.HitResult.bBlockingHit)
 		{
 			CueParams.Location = DamageParams.HitResult.ImpactPoint;
@@ -416,6 +441,13 @@ TArray<AActor*> UCCombatDamageLibrary::ApplyRadialKnockback(AActor* CenterActor,
 		// 自主代理同步：与 ApplyKnockupLaunch 同款，初速镜像给拥有端本地预测，避免位置拉扯
 		if (ACBaseCharacter* BaseTarget = Cast<ACBaseCharacter>(TargetCharacter))
 		{
+			// 爆风击退也是"被外力击飞"：置位击飞态（IsBeingLaunched）。正规击飞由 UCGC_Knockup
+			// 表现层各端置位，本路径不走击飞 Cue、服务器侧漏置位——被掀翻腾空者会被
+			// UCCombatComponent::NormalAttack 误判为可操作滞空（点攻击打出下落攻击）。
+			// 客户端的 ClientKnockupLaunch 内部自带置位（预测），服务器置位保证单机/联机一致；
+			// 落地/死亡边沿的既有复位逻辑照常接管
+			BaseTarget->BeginLaunchState();
+
 			if (BaseTarget->GetRemoteRole() == ROLE_AutonomousProxy)
 			{
 				BaseTarget->ClientKnockupLaunch(LaunchVelocity);

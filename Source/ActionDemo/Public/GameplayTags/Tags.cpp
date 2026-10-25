@@ -7,7 +7,8 @@ namespace CTags
 	{
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Alive,"CTags.Status.Alive","Alive Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dead,"CTags.Status.Dead","Dead Tag");
-		UE_DEFINE_GAMEPLAY_TAG_COMMENT(AwaitBattle,"CTags.Status.AwaitBattle","Await Battle Tag (pre-placed region enemy: AI / ability / damage are frozen until combat starts)");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(AwaitBattle,"CTags.Status.AwaitBattle","Await Battle Tag (pre-placed region enemy: AI / ability / damage are frozen until combat starts)");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReactOverlay,"CTags.Status.HitReactOverlay","HitReact Overlay Flag (伤害库随受击 Cue 下发的叠加标记：受击 Cue 用 Montage_Play(bStopAllMontages=false) 播受击蒙太奇——PlayAnimMontage 默认全停所有蒙太奇会把攻击蒙太奇顶掉令攻击 GA 被动终止，槽位无关)");
 	}
 
 	namespace Abilities
@@ -203,6 +204,7 @@ namespace CTags
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(PreInput,"CTags.Window.PreInput","PreInputWindow Tag");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Cancel,"CTags.Window.Cancel","CancelWindow Tag：闪避取消窗口，窗口期内仅允许闪避取消当前攻击（移动取消使用 Window.MoveCancel，两者为兄弟标签勿混淆层级匹配）");
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(MoveCancel,"CTags.Window.MoveCancel","MoveCancelWindow Tag：移动取消窗口，窗口期内允许移动输入取消当前攻击后摇并恢复自由移动");
+		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Interruptible,"CTags.Window.Interruptible","InterruptibleWindow Tag：攻击可打断窗口，攻击蒙太奇（通常前摇段）由 UCInterruptibleWindow 赋予；硬直保护角色（bAttackHitArmor，Boss 默认开）攻击期间默认不受击打断，仅此窗口内可被打断（兄弟层级，勿作 Cancel 子标签）");
 	}
 
 	namespace Event

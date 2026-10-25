@@ -6,6 +6,7 @@
 #include "AbilitySystemGlobals.h"
 #include "Abilities/GameplayAbility.h"
 #include "GameFramework/Character.h"
+#include "Character/CBaseCharacter.h"
 #include "Components/CCharacterMovementComponent.h"
 #include "GameplayTags/Tags.h"
 #include "Utils/CGameFunctionLibrary.h"
@@ -161,6 +162,14 @@ void UCCombatComponent::NormalAttack()
 
 	if (MovementComp && MovementComp->IsFalling())
 	{
+		// 被外力击飞的滞空不可操作（主动跳跃才有空中攻击资格）：正规击飞另有 Knockdown 硬闸
+		// 兜底，爆风击退（ApplyRadialKnockback）只位移+置位 Launched、不套技能锁，靠这里拦——
+		// 否则被掀翻腾空中点攻击会打出下落攻击（2026-10-25 实测 bug）
+		const ACBaseCharacter* BaseChar = Cast<ACBaseCharacter>(OwnerChar);
+		if (BaseChar && BaseChar->IsBeingLaunched())
+		{
+			return;
+		}
 		AtkTag = CTags::Abilities::Player::AirAttack;
 	}
 	else if (MyMovementComp && MyMovementComp->IsSprinting())

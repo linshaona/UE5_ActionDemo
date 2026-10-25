@@ -10,6 +10,11 @@ namespace CTags
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Alive);
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Dead);
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(AwaitBattle);
+		// 受击叠加标记：伤害库随受击 Cue 参数 AggregatedTargetTags 下发（服务器单点判定）——
+		// 目标处于攻击硬直保护（bAttackHitArmor 且不在可打断窗口），受击 Cue 收到此标记时
+		// 用 Montage_Play(bStopAllMontages=false) 播受击蒙太奇：ACharacter::PlayAnimMontage 默认
+		// 会全停角色身上所有蒙太奇（与槽位无关），会把攻击蒙太奇顶掉、令攻击 GA 被动终止
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReactOverlay);
 	}
 
 	namespace Abilities
@@ -221,6 +226,11 @@ namespace CTags
 		// 注意：必须与 Cancel 保持兄弟层级——HasMatchingGameplayTag 为层级匹配，
 		// 若作为 Cancel 子标签会让闪避闸门在移动取消窗口内误通过
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(MoveCancel);
+		// 攻击可打断窗口：攻击蒙太奇中由 UCInterruptibleWindow ANS 在窗口期内（通常摆前摇段）
+		// 赋予角色。硬直保护角色（CBaseEnemyCharacter::bAttackHitArmor，Boss 默认开）攻击期间
+		// 默认不受击打断，仅当存在此标签才可被打断（伤害库取消攻击 + 受击表现）。
+		// 同样必须与 Cancel/MoveCancel 保持兄弟层级，防层级匹配误伤其他窗口闸门
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Interruptible);
 	}
 
 	namespace Event

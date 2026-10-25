@@ -30,6 +30,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Combat|Region")
 	bool IsAwaitBattle() const { return bAwaitBattle; }
 
+	/** 攻击硬直保护是否启用（Boss 伪霸体）：启用者攻击期间受击不打断，仅蒙太奇可打断窗口内可打断 */
+	UFUNCTION(BlueprintPure, Category = "Combat")
+	bool IsAttackHitArmorEnabled() const { return bAttackHitArmor; }
+
 	/** Boss 显示名（HUD Boss 血条标题；在敌人蓝图类默认值中配置，实例级修改不复制故不开放实例编辑） */
 	UFUNCTION(BlueprintPure, Category = "UI")
 	FText GetBossDisplayName() const { return BossDisplayName; }
@@ -80,6 +84,14 @@ protected:
 	/** 血条淡出窗口宽度（cm）：距离进入 VisibleDistance 前的这段窗口内透明度线性降到 0 */
 	UPROPERTY(EditDefaultsOnly, Category = "UI", meta = (ClampMin = "1.0"))
 	float HealthBarFadeDistance{400.0f};
+
+	/** 攻击硬直保护（Boss 伪霸体）：true = 攻击期间（Attacking 类 tag 持有）受击不打断攻击——
+	 *  伤害库跳过 CancelAbilities，受击蒙太奇（UpperBody 槽位）叠加在攻击动作上；仅当攻击蒙太奇
+	 *  处于可打断窗口（UCInterruptibleWindow 赋予 Window.Interruptible，通常摆前摇段）内才可被打断
+	 *  （= 取消攻击 + 受击表现的历史行为）。真击飞（进入击飞位移）与致死一击不受保护。
+	 *  false = 受击即打断（历史行为）。Boss 派生类默认开；普通敌人/玩家默认关 */
+	UPROPERTY(EditDefaultsOnly, Category = "Combat")
+	bool bAttackHitArmor{false};
 
 	/** 血条显隐更新：距离淡出 + 遮挡判定（0.15s 节流）合并为单一 RenderOpacity 值。
 	 *  隐藏一律走 SetRenderOpacity 而非组件 SetVisibility：屏幕空间控件组件每帧按组件可见性

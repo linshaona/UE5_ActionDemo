@@ -67,6 +67,13 @@ void UCEnemyNormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handl
 
 void UCEnemyNormalAttack::OnHitEventReceived(FGameplayEventData Payload)
 {
+	// 只结算"自己打出去"的命中：伤害库第 5 步会给受击者派发同 tag 的受击事件（Target=自己），
+	// 必须忽略——否则攻击 GA 存活期间（如 Boss 硬直保护模式不再被打断、监听器常驻）受击事件
+	// 会构成自伤循环：受击 event → OnAttackHit(自己打自己) → 伤害库再派发受击 event → ...
+	// 每帧数次直到血量耗尽（2026-10-25 Boris M01/M02 被一打即死的实际根因）
+	const AActor* Avatar = GetAvatarActorFromActorInfo();
+	if (!Avatar || Payload.Target.Get() == Avatar) return;
+	if (Payload.Instigator.Get() != Avatar) return;
 	OnAttackHit(Payload);
 }
 

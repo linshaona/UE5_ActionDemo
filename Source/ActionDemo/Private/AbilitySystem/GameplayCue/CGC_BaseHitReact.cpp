@@ -9,6 +9,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Character.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Animation/AnimInstance.h"
 #include "TimerManager.h"
 #include "GameplayTags/Tags.h"
 #include "Utils/CGameFunctionLibrary.h"
@@ -116,11 +117,35 @@ bool UCGC_BaseHitReact::OnExecute_Implementation(AActor* MyTarget, const FGamepl
 	UAnimMontage* MontageToPlay = (bSkipHitMontage || bPlayedAirHit) ? nullptr : GetHitMontage(TargetCharacter, ReactionLevel);
 	if (MontageToPlay)
 	{
-		// 4. 在各端本地按受击方向 Section 播放地面受击蒙太奇 (全端同步触发)
-		const float PlayRet = TargetCharacter->PlayAnimMontage(MontageToPlay, 1.0f, DirectionSectionName);
+		// 4. 在各端本地按受击方向 Section 播放地面受击蒙太奇 (全端同步触发)。
+		// ACharacter::PlayAnimMontage 内部 Montage_Play 默认 bStopAllMontages=true——播之前全停
+		// 角色身上所有活动蒙太奇（与槽位无关）：正常受击（打断）正是靠这一下顶掉攻击蒙太奇、
+		// 令攻击 GA 的 PlayMontageAndWait 收到 Interrupted 被动结束；硬直保护受击（伤害库判定
+		// 目标出招保护中，随参数下发 HitReactOverlay 标记）必须绕开它——bStopAllMontages=false
+		// 播放，受击蒙太奇（UpperBody 槽位）与攻击蒙太奇（DefaultSlot）并存叠加，攻击继续打完
+		const bool bOverlayMode = Parameters.AggregatedTargetTags.HasTag(CTags::Status::HitReactOverlay);
+		float PlayRet = 0.f;
+		if (bOverlayMode)
+		{
+			if (USkeletalMeshComponent* TargetMeshComp = TargetCharacter->GetMesh())
+			{
+				if (UAnimInstance* Anim = TargetMeshComp->GetAnimInstance())
+				{
+					PlayRet = Anim->Montage_Play(MontageToPlay, 1.0f, EMontagePlayReturnType::MontageLength, 0.f, /*bStopAllMontages=*/false);
+					if (PlayRet > 0.f && DirectionSectionName != NAME_None)
+					{
+						Anim->Montage_JumpToSection(DirectionSectionName, MontageToPlay);
+					}
+				}
+			}
+		}
+		else
+		{
+			PlayRet = TargetCharacter->PlayAnimMontage(MontageToPlay, 1.0f, DirectionSectionName);
+		}
 		// [HIT-DBG] 临时诊断
-		UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] play %s section=%s ret=%.2f"),
-			*GetNameSafe(MontageToPlay), *DirectionSectionName.ToString(), PlayRet);
+		UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] play %s section=%s overlay=%d ret=%.2f"),
+			*GetNameSafe(MontageToPlay), *DirectionSectionName.ToString(), bOverlayMode ? 1 : 0, PlayRet);
 	}
 	else
 	{

@@ -11,6 +11,11 @@ ACBossEnemy::ACBossEnemy()
 	// Boss 默认不显示头顶血条：血条与名字走 HUD 底部的 UCBossHealthBarWidget（三种模式通用）
 	bShowOverheadHealthBar = false;
 
+	// Boss 出招默认伪霸体（2026-10-25 用户裁决）：攻击期间受击不打断（伤害库跳过取消，表现走叠加
+	// flinch），仅攻击蒙太奇前摇的可打断窗口（UCInterruptibleWindow → Window.Interruptible）内可被打断；
+	// 真击飞与致死一击不受保护。各攻击蒙太奇资产按招式摆放窗口
+	bAttackHitArmor = true;
+
 	// 受击表现路由：Boss 骨骼独立（Boris），在 Enemy 下按区域细分标签并覆写基类默认的
 	// Enemy 子标签——否则会命中 GC_HitReact_NormalEnemy，普通敌人（小人骨骼）的蒙太奇
 	// 在 Boris 骨架上无法驱动，Boss 受击表现为无动画

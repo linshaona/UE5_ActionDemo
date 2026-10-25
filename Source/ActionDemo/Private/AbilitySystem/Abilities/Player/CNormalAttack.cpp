@@ -128,6 +128,11 @@ void UCNormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 
 void UCNormalAttack::OnHitEventReceived(FGameplayEventData Payload)
 {
+	// 只结算"自己打出去"的命中：伤害库第 5 步派发给受击者的同 tag 事件（Target=自己）忽略，
+	// 防御攻击 GA 存活期间受击事件构成自伤循环（敌人侧 UCEnemyNormalAttack 已踩坑，同源防御）
+	const AActor* Avatar = GetAvatarActorFromActorInfo();
+	if (!Avatar || Payload.Target.Get() == Avatar) return;
+	if (Payload.Instigator.Get() != Avatar) return;
 	OnAttackHit(Payload);
 }
 
