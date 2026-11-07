@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"describe_toolset","arguments":{"toolset_name":"editor_toolset.toolsets.blueprint.BlueprintTools"}}}
