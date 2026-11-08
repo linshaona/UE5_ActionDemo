@@ -19,6 +19,13 @@
 - **映射键 = 实例名**（粘贴完整保留源 T3D 名：crunch 111/117/123/130/132/134/140，wraith 110/116/123/130/136/142/148，活体导出对验）。X 排序废弃：`UEdGraphNode::NodePosX` 不是 UPROPERTY（反射读全 0），且活体导出坐标有 ±8px 抖动。
 - 附带收获：py 强制保存把粘贴的树落盘（空图 1393B → 54KB/61KB），粘贴结果不再有丢失风险。
 
+### AIC 接线与 BP 指向（2026-11-08 续，全部完成）
+
+- **AIC 图写入**：MCP `BlueprintTools.write_graph_dsl`（graph refPath = `BP对象:EventGraph`，code=DSL）+ `set_pin_value` 补 BTAsset 引脚（DSL 字符串字面量没写进对象引脚，readback 显示 `RunBehaviorTree 0`；引脚要按 PinID 结构 `{direction, index_id, node:{refPath}}` 定位、value 传资产路径字符串）。`compile_blueprint` + `save_assets` 后 uasset grep 验证 RunBehaviorTree/BT 引用在盘。
+- **接线模式（最小化）**：`EventBeginPlay → RunBehaviorTree(自己的 BT)` + 空 `EventTick`。**没有复制 Boris 的 OnPerceptionUpdated handler**——调查发现它是坏的：handler 写 `Enemy` 键，但 BB_Boris 实际 6 键 = SelfActor/TargetActor/TargetDistance/TargetLocation/MoveToPos/StrafeLeft（MCP keys 读取），**没有 Enemy 键**（BT_BorisBoss 二进制里 6 处 "Enemy" 全是 `CTags.Abilities.Enemy...` tag 子串）；三棵树的键引用全部 ∈ 6 键集合（T3D SelectedKeyName 统计）。该 handler 运行时只会报键不存在的警告，属历史遗留——**Boris AIC 有个待清理项：删 handler 或给 BB 加键，二选一**（本次未动 Boris 资产）。
+- **BP 指向**：ObjectTools.set_properties 在 BP 资产根对象上设 `aiControllerClass` = 各自 `AIC_*Controller_C`（Boris 参照模式一致），保存 + 盘面 grep 验证。
+- **双通道配合（MCP 开路 + computer-use 验收）**：MCP `OpenEditorForAsset`（参数名 camelCase `assetPath`）开标签页 → computer-use 截屏做图内可视验收（BeginPlay→Run Behavior Tree 连线 + BTAsset 芯片显示 BT_CrunchBoss/BT_WraithBoss + 组件面板确认父类）。注意 Class Defaults 视图的 "Open Full Blueprint Editor" 链接在 (632,78)，(376,27) 是标签页。
+
 ### 编辑器当前状态（2026-11-08 收尾时）
 - 内存：两 BT 资产 dirty（树已贴、tag 缺）；**内存黑板显示 BB_Boris 而磁盘正确**（见 §7-4，重贴后用 py 脚本/重设兜底）；BT_CrunchBoss 标签页已关（资产仍加载）；BT_WraithBoss 标签页开着。
 - 磁盘：BT_CrunchBoss/BT_WraithBoss = 空图+正确黑板（旧保存）；粘贴的树**未保存**（只在内存）——重启编辑器不保存会丢粘贴结果，需先重贴或先保存。
@@ -31,11 +38,11 @@
 | 树 | 状态 |
 |---|---|
 | **BT_BorisBoss**（Area1） | **完成 ✅（结构+6 tag+删 Composite_21+保存+commit 6d2c0ff）**；仅剩 ROOT 手工连线 |
-| BT_CrunchBoss（Area2 近战） | **完成 ✅（结构粘贴+7 tag+黑板，全落盘验证）**；仅剩 ROOT 手工连线 |
-| BT_WraithBoss（Area2 远程） | **完成 ✅（同上，7 tag）**；仅剩 ROOT 手工连线 |
-| AIC_CrunchBoss / AIC_WraithBoss 接 RunBehaviorTree | **下一步** |
-| BP 双 Boss 的 AIControllerClass 指向 | 未开始 |
-| Save All + 验收 + 3 条 ROOT 手工连线 | 未开始 |
+| BT_CrunchBoss（Area2 近战） | **完成 ✅（结构粘贴+7 tag+黑板+AIC 接线+BP 指向）**；仅剩 ROOT 手工连线 |
+| BT_WraithBoss（Area2 远程） | **完成 ✅（同上）**；仅剩 ROOT 手工连线 |
+| AIC_CrunchBoss / AIC_WraithBoss 接 RunBehaviorTree | **完成 ✅（MCP write_graph_dsl + set_pin_value，编译+保存+图内可视验收）** |
+| BP 双 Boss 的 AIControllerClass 指向 | **完成 ✅（set_properties 指向各自 AIC_C，保存+盘面 grep 验证）** |
+| Save All + 验收 + 3 条 ROOT 手工连线 | **剩最后一项（ROOT 连线只能手工）** |
 
 ### Boris 树当前精确状态（以剪贴板导出 verify_boris4.txt 为准）
 
@@ -141,8 +148,8 @@
 
 ## 四、下次会话待办（按序）
 
-1. ~~解锁 14 个 tag~~ ✅ **已完成**（MCP 直改实例 + 保存 + 四重验证，见 §〇）。
-2. ~~Save 双树~~ ✅（MCP save_assets，盘面 grep 验证）；~~commit tag 配置~~。
-3. **AIC_CrunchBoss / AIC_WraithBoss EventGraph 接 RunBehaviorTree**（复制 AIC_BorisBossController 模式，MCP BlueprintTools 写 BP 图——BP 图不受 BT 图限制）；BP_CrunchBoss / BP_WraithBoss 的 AIControllerClass 指向 → commit。
-4. Save All + 按设计文档 §9 验收 → 请用户为三棵树手工拖 ROOT→根选择器连线（粘贴无法建立，共 3 条）。
-5. 出界项（设计文档 §10）：Wraith 弹体接线、Interruptible Window、GA 侧重构等，本轮不做。
+1. ~~解锁 14 个 tag~~ ✅；~~Save 双树~~ ✅；~~commit~~ ✅（3747b5f）。
+2. ~~AIC 接 RunBehaviorTree + BP AIControllerClass 指向~~ ✅（write_graph_dsl + set_pin_value + set_properties，编译保存+可视验收）。
+3. **剩最后一项**：请用户为三棵树手工拖 ROOT→根选择器连线（粘贴无法建立，共 3 条：Boris/Crunch/Wraith）→ Save All → 按设计文档 §9 验收（建议 PIE 或 StartPIE 观察 Boss 开战行为）。
+4. 出界项（设计文档 §10）：Wraith 弹体接线、Interruptible Window、GA 侧重构等，本轮不做。
+5. 新记录的 Boris 待清理项（不阻塞）：AIC_BorisBossController 的 OnPerceptionUpdated handler 写不存在的 Enemy 键（见 §AIC 接线节）。
