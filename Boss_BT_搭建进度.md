@@ -1,7 +1,27 @@
-# Boss BT 搭建进度与踩坑记录（2026-11-07 会话收尾）
+# Boss BT 搭建进度与踩坑记录（2026-11-08 会话收尾，接 2026-11-07）
 
 > 配套文档：`Boss_BT_设计文档.md`（规格）、`AGENTS.md`（项目长期记忆）。
 > 本文记录 BT 程序化搭建任务的中断点、已完成事项、验证结论与踩坑，供下次会话直接续做。
+
+## 〇、2026-11-08 会话结论与断点（最新，先读这节）
+
+### 已完成
+1. **Boris Composite_21 删除** ✅：定位方法=全图导出坐标仿射拟合到屏幕（screen ≈ (472.8+0.12x, 318+0.125y)，Root 框例外——BT 编辑器特殊摆放 Root，导出坐标不适用）；本体被 C132/C138 堆叠遮挡 → **方向键微调遮挡节点露出本体**（Down×21 挪开 C138 → 点中本体 (676,460) → Ctrl+C 验名 Composite_21+Decorators175-178 → Delete → Up×21 复位 C138）。全量导出对账：56 共同节点内容零差异（仅 CopySubNodeIndex 顺移+内部实例名重编号），6 tag/连线完好，Composite 12→11。**已保存 + commit 6d2c0ff（含本进度文档 v1）**。
+2. **BT_CrunchBoss（boss/Melee）/ BT_WraithBoss（boss/Range）资产创建** ✅：MCP BlueprintTools.create 不支持 BT（非 BP）；computer-use 走 Content Browser（右键空白 → 搜索 "behavior" → Down+Enter → 命名）。黑板用 MCP `ObjectTools.set_properties`（values 为 **JSON 字符串**）挂接成功，`save_assets` 已存盘，**uasset 二进制 grep 验证 BB_CrunchBoss/BB_WraithBoss 引用在盘** ✅。
+3. **双树 T3D 粘贴**：gen_bt.py TREE_ASSET 路径已修正（Area2/Boss_Melee → Area2/boss/Melee，Boss_Range → boss/Range）；crunch.txt(822行/53节点) wraith.txt(965行/62节点) 均已粘贴进图，结构与源 T3D 一致。
+
+### 断点：14 个攻击 tag 未配置（粘贴管线丢弃，详见踩坑 §7）
+两棵树的 BTT_Attack 实例当前 tag = CDO 默认（NormalEnemy.Normal）。**解锁钥匙已备好：`C:/Users/linsh/Desktop/temp/bt_build/py_set_tags.py`**（程序化按分支 X 排序映射 spec 顺序注入 14 tag + 修黑板 + 强制保存 + 结果写 py_result.txt）。**执行方式任选其一**：
+- **人工（30 秒）**：编辑器内按 ` 打开控制台（人工按键可以，合成事件不行）→ 粘贴执行：
+  `py exec(open(r'C:/Users/linsh/Desktop/temp/bt_build/py_set_tags.py').read())`
+  → 读 py_result.txt 核对 → agent 用导出+grep 复验。
+- **或重启编辑器**：Details 面板大概率恢复 → agent 走文档 §三-4 的弹窗键盘流程逐个配（慢但无依赖）。
+- 配完后：Save → commit → 继续 §四-3 之后流程（AIC 接线等）。
+
+### 编辑器当前状态（2026-11-08 收尾时）
+- 内存：两 BT 资产 dirty（树已贴、tag 缺）；**内存黑板显示 BB_Boris 而磁盘正确**（见 §7-4，重贴后用 py 脚本/重设兜底）；BT_CrunchBoss 标签页已关（资产仍加载）；BT_WraithBoss 标签页开着。
+- 磁盘：BT_CrunchBoss/BT_WraithBoss = 空图+正确黑板（旧保存）；粘贴的树**未保存**（只在内存）——重启编辑器不保存会丢粘贴结果，需先重贴或先保存。
+- 编辑器进程 pid=26796 未重启；Details 面板在本会话对图节点选中持续空白（上次会话正常，重启可修）。
 
 ## 一、任务总览与进度
 
@@ -9,9 +29,9 @@
 
 | 树 | 状态 |
 |---|---|
-| **BT_BorisBoss**（Area1） | **结构粘贴完成 ✅；6 个攻击 tag 配置完成并导出验证 ✅；残留节点 Composite_21 未删 ⏳；未 commit** |
-| BT_CrunchBoss（Area2 近战） | 未开始（黑板 BB_CrunchBoss / 控制器资产已建，见 commit d1ed23e） |
-| BT_WraithBoss（Area2 远程） | 未开始 |
+| **BT_BorisBoss**（Area1） | **完成 ✅（结构+6 tag+删 Composite_21+保存+commit 6d2c0ff）**；仅剩 ROOT 手工连线 |
+| BT_CrunchBoss（Area2 近战） | **结构粘贴 ✅ + 资产/黑板 ✅；7 个 tag 缺失 ⏳（解锁钥匙 py_set_tags.py）** |
+| BT_WraithBoss（Area2 远程） | **结构粘贴 ✅ + 资产/黑板 ✅；7 个 tag 缺失 ⏳（同上）** |
 | AIC_CrunchBoss / AIC_WraithBoss 接 RunBehaviorTree | 未开始 |
 | BP 双 Boss 的 AIControllerClass 指向 | 未开始 |
 | Save All + 验收 + 3 条 ROOT 手工连线 | 未开始 |
@@ -92,11 +112,25 @@
 - 上会话的「tag UI 配置流程（清 chip→过滤→Return）」在本会话演化为更稳的「event 点 ▼ → 弹窗键盘过滤勾选」；chip 上的 X 小按钮只有像素扫描定位后才点得中。
 - Details 面板显示的 chip 文本可能截断（如显示 `CTags.Abilities...` 实为全长 Blast tag），判断容器内容以展开后 chip 行数+导出为准。
 
+### 7. 2026-11-08 会话新增踩坑（均为实测）
+
+- **「粘贴保留 tag」假阳性教训（最重要）**：判断粘贴后 tag 是否存在，**唯一权威 = 带 ExportPath 的活体导出**（Ctrl+C 后剪贴板以 `Begin Object ... ExportPath=` 开头）。gen_bt.py 的源 T3D 本身带 tag 且无 ExportPath——若导出环节 Ctrl+C 失败（焦点不在图面板等），剪贴板残留粘贴源，解析出的「tag 完好」是假阳性。本会话 crunch 首贴「7 tag 存活」即此假阳性，浪费一轮排查。
+- **T3D 粘贴管线无条件丢弃 BTT_Attack 实例的 GameplayTagContainer**（活体导出确认，双树各 7 个 tag 全丢，实例回退 CDO 默认 NormalEnemy.Normal——瓦片上截断的 `TagName="C...` 是 Normal 默认而非目标 tag，勿凭瓦片文本误判）。上会话 Boris 的 tag 是粘贴后**人工经 Details 弹窗逐个配的**，不是粘贴带的。
+- **Details 面板本会话对 BT 图节点选中持续空白**（选中框正常、面板全黑；上次会话正常）→ tag 弹窗流程不可用。点击节点/框选/双击均无法唤出。疑似编辑器会话级故障，重启可解（未验证）。底部 Cmd 输入框合成点击/输入/粘贴全部无效（真人在场按 ` 键打开控制台不受影响）。
+- **内存黑板显示 BB_Boris 而磁盘正确**：MCP set_properties 挂黑板后读回正确、save_assets 落盘后 uasset grep 验证正确；但编辑器内存态（Root 瓦片文本 + MCP 读）显示 BB_Boris。黑板面板键名无法区分（两套黑板键相同）。机制未查清；兜底 = py 脚本里统一重设 blackboard_asset 后强制保存。
+- **BT 资产根 refPath**：`/Game/.../BT_X.BT_X`（资产同名根对象），不是 `.Behavior Tree`（后者报 not valid Object）；图内子对象路径 `BT_X.BT_X:Behavior Tree.BehaviorTreeGraphNode_Task_N.BTT_Attack_C_N` 对 MCP ObjectTools 仍 not valid Object（BP 生成子对象软路径解析不了，上会话结论复现）。
+- **MCP set_properties 的 values 参数是 JSON 字符串**（如 `'{"blackboardAsset":{"refPath":"..."}}'`），请求体必须带 id（省 id 报 Invalid request id）。
+- **UIA 无障碍树对 UE 只暴露窗口元素**（element_count=1），graph 面板内全部靠截图+坐标；app.drag 不产生 Slate 框选（down+up 无移动事件），框选/拖节点不可用；**方向键微调可用**（选中节点后 Down/Up 以固定步长移动，21 Down+21 Up 精确复位实测）。
+- **Content Browser 创建 BT 流程（UE5.8 实测）**：右键空白 → 菜单搜索框自动聚焦（**右键后先截一帧再打字**，否则菜单被抢焦关闭）→ 输入 "behavior" → Down+Enter → 直接建资产（无黑板选择对话框）进入重命名态 → 输入名称 Enter。黑板事后用 MCP set_properties 挂。
+- **窗口尺寸会变**（用户操作/布局变化）：2582×1390 → 2422×1042，光栅坐标映射随之失效——每次大动作前必须重新截图校准，勿跨帧复用坐标。
+- **编辑器窗口可能被暂时隐藏**（用户最小化等），getScreenshot 报 "Screenshot unavailable"——等窗口恢复即可，勿盲目重试。
+- MCP 会话 id（`e2f1d6cf40bb26ee17e7b7b0fc24623c`）本会话始终有效，未失效。
+
 ## 四、下次会话待办（按序）
 
-1. **删 Composite_21**：Ctrl+F 搜不到它（孤立），建议用「从已确认锚点（如搜 P1 的 Sequence 后按导出相对坐标平移视野）+ PIL 扫紫色/蓝图标簇」定位；或直接在 fit-all 缩放下按 (609,224)-类推算位置小框选后看 Details 签名（4 芯片无 Cooldown）确认后 Delete → 导出验证 11 个 Composite。
-2. Save BT_BorisBoss（处理 Autosave 弹窗）→ commit（含本进度文档）。
-3. gen_bt.py 生成 crunch.txt / wraith.txt → 各自新 BT 资产粘贴 → 按同样流程配 tag（Crunch: Combo01/02/03/HeavyATK/UpperATK/Dash；Wraith: 五发远程 tag，见 Tags.cpp Area2 段）→ commit。
-4. AIC_CrunchBoss / AIC_WraithBoss EventGraph 接 RunBehaviorTree（复制 AIC_BorisBossController 模式）；BP_CrunchBoss / BP_WraithBoss 的 AIControllerClass 指向 → commit。
+1. **解锁 14 个 tag**（钥匙 = `C:/Users/linsh/Desktop/temp/bt_build/py_set_tags.py`，见 §〇断点）：人工控制台跑 `py exec(...)` 或重启编辑器后走弹窗流程。跑完读 py_result.txt + 活体导出复验（tag 应全部出现）+ uasset grep 复验。
+2. 若粘贴树丢失（编辑器重启未保存）：重贴 gen_bt.py 输出（tag 会被丢，正好由 py 脚本补）；若在（保存过）：直接下一步。
+3. Save 双树 → commit（含本进度文档）。
+4. AIC_CrunchBoss / AIC_WraithBoss EventGraph 接 RunBehaviorTree（复制 AIC_BorisBossController 模式，可用 MCP BlueprintTools 写图——BP 图不受 BT 图限制）；BP_CrunchBoss / BP_WraithBoss 的 AIControllerClass 指向 → commit。
 5. Save All + 按设计文档 §9 验收 → 请用户为三棵树手工拖 ROOT→根选择器连线（粘贴无法建立，共 3 条）。
 6. 出界项（设计文档 §10）：Wraith 弹体接线、Interruptible Window、GA 侧重构等，本轮不做。
