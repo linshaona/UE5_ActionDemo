@@ -146,10 +146,25 @@
 - **BB_Boris 软引用残留（未修，无碍运行时）**：两棵树保存后的 uasset 里仍有 `/Game/ActionDemo/Enemy/Area1/boss/BB_Boris` 引用（v2 之前内存异常期的图级缓存被序列化）；`UBehaviorTree.BlackboardAsset` 属性正确（py 读回 + MCP 确认），运行时只用属性值——纯编辑器 UI 显示问题，图对象上无属性可清，暂留。
 - **T3D 粘贴管线再次确认丢 tag**：源 T3D 的 GameplayTagContainer 粘贴后必回 CDO 默认（NormalEnemy.Normal）；SET 容器整体替换（回读精确 1 个 tag），无双 chip 污染。
 
-## 四、下次会话待办（按序）
+### 9. 2026-11-08 三会话：Boris 树布局重排完成（27 节点全精确落位 + 误删事故与恢复）
 
-1. ~~解锁 14 个 tag~~ ✅；~~Save 双树~~ ✅；~~commit~~ ✅（3747b5f）。
-2. ~~AIC 接 RunBehaviorTree + BP AIControllerClass 指向~~ ✅（write_graph_dsl + set_pin_value + set_properties，编译保存+可视验收）。
-3. **剩最后一项**：请用户为三棵树手工拖 ROOT→根选择器连线（粘贴无法建立，共 3 条：Boris/Crunch/Wraith）→ Save All → 按设计文档 §9 验收（建议 PIE 或 StartPIE 观察 Boss 开战行为）。
-4. 出界项（设计文档 §10）：Wraith 弹体接线、Interruptible Window、GA 侧重构等，本轮不做。
-5. 新记录的 Boris 待清理项（不阻塞）：AIC_BorisBossController 的 OnPerceptionUpdated handler 写不存在的 Enemy 键（见 §AIC 接线节）。
+**任务**：Boris 树 27 个有位置节点从「堆叠」重排为四行层级（顶层 Selector 128 / 二级 Selector+Wait 320 / 三级 Sequence 512 / 任务行 896），横向按分支拉开。纯 computer-use + 剪贴板导出验证完成，**27/27 位置精确命中**（全量导出对账），资产已保存。
+
+- **目标位表**（全量导出验证）：Selector_101 (−144,128)、Wait_103 (−864,320)、Selector_0/C105 (−624,320)、C106 (−1824,512)、BTT_110 (−2000,896)、Wait_111 (−1648,896)、C112 (−1344,512)、BTT_0 (−1520,896)、Wait_0 (−1168,896)、C118 (−864,512)、BTT_123 (−1040,896)、Wait_124 (−688,896)、C125 (−384,512)、BTT_130 (−560,896)、Wait_131 (−208,896)、C132 (96,512)、BTT_136 (−80,896)、Wait_137 (272,896)、C138 (576,512)、Task_142 (400,896)、Wait_143 (752,896)、Selector_144 (1056,320)、Seq_145 (912,512)、MoveTo_148 (912,896)、Seq_149 (1200,512)、RS_153 (1136,896)、MoveTo_154 (1264,896)。
+- **视口管理**：BT 图无拖拽平移可用（左键拖=框选/造 comment、滚轮=缩放、无选择时方向键不平移、水平滚动无效）。可靠路径 = **缩放锚定平移**（滚轮缩放以光标下图点为锚，out 后在别处 in 即净平移）+ 右缘/左缘锚定缩放露出远端内容；Zoom −7 全树可见（缩放步进实测 ≈×0.75/档，非 0.8）。
+- **点击命中闭环**：深缩放下瓦片 10~30px 且装饰芯片 hit 区大于视觉，截图目测必偏。正解 = **截图落盘 → PIL 按色带密度扫描出紫色任务块/灰色合成体包围盒 → 按结构序定位 → 点击 → Ctrl+C 剪贴板验证身份与 NodePos → 不符即换点重试**。Zoom −7 时四枚远端任务块靠三点线性拟合 (s=0.148) 精确定位。
+- **微移协议**：选中后 `computer.key({text:"Right", repeat:N})`（16 图单位/次，zoom 无关），N=Δ/16 预计算；移动后单节点 Ctrl+C 读 NodePosX/Y 复验，分支完成后全量导出对账。
+- **⚠️ 误删事故与恢复（最重要教训）**：`Ctrl+C` 的 event 策略存在竞态——偶发被图面板解析为**裸 C 键 = 环绕选中项创建 comment 并进入重命名**。竞态连锁：①重命名框劫持键盘焦点（后续方向键/Ctrl+A/Ctrl+C 全进文本框，剪贴板出现 7 字节 `"Comment"` 即诊断信号，Escape 恢复）；②本会话共产生 4 个杂散空 comment；③清理 comment 时 **Delete 打中非预期选区，误删 Task_154 + CBTService_FindStrafePos 服务**，且 Ctrl+S 曾把坏状态落盘一版。**恢复 = Ctrl+Z ×3**（撤销栈顺序：Comment_3 删除 ← Task_154/Service_47 删除 ← Comment_5 删除，最近的先回），复验 27/27 后重新保存（磁盘坏状态被覆盖）。**规程补充：任何 Delete 前必须先 Ctrl+C 剪贴板验证选中身份；结构性删除后立即全量导出；恢复后必须重新保存。**
+- **剪贴板可能被其它应用覆写**（本会话被外部写入数学题解文本一次）——关键校验读数异常时先复测再下结论。
+- **渲染位置 ≠ NodePos 直映**：合成体（装饰芯片堆叠加高度）与注释框（标题条）的视觉位置都有按节点类型不同的偏移，且选中态瓦片因 CachedDescription 刷新而显著变宽——**一切点击坐标以 PIL 扫描 + 身份验证为准，禁纯目测**。
+- **comment 点击命中在 Zoom −3 才可靠**（标题条足够大）；Zoom −7 时盒太小点不中（连续 no-op）。空 comment 的内部点击不可靠，点标题条才有效。
+- **残留（不阻塞，用户 5 秒手动清理）**：4 个空 comment 盒——Comment_0 (608,608) 原有 + Comment_3/4/5（bare-C 竞态产物，Zoom −3 下 Boris 图上部 (465..730, 185..290) 处可见两三个嵌套空盒，标题 "Comment"/"Commet"）。点标题条选中 → Delete 即可；MCP 删图节点无门（execute_tool_script 沙箱禁 import unreal，BlueprintTools.find_nodes 不索引 comment）。
+
+## 四、下次会话待办（按序·更新）
+
+1. ~~解锁 14 个 tag~~ ✅；~~AIC 接线~~ ✅；~~Boris 树布局重排~~ ✅（本节，27/27 已验证+已保存）。
+2. **Crunch 树布局重排**（同 Boris 流程：缩放锚定平移 + PIL 密度定位 + Ctrl+C 身份验证 + key repeat 微移 + 全量对账；目标同为 128/320/512/896 四行）。
+3. **Wraith 树布局重排**（同上）。
+4. 请用户为三棵树手工拖 ROOT→根选择器连线（共 3 条）→ Save All → 设计文档 §9 验收（PIE 观察 Boss 开战）。
+5. 手动清理：Boris 图 4 个空 comment 盒（见 §9 残留）；Boris AIC 的 OnPerceptionUpdated handler 写不存在的 Enemy 键（历史遗留）。
+6. 出界项（设计文档 §10）：Wraith 弹体接线、Interruptible Window、GA 侧重构等，本轮不做。
