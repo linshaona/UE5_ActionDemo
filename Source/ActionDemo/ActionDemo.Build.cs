@@ -19,8 +19,11 @@ public class ActionDemo : ModuleRules
 			"GameplayTasks",
 			"UMG",
 			"Niagara", 
-			"GameplayAbilities", 
-			"MotionWarping"
+			"GameplayAbilities",
+			"MotionWarping",
+			// Boss 入场 CG（BossIntro 阶段）各端本地播放关卡序列
+			"LevelSequence",
+			"MovieScene"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] {"AIModule", "NavigationSystem", "AnimGraphRuntime", "AnimGraphRuntime" });

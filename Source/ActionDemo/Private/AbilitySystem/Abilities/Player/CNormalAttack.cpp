@@ -72,7 +72,8 @@ void UCNormalAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(
 			PlayerCharacter,
 			WarpTargetName,
-			MaxWarpDistance
+			MaxWarpDistance,
+			WarpTargetOffsetDistance
 		);
 	}
 

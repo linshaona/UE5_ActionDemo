@@ -128,20 +128,27 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "绘制吸附与突进检测地面圈 (Draw Combat Warp Circles)"))
 	bool bDrawMotionWarpingRadius = true;
 
-	/** 锁定状态：攻击有效圈（处于该距离内无需突进，仅对齐朝向） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "攻击有效范围圈 (Attack Range)"))
+	/**
+	 * 优先从「当前激活的攻击 GA」读取真实吸附参数（MaxWarpDistance / 身前偏移）来画圈，
+	 * 而不是用下面这几个自存字段。关闭、或当前没有攻击 GA 激活时回退到自存字段。
+	 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "圈半径读取技能真实值 (Use Runtime Warp Params)"))
+	bool bUseRuntimeWarpParams = true;
+
+	/** 锁定状态：攻击有效圈（处于该距离内无需突进，仅对齐朝向）。仅为兜底显示值，运行时已无此判据 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "攻击有效范围圈 (Attack Range, Fallback Only)"))
 	float MotionWarpingAttackRange = 150.0f;
 
-	/** 锁定状态：最大允许突进距离（超出则突进至此最大距离） */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "最大突进有效距离 (Max Warp Distance)"))
+	/** 兜底：最大允许突进距离（bUseRuntimeWarpParams 关闭或无攻击 GA 激活时使用） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "最大突进有效距离 (Max Warp Distance, Fallback)"))
 	float MotionWarpingMaxDistance = 600.0f;
 
-	/** 未锁定状态：周围敌人探测半径 */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "未锁定敌人探测半径 (Search Radius)"))
+	/** 未锁定状态：周围敌人探测半径。注意：运行时未锁定走 RemoveWarpTarget（不自动索敌），此圈仅示意 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "未锁定敌人探测半径 (Search Radius, 仅示意)"))
 	float MotionWarpingSearchRadius = 500.0f;
 
-	/** 停在敌人身前的偏移距离 (防止贴脸穿模) */
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "目标身前停顿偏移 (Target Offset Distance)"))
+	/** 兜底：停在敌人身前的偏移距离 (防止贴脸穿模)。真实值见攻击 GA 的 WarpTargetOffsetDistance */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug|MotionWarping", meta = (DisplayName = "目标身前停顿偏移 (Target Offset Distance, Fallback)"))
 	float MotionWarpingTargetOffset = 100.0f;
 
 	/** 攻击有效圈颜色 */

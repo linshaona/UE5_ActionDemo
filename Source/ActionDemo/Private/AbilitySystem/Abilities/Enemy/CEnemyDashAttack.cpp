@@ -8,6 +8,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
+#include "Animation/AnimInstance.h"
+#include "Animation/AnimMontage.h"
 #include "Kismet/GameplayStatics.h"
 #include "TimerManager.h"
 
@@ -229,11 +231,33 @@ void UCEnemyDashAttack::HandleDashExit(const FString& Reason)
 	}
 
 	// 跳 section 后由蒙太奇自然播到尾段，结束走父类 OnMontageCompleted -> EndAbility，
-	// 由父类统一摘 Attacking 标签（不在此直接 EndAbility，保证收招动画播完）
-	MontageJumpToSection(DashEndSection);
+	// 由父类统一摘 Attacking 标签（不在此直接 EndAbility，保证收招动画播完）。
+	// 仅当蒙太奇确实带该 section 才跳：Boris 的 dash 蒙太奇没有 'End' 段，缺段时
+	// 跳转只会刷 LogAnimMontage Warning 且行为本就退化为本来的自然播到尾——
+	// 这里显式跳过跳转，消除日志噪音（能力生命周期两条路径完全一致）
+	bool bHasEndSection = false;
+	if (UAnimInstance* AnimInstance = CurrentActorInfo ? CurrentActorInfo->GetAnimInstance() : nullptr)
+	{
+		if (const UAnimMontage* ActiveMontage = AnimInstance->GetCurrentActiveMontage())
+		{
+			for (const FCompositeSection& Section : ActiveMontage->CompositeSections)
+			{
+				if (Section.SectionName == DashEndSection)
+				{
+					bHasEndSection = true;
+					break;
+				}
+			}
+		}
+	}
+	if (bHasEndSection)
+	{
+		MontageJumpToSection(DashEndSection);
+	}
 
-	UE_LOG(LogTemp, Display, TEXT("[%s] Dash exit -> section '%s' (reason: %s)"),
-		*GetNameSafe(GetAvatarActorFromActorInfo()), *DashEndSection.ToString(), *Reason);
+	UE_LOG(LogTemp, Display, TEXT("[%s] Dash exit -> section '%s' (reason: %s%s)"),
+		*GetNameSafe(GetAvatarActorFromActorInfo()), *DashEndSection.ToString(), *Reason,
+		bHasEndSection ? TEXT("") : TEXT("; montage has no such section, play to end"));
 }
 
 void UCEnemyDashAttack::OnHitEventReceived(FGameplayEventData Payload)

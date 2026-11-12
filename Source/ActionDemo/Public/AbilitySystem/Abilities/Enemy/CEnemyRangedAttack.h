@@ -38,6 +38,9 @@ public:
 	/** 直出通知反查入口：返回本 GA 配置的完整伤害参数包（SourceActor=Avatar） */
 	virtual FCDamageEffectParams GetRemoteDamageParams() const override;
 
+	/** 直出通知反查入口：BB 瞄准键有效时返回 true 并输出瞄准点（弹体初向改指该点） */
+	virtual bool GetRemoteAimLocation_Implementation(FVector& OutAimLocation) const override;
+
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	                             const FGameplayAbilityActorInfo* ActorInfo,
 	                             const FGameplayAbilityActivationInfo ActivationInfo,
@@ -60,8 +63,13 @@ protected:
 	virtual void OnSpawnProjectile_Implementation(const FGameplayEventData& Payload);
 
 protected:
-	/** 解析发射点 Transform（插槽优先取插座位姿，否则角色位置+偏移）；无效（非权威/无弹类）返回 false */
+	/** 解析发射点 Transform（插槽优先取插座位姿，否则角色位置+偏移）；无效（非权威/无弹类）返回 false。
+	 *  bAimAtBlackboardLocation 开启且黑板键有效时，OutRotation 被覆盖为指向瞄准点的朝向 */
 	bool ResolveSpawnTransform(FVector& OutLocation, FRotator& OutRotation);
+
+	/** 解析本帧瞄准点：bAimAtBlackboardLocation 开启且施放者带 AIController 黑板时，
+	 *  读 AimLocationKeyName 指定的 Vector 键（零向量视为未设置返回 false） */
+	bool ResolveAimLocation(FVector& OutAimLocation) const;
 
 	/** 以指定 Transform 生成单发弹体并注入伤害参数包（OnSpawnProjectile 的执行体，多发子类复用） */
 	ACProjectile* SpawnSingleProjectile(const FVector& Location, const FRotator& Rotation);
@@ -95,6 +103,17 @@ public:
 	/** 发射点相对角色的世界偏移 (插槽不存在或未配置时生效) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Projectile")
 	FVector SpawnOffset = FVector(60.0f, 0.0f, 50.0f);
+
+	/** 瞄准点覆盖开关：开启时弹体初向 = (瞄准点 - 生成点)，覆盖插座/角色朝向的历史解析。
+	 *  瞄准点从施放者 AIController 黑板的 Vector 键实时读取（BT/装饰器/任务在开火前写入，
+	 *  典型键 = UpdateTargetInfo 服务维护的 TargetLocation，键名在 AimLocationKeyName 配置）；
+	 *  键未设置/零向量时回退历史朝向 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Projectile", meta = (InlineEditor))
+	bool bAimAtBlackboardLocation = false;
+
+	/** 瞄准点黑板键名（bAimAtBlackboardLocation 开启时读取；须为 BB 中的 Vector 键） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Projectile", meta = (EditCondition = "bAimAtBlackboardLocation", EditConditionHides))
+	FName AimLocationKeyName = "TargetLocation";
 
 	/** 动作值基础伤害 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Damage")

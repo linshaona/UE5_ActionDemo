@@ -1,0 +1,1 @@
+{"jsonrpc":"2.0","method":"tools/call","params":{"name":"call_tool","arguments":{"tool_name":"list_graphs","toolset_name":"editor_toolset.toolsets.blueprint.BlueprintTools","arguments":{"blueprint":{"refPath":"/Game/ActionDemo/Enemy/NormalEnemy/BTT_Attack.BTT_Attack"}}}},"id":99}

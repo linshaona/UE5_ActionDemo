@@ -16,6 +16,9 @@ namespace CBTBlackboardKeys
 	/** Object：当前目标（感知写入，追击/攻击分支读） */
 	constexpr const TCHAR* Enemy = TEXT("Enemy");
 
+	/** Object：Boss 当前战斗目标（UpdateTargetInfo 写入） */
+	constexpr const TCHAR* TargetActor = TEXT("TargetActor");
+
 	/** Vector：巡逻随机落点（UCBTService_RandomLocation 写入，MoveTo 绑定） */
 	constexpr const TCHAR* Location = TEXT("Location");
 

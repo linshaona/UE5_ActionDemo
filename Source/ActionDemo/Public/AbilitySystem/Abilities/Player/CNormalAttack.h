@@ -47,9 +47,21 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
 	FName WarpTargetName = FName("CombatTarget");
 
-	/** 最大有效检测距离 (超出该距离只根据输入旋转) */
+	/** 最大有效吸附距离 (锁定目标在此距离内才吸附到身前，超出则只突进至此距离) */
 	UPROPERTY(EditDefaultsOnly, Category = "Combat|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
-	float MaxWarpDistance = 500.0f;
+	float MaxWarpDistance = 250.0f;
+
+	/** 吸附落点停在敌人身前的偏移距离 (防止贴脸穿模) */
+	UPROPERTY(EditDefaultsOnly, Category = "Combat|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
+	float WarpTargetOffsetDistance = 100.0f;
+
+	// -------------------------------------------------------------
+	// Motion Warping 参数只读访问 (DebugActor 吸附圈的唯一数据源，勿再自存一份)
+	// -------------------------------------------------------------
+	bool IsCombatMotionWarpingEnabled() const { return bEnableCombatMotionWarping; }
+	FName GetCombatWarpTargetName() const { return WarpTargetName; }
+	float GetCombatMaxWarpDistance() const { return MaxWarpDistance; }
+	float GetCombatWarpTargetOffset() const { return WarpTargetOffsetDistance; }
 
 	// -------------------------------------------------------------
 	// 伤害与打击感配置

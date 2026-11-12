@@ -12,7 +12,8 @@ class UInputMappingContext;
 class UCMatchOverlayWidget;
 class UCPauseMenuWidget;
 class ASpectatorPawn;
-class ACameraActor;
+class ALevelSequenceActor;
+class ULevelSequencePlayer;
 class ACGameState;
 /**
  *
@@ -96,11 +97,11 @@ private:
 	/** 绑定 ACGameState 阶段广播（GS 可能晚于本 PC 复制到位，Tick 内重试；仅本地控制器） */
 	void TryBindMatchPhaseListener();
 
-	/** 阶段变化：进入 BossIntro 锁输入并切 CG 视角，离开恢复（各端各自由本地 PC 执行） */
+	/** 阶段变化：进入 BossIntro 锁输入并播本地入场 CG 序列，离开恢复（各端各自由本地 PC 执行） */
 	UFUNCTION()
 	void HandleMatchPhaseChanged(EMatchPhase NewPhase);
 
-	/** Boss 入场 CG 视角的进入/退出（幂等：本端临时 CameraActor 运镜 + 移动/视角输入锁） */
+	/** Boss 入场 CG 的进入/退出（幂等：本端本地关卡序列播放（相机轨道接管视角）+ 移动/视角输入锁） */
 	void SetBossIntroViewing(bool bActive);
 
 	/** CG 阶段广播绑定标志 */
@@ -109,9 +110,9 @@ private:
 	/** CG 视角激活态：防重复进入/退出（SetViewTarget 与输入忽略位为幂等敏感操作） */
 	bool bBossIntroViewing = false;
 
-	/** CG 期间本端临时运镜相机（无复制负担，阶段退出/控制器销毁时回收） */
+	/** CG 期间本端本地序列播放 Actor（相机轨道驱动 ViewTarget，无复制负担，阶段退出/控制器销毁时回收） */
 	UPROPERTY(Transient)
-	TObjectPtr<ACameraActor> BossIntroCamera;
+	TObjectPtr<ALevelSequenceActor> BossIntroSequenceActor;
 
 	/** 联机对局的旁观者 Pawn 类（在 BP_PlayerController 中配置为 BP_SpectatorPawn；未配置时 GameMode 保持 C++ 兜底类，缺 IA 配置会导致旁观无法移动/转视角） */
 	UPROPERTY(EditDefaultsOnly, Category = "Spectating")

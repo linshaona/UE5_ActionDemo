@@ -2,8 +2,10 @@
 
 #include "AbilitySystem/Abilities/Enemy/CEnemyRangedAttack.h"
 
+#include "AIController.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
+#include "BehaviorTree/BlackboardComponent.h"
 #include "Character/CBaseEnemyCharacter.h"
 #include "Damage/CCombatDamageLibrary.h"
 #include "Gameobjects/CProjectile.h"
@@ -99,7 +101,33 @@ bool UCEnemyRangedAttack::ResolveSpawnTransform(FVector& OutLocation, FRotator& 
 
 	UCCombatDamageLibrary::CalcWeaponSpawnTransform(EnemyCharacter, SpawnSocketName, SpawnOffset,
 	                                                OutLocation, OutRotation);
+
+	// 瞄准点覆盖：BB 键有效时初向改指瞄准点（GAS 事件路径与多发子类共用本函数）
+	if (FVector AimLocation; ResolveAimLocation(AimLocation))
+	{
+		const FVector Dir = AimLocation - OutLocation;
+		if (!Dir.IsNearlyZero())
+		{
+			OutRotation = Dir.Rotation();
+		}
+	}
 	return true;
+}
+
+bool UCEnemyRangedAttack::ResolveAimLocation(FVector& OutAimLocation) const
+{
+	if (!bAimAtBlackboardLocation || AimLocationKeyName == NAME_None) return false;
+
+	const ACBaseEnemyCharacter* EnemyCharacter = Cast<ACBaseEnemyCharacter>(GetAvatarActorFromActorInfo());
+	if (!EnemyCharacter) return false;
+
+	const AAIController* AIController = Cast<AAIController>(EnemyCharacter->GetController());
+	const UBlackboardComponent* Blackboard = AIController ? AIController->GetBlackboardComponent() : nullptr;
+	if (!Blackboard) return false;
+
+	OutAimLocation = Blackboard->GetValueAsVector(AimLocationKeyName);
+	// 零向量视为键未写入（服务无目标时会清零），回退历史朝向
+	return !OutAimLocation.IsZero();
 }
 
 ACProjectile* UCEnemyRangedAttack::SpawnSingleProjectile(const FVector& Location, const FRotator& Rotation)
@@ -134,6 +162,12 @@ ACProjectile* UCEnemyRangedAttack::SpawnSingleProjectile(const FVector& Location
 	Params.KnockupTier = KnockupTier;
 	Params.DamageEffectClass = DamageEffectClass;
 	return Params;
+}
+
+bool UCEnemyRangedAttack::GetRemoteAimLocation_Implementation(FVector& OutAimLocation) const
+{
+	// 直出通知反查入口：BB 瞄准键有效时返回 true，通知用 (瞄准点-生成点) 覆盖弹体初向
+	return ResolveAimLocation(OutAimLocation);
 }
 
 void UCEnemyRangedAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,

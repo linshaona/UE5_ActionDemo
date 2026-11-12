@@ -187,4 +187,40 @@ public:
 		UMotionWarpingComponent* MWComp,
 		FName WarpTargetName
 	);
+
+	/**
+	 * 战斗吸附参数快照（运行时真值，供调试可视化读取）
+	 * 来源 = 当前角色身上**激活中**的攻击 GA（普攻/蓄力重击/剑气连段）各自配置的
+	 * MaxWarpDistance / WarpTargetOffsetDistance，避免调试器自存一份参数导致画面与手感不符。
+	 */
+	struct FCombatWarpParams
+	{
+		/** 是否解析到了攻击 GA（false = 角色身上没有任何攻击技能类可参考，只能用兜底值画图） */
+		bool bResolvedFromAbility = false;
+
+		/** 解析来源是否为「此刻正在释放的攻击 GA」；false 但 bResolvedFromAbility=true 时来自技能表配置（站立预览） */
+		bool bFromActiveAbility = false;
+
+		/** 参数来源 GA 的类名（调试显示用，未解析到时为 "None"） */
+		FString SourceName = TEXT("None");
+
+		/** 攻击 GA 总开关（未解析到时为 false） */
+		bool bWarpingEnabled = false;
+
+		/** 蒙太奇中配置的 Warp Target 名 */
+		FName WarpTargetName = NAME_None;
+
+		/** 最大有效吸附距离 */
+		float MaxWarpDistance = 0.0f;
+
+		/** 身前停顿偏移距离 */
+		float TargetOffsetDistance = 0.0f;
+	};
+
+	/**
+	 * 读取角色攻击技能的吸附参数（调试可视化的唯一数据源）
+	 * 优先取「当前激活中」的攻击 GA；没有技能在放时回退到技能表里学到的攻击 GA 配置（便于站立调参预览）
+	 * @param Character 目标角色（玩家或任意持有 ASC 的 Actor）
+	 */
+	static FCombatWarpParams ResolveCombatWarpParams(AActor* Character);
 };

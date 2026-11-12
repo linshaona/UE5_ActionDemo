@@ -3,7 +3,11 @@
 #include "Utils/CGameFunctionLibrary.h"
 
 #include "AbilitySystemComponent.h"
+#include "AbilitySystemInterface.h"
 #include "AbilitySystem/GameplayEffect/CSetAttackMode.h"
+#include "AbilitySystem/Abilities/Player/CNormalAttack.h"
+#include "AbilitySystem/Abilities/Player/CHeavyAttack.h"
+#include "AbilitySystem/Abilities/Player/CWaveAttack.h"
 #include "AudioMixerBlueprintLibrary.h"
 #include "KismetAnimationLibrary.h"
 #include "Chaos/Convex.h"
@@ -490,4 +494,102 @@ void UCGameFunctionLibrary::HandleUnlockedWarpTarget(
 	// 非锁定状态下：直接移除 CombatTarget，让动画原生 Root Motion 100% 自由位移，绝不锁死！
 	// 转向完全由蒙太奇中的 UCRotateCharacter (AnimNotifyState) 平滑接管
 	MWComp->RemoveWarpTarget(WarpTargetName);
+}
+
+UCGameFunctionLibrary::FCombatWarpParams UCGameFunctionLibrary::ResolveCombatWarpParams(AActor* Character)
+{
+	FCombatWarpParams Result;
+	if (!Character) return Result;
+
+	UAbilitySystemComponent* ASC = nullptr;
+	if (const IAbilitySystemInterface* ASI = Cast<IAbilitySystemInterface>(Character))
+	{
+		ASC = ASI->GetAbilitySystemComponent();
+	}
+	if (!ASC)
+	{
+		ASC = Character->FindComponentByClass<UAbilitySystemComponent>();
+	}
+	if (!ASC) return Result;
+
+	// 多个攻击 GA 同时激活时（连段重叠/取消旧招是本项目有意设计）按具体度优先：蓄力重击 > 剑气连段 > 普攻
+	const UCHeavyAttack* BestHeavy = nullptr;
+	const UCWaveAttack* BestWave = nullptr;
+	const UCNormalAttack* BestNormal = nullptr;
+
+	// 技能表兜底候选：角色身上学到的攻击 GA（当前一技未放时用它画圈，便于站立调参预览）
+	const UCHeavyAttack* GivenHeavy = nullptr;
+	const UCWaveAttack* GivenWave = nullptr;
+	const UCNormalAttack* GivenNormal = nullptr;
+
+	for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
+	{
+		// 非实例化 GA 没有 instance，退回类默认对象取配置值
+		const UGameplayAbility* Instance = Spec.GetPrimaryInstance();
+		if (!Instance)
+		{
+			Instance = Spec.Ability.Get();
+		}
+		if (!Instance) continue;
+
+		if (const UCHeavyAttack* Heavy = Cast<UCHeavyAttack>(Instance))
+		{
+			if (Spec.IsActive()) BestHeavy = Heavy; else GivenHeavy = Heavy;
+		}
+		else if (const UCWaveAttack* Wave = Cast<UCWaveAttack>(Instance))
+		{
+			if (Spec.IsActive()) BestWave = Wave; else GivenWave = Wave;
+		}
+		else if (const UCNormalAttack* Normal = Cast<UCNormalAttack>(Instance))
+		{
+			if (Spec.IsActive()) BestNormal = Normal; else GivenNormal = Normal;
+		}
+	}
+
+	// 先取激活中的（真实决定这一招收招落点的就是它）；没有技能在放则回退技能表配置
+	const UCNormalAttack* PickedNormal = BestNormal;
+	const UCWaveAttack* PickedWave = BestWave;
+	const UCHeavyAttack* PickedHeavy = BestHeavy;
+	bool bFromActive = true;
+
+	if (!PickedNormal && !PickedWave && !PickedHeavy)
+	{
+		bFromActive = false;
+		// 兜底优先级：普攻 > 剑气连段 > 蓄力重击（普攻是最常用的调参照）
+		PickedNormal = GivenNormal;
+		PickedWave = PickedNormal ? nullptr : GivenWave;
+		PickedHeavy = (PickedNormal || PickedWave) ? nullptr : GivenHeavy;
+	}
+
+	auto Fill = [&Result](const FString& InName, const bool InEnabled, const FName& InTarget, const float InMax, const float InOffset)
+	{
+		Result.SourceName = InName;
+		Result.bWarpingEnabled = InEnabled;
+		Result.WarpTargetName = InTarget;
+		Result.MaxWarpDistance = InMax;
+		Result.TargetOffsetDistance = InOffset;
+	};
+
+	if (PickedHeavy)
+	{
+		Fill(PickedHeavy->GetClass()->GetName(), PickedHeavy->IsCombatMotionWarpingEnabled(),
+			PickedHeavy->GetCombatWarpTargetName(), PickedHeavy->GetCombatMaxWarpDistance(),
+			PickedHeavy->GetCombatWarpTargetOffset());
+	}
+	else if (PickedWave)
+	{
+		Fill(PickedWave->GetClass()->GetName(), PickedWave->IsCombatMotionWarpingEnabled(),
+			PickedWave->GetCombatWarpTargetName(), PickedWave->GetCombatMaxWarpDistance(),
+			PickedWave->GetCombatWarpTargetOffset());
+	}
+	else if (PickedNormal)
+	{
+		Fill(PickedNormal->GetClass()->GetName(), PickedNormal->IsCombatMotionWarpingEnabled(),
+			PickedNormal->GetCombatWarpTargetName(), PickedNormal->GetCombatMaxWarpDistance(),
+			PickedNormal->GetCombatWarpTargetOffset());
+	}
+
+	Result.bFromActiveAbility = bFromActive;
+	Result.bResolvedFromAbility = (PickedHeavy || PickedWave || PickedNormal);
+	return Result;
 }

@@ -15,7 +15,7 @@ class ACCoopRegion;
 class ACPlayerState;
 class AController;
 class APlayerController;
-class UAnimMontage;
+class ULevelSequence;
 
 /**
  * 单机基类，同时也是区域作战流程基类。
@@ -98,8 +98,6 @@ private:
 		FVector ArenaCenter = FVector::ZeroVector;
 		float ArenaRadius = 900.0f;
 		FTransform ReviveSpawn = FTransform::Identity;
-		TObjectPtr<UAnimMontage> BossIntroMontage;
-		float BossIntroDuration = 0.0f;
 	};
 
 	struct FRegionEnemyBinding
@@ -125,10 +123,10 @@ private:
 	void PushRegionResetCountdown();
 	void UpdateCountdown();
 
-	/** 区域首进的 Boss 入场 CG：进圈认领完成后进入 BossIntro 阶段（无演出配置/无编队 Boss 返回 false 直开倒计时） */
+	/** 区域首进的 Boss 入场 CG：进圈认领完成后进入 BossIntro 阶段（区域未配序列/无编队 Boss 返回 false 直开倒计时） */
 	bool TryBeginBossIntro();
 
-	/** CG 结束（播完/被跳过）：进入开战倒计时（各端经阶段广播恢复视角与输入） */
+	/** CG 结束（播完/被跳过）：进入开战倒计时（各端经阶段广播恢复视角与输入并停掉本地序列播放） */
 	void EndBossIntro();
 	void RegisterDeathListener(APlayerController* PC);
 	void HandleDeadTagChanged(TWeakObjectPtr<ACPlayerState> DeadPlayerPS, const FGameplayTag Tag, int32 NewCount);

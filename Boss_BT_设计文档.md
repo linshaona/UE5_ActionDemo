@@ -1,6 +1,6 @@
 # Boss 行为树设计文档（BT v1 搭建规格 + 面向系统 + 多人仇恨）
 
-> 2026-11-07 讨论定稿。本档是**编辑器手工搭建规格**——BT 图编辑超出 MCP 能力，全部条目按此照搭；
+> 2026-11-07 基线，2026-11-10 更新 Area2 双 Boss 设计。本档是**编辑器搭建规格**；
 > 搭建完成后可回 MCP（ObjectTools）核对资产引用与 CDO 配置。
 > v1 原则：纯优先级 + 距离窗口 + 冷却；血量阶段制/加权随机留 v2，本轮不做。
 
@@ -12,7 +12,6 @@
 + 全 Boss 通用的面向系统（§6）。
 
 **本轮不做**（明确出界）：
-- Wraith 五发弹体接线（WraithOrb 五件套预置未接线，GA 激活后可能零弹体——已知风险，另行处理）；
 - Boss 攻击蒙太奇摆 Interruptible Window（独立待办，全项目当前零命中 = 全部招式全程伪霸体）；
 - 血量阶段制、招式加权随机（v2）；
 - GA 侧任何重构（连段在 BT 层表达，不动 GA）。
@@ -34,10 +33,12 @@
 **本轮需要的新 C++**（面向系统四笔，详见 §6）：UpdateRotationMode 敌人分支、UpdateTargetInfo 的
 SetFocus/ClearFocus、`UBTDecorator_AngleToTarget` 角度门、`bLockFacingDuringAttack` 近战锁向。
 
-**资产现状**（2026-11-07 实测）：GA 的 AbilityTags 已全部配好区域招式 tag（Boris 6/6、Crunch 7/7、
-Wraith 7/7），BTT_Attack 可直接按 tag 点名。`BB_Boris` / `AIC_BorisBossController` / `BT_BorisBoss`
-空壳资产已建，Area2 双 Boss 的 BB/AIC/BT 全缺。三个 Boss CDO 已核（伪霸体开、cue 标签齐、威胁组件
-5s/1.2/3s 就位）。Area2 两张受击蒙太奇槽位已改 UpperBody。
+**Area2 资产现状**（2026-11-10 UE MCP 核对）：Crunch 和 Wraith 各有 7 个攻击 GA，已授予对应 Boss，
+区域招式 tag 齐全。两套 BB、AIC 和 BT 资产均存在，AIC 已指向各自 BT。当前两棵 BT 的运行时
+`RootNode` 都为空，Crunch 还指向 `BB_Boris`。Git `5efe5a1` 保留两棵树的旧节点和标签，可作为搭建底稿。
+Wraith 五张射击蒙太奇已引用 `Gameobject/` 下各自的弹体，实际出招效果进入 PIE 验收。
+
+**Area2 双 Boss 节奏**：v1 两只 Boss 各自按距离、威胁目标和独立冷却出招，允许高压招式重叠。
 
 **免巡逻**：Boss 走 AwaitBattle 冻结（`Brain->StopLogic`），开战 `StartCombat` 才恢复——**三棵树都是
 纯战斗树**，不要普通敌人那套巡逻/leash 分支。
@@ -74,7 +75,7 @@ ROOT
 | 攻击分支 | 角度门 `AngleToTarget ≤ 阈值` | **Lower Priority** | 转身到位即刻放行出招；背对时该招不亮（面向系统 §6） |
 | 攻击分支 | Cooldown | None | 时间驱动，无观察语义 |
 | 攻击分支（运行中） | （无 Self 中止） | — | 播放中不自杀：出招不打断是基线，中断走伤害库 |
-| 连段分支（可选加强） | 同窗口再挂一份 | **Self** | 玩家翻滚出贴身窗 → 连段自断（闪避奖励），见 §5 |
+| Crunch 连段的第二、三拳 | 当前目标有效且实时距离 ≤300 | **None** | 每拳起手前复查，当前拳收招后才决定是否续招，见 §5 |
 | 走位·环绕 | 进带装饰器（≤ 进阈值） | **None** | 只管进，不许踢别人 |
 | 走位·环绕 | 守带装饰器（≤ 退阈值） | **Self** | 距离越出退阈值 → 分支自杀重评估（滞回的"迟出"侧） |
 | 走位·逼近 | > 阈值（单条） | **None** | 只管进；MoveTo 到 accept 半径自然完成 |
@@ -218,8 +219,8 @@ ROOT
     │   ├ Seq [IsSet LP][≥300 LP][≤1500 LP][Angle≤45 LP][CD15] BTT_Attack(Dashing) → Wait
     │   ├ Seq [IsSet LP][≤300 LP][Angle≤30 LP][CD10]  BTT_Attack(UpperATK) → Wait
     │   ├ Seq [IsSet LP][≤300 LP][Angle≤30 LP][CD8]   BTT_Attack(HeavyATK)  → Wait
-    │   ├ Seq [IsSet LP][≤300 LP][Angle≤30 LP][≤300 Self(可选)][CD9]
-    │   │   BTT_Attack(Combo01) → Wait 0.2 → BTT_Attack(Combo02) → Wait 0.2 → BTT_Attack(Combo03) → Wait
+    │   ├ Seq [IsSet LP][≤300 LP][Angle≤30 LP][CD9]
+    │   │   BTT_Attack(Combo01) → Wait 0.2 → [复查] Combo02 → Wait 0.2 → [复查] Combo03 → Wait
     │   └ Seq [IsSet LP][≤300 LP][Angle≤30 LP][CD5]   BTT_Attack(RangeATK)  → Wait
     └ Selector「走位层」
         ├ Seq [>350 None][TimeLimit 3s]  MoveTo TargetActor accept=300
@@ -242,23 +243,28 @@ ROOT
 | 1 | Protect 反制 | `Abilities.Enemy.Area2.Wraith.Melee.Protect` | [0, 400] | 30° | 12s |
 | 2 | PrimaryProtect 反制 | `Abilities.Enemy.Area2.Wraith.Melee.PrimaryProtect` | [0, 400] | 30° | 8s |
 | 3 | RemoteExplore 悬停锁定 | `Abilities.Enemy.Area2.Wraith.Ranged.RemoteExplore` | [400, 1500] | 75° | 15s |
-| 4 | MiddleExplore 定距空爆 | `Abilities.Enemy.Area2.Wraith.Ranged.MiddleExplore` | [600, 1500] | 75° | 12s |
+| 4 | MiddleExplore 定距空爆 | `Abilities.Enemy.Area2.Wraith.Ranged.MiddleExplore` | [900, 1250] | 10° | 12s |
 | 5 | HeavyPrimary 重弹 | `Abilities.Enemy.Area2.Wraith.Ranged.HeavyPrimary` | [400, ∞) | 75° | 8s |
 | 6 | PrimaryFast 快弹 | `Abilities.Enemy.Area2.Wraith.Ranged.PrimaryFast` | [400, ∞) | 75° | 4s |
 | 7 | Primary 常规弹 | `Abilities.Enemy.Area2.Wraith.Ranged.Primary` | [400, ∞) | 75° | 3s |
 
-反制双招排最高：贴身即出，与后撤走位并行成"边退边打"。
-Primary/PrimaryFast 低优先高频填充（CD 3/4 互错），保证远距弹幕不空窗。
+贴身时从两招反制中选一招，优先 `Protect`，其次 `PrimaryProtect`。收招后目标仍在 550 cm 内就后撤。
+两招都不能用时直接后撤。反制后的后撤受 2 秒 Time Limit 约束，计时从开始走位算起。
+
+`RemoteExplore` 的蒙太奇从左右插槽各生成两枚悬停弹，悬停约 0.9 秒后分别选目标突击，作为远程高压招。
+`MiddleExplore` 保留中距压制定位，搭建时把 `BP_ExploreProjectile_Middle.DetonateDistance` 从 2000 调到
+**1100 cm**，保留定距引信和 **300 cm** 爆炸半径。表内窗口和角度为首轮试跑值。爆点从发射位置沿发射方向
+计算，PIE 用 `MiddleExplore` 插槽的实际出射方向校准窗口。`Primary` 和 `PrimaryFast` 填充远距空窗。
 
 ### 走位层
 
 | 分支 | 条件 | 行为 |
 |---|---|---|
 | 后撤拉开 | 进 ≤400 / 守 <550 | FindBackwardPos 持续后撤，TimeLimit 2s |
-| 远距环绕 | ≥550 | FindStrafePos 等距环绕，TimeLimit 2s |
+| 环绕 | >400，未在执行后撤 | FindStrafePos 等距环绕，TimeLimit 2s |
 
-后撤守带用 `<550`（进 400 / 退 550，带间 400~550 缓冲）；环绕无守带（等距环绕自己不改距离，
-玩家压进来落到 ≤400 自然切后撤）。**无逼近分支**——她永远不想离你更近。
+普通后撤在 ≤400 cm 进入，退到 ≥550 cm 或到时结束。400–550 cm 内若没有正在执行的后撤且射击都不可用，
+进入环绕兜底。环绕时目标压到 ≤400 cm 即重评估，走反制或后撤。
 
 ### 树形总图
 
@@ -267,17 +273,22 @@ ROOT
  └ Selector [Service: UpdateTargetInfo 0.5s]
     ├ [!IsSet TargetActor] Wait 0.5
     ├ Selector「出招层」
-    │   ├ Seq [IsSet LP][≤400 LP][Angle≤30 LP][CD12]  BTT_Attack(Protect)        → Wait
-    │   ├ Seq [IsSet LP][≤400 LP][Angle≤30 LP][CD8]   BTT_Attack(PrimaryProtect) → Wait
+    │   ├ Seq [IsSet LP][≤400 LP][Angle≤30 LP]
+    │   │   ├ Selector
+    │   │   │   ├ [CD12] BTT_Attack(Protect)
+    │   │   │   └ [CD8]  BTT_Attack(PrimaryProtect)
+    │   │   └ Selector
+    │   │       ├ [IsSet][<550 Self][TimeLimit 2s] MoveTo MoveToPos(Observe) [Svc: FindBackwardPos]
+    │   │       └ Wait 0.35±0.15（目标已离开或后撤失败）
     │   ├ Seq [IsSet LP][≥400 LP][≤1500 LP][Angle≤75 LP][CD15] BTT_Attack(RemoteExplore)  → Wait
-    │   ├ Seq [IsSet LP][≥600 LP][≤1500 LP][Angle≤75 LP][CD12] BTT_Attack(MiddleExplore) → Wait
+    │   ├ Seq [IsSet LP][≥900 LP][≤1250 LP][Angle≤10 LP][CD12] BTT_Attack(MiddleExplore) → Wait
     │   ├ Seq [IsSet LP][≥400 LP][Angle≤75 LP][CD8]   BTT_Attack(HeavyPrimary)   → Wait
     │   ├ Seq [IsSet LP][≥400 LP][Angle≤75 LP][CD4]   BTT_Attack(PrimaryFast)    → Wait
     │   └ Seq [IsSet LP][≥400 LP][Angle≤75 LP][CD3]   BTT_Attack(Primary)        → Wait
     └ Selector「走位层」
         ├ Seq [≤400 None][<550 Self][TimeLimit 2s]
         │   MoveTo MoveToPos(Observe) [Svc: FindBackwardPos]
-        └ Seq [≥550 None][TimeLimit 2s]
+        └ Seq [>400 Self][TimeLimit 2s]
             BTT_RandomStrafeDirection → MoveTo MoveToPos(Observe) [Svc: FindStrafePos]
 ```
 
@@ -286,14 +297,16 @@ ROOT
 ## 5. 连段表达（Crunch Combo01→02→03，讨论定稿：BT Sequence 串行）
 
 ```
-Seq [窗口装饰器同单招 + 角度门 + 可选 Self 守带 + CD 9s 整段]
-   BTT_Attack(Combo01) → Wait 0.2 → BTT_Attack(Combo02) → Wait 0.2 → BTT_Attack(Combo03) → Wait 0.35±0.15
+Seq [窗口装饰器同单招 + 角度门 + CD 9s 整段]
+   BTT_Attack(Combo01) → Wait 0.2
+   → [实时距离 ≤300, None] BTT_Attack(Combo02) → Wait 0.2
+   → [实时距离 ≤300, None] BTT_Attack(Combo03) → Wait 0.35±0.15
 ```
 
 - 三个独立 GA 串行，中间固定 Wait 0.2（连段内紧凑不随机）；整段一个 CD，保证连段节奏感。
-- 子步间窗口不复查（序列原子性）——除非挂**可选 Self 守带** `≤300, Aborts=Self`：
-  玩家翻滚出 300cm → 连段中途自断，"闪避打断连段"作为操作奖励。**默认建议挂上**；
-  若实测想保完整连段压迫感，删掉该装饰器即可，其余不动。
+- 第二、三拳各挂一个蓝图条件装饰器，起手前从黑板取 `TargetActor`，检查目标有效、存活，并用双方当前位置
+  计算三维距离。目标已离开 300 cm 时，当前一拳按 GA 流程收招，下一拳不启动，序列返回选招。
+  用实时距离是因为黑板每 0.5 秒刷新，可能晚于拳间 0.2 秒的等待。
 - GA 互斥闸（UCBaseEnemyAttack）保证子步不会并行激活，Sequence 顺序天然安全。
 
 ---
@@ -406,25 +419,24 @@ coop 另一半——减员狂暴/人数血量缩放在 `ACCoopMatchGameMode` 层
 
 ### 8.1 黑板（每 Boss 一张）
 
-1. `Content/ActionDemo/Enemy/Area1/boss/BB_Boris`（已有）核对 / `Enemy/Area2/Boss_Melee/BB_CrunchBoss`、
-   `Enemy/Area2/Boss_Range/BB_WraithBoss`（新建）；
-2. 照 §1.4 建 5 键（名字一字不差——C++ 侧 FBlackboardKeySelector 按名绑定）。
+1. 核对现有的 `BB_Boris`、`Enemy/Area2/boss/Melee/BB_CrunchBoss` 和
+   `Enemy/Area2/boss/Range/BB_WraithBoss`；
+2. 确认 §1.4 的 5 个业务键齐全，保留引擎的 `SelfActor`。
 
 ### 8.2 控制器（Area2 两 Boss 需要；Boris 已有）
 
-1. 新建 `AIC_CrunchBossController` / `AIC_WraithBossController`（复制 `AIC_BorisBossController` 的
-   RunBehaviorTree 调用模式，换指自己的 BT/BB）；
-2. `BP_CrunchBoss` / `BP_WraithBoss` 的 `AIControllerClass` 指过去（Class Defaults）。
+1. 核对 `AIC_CrunchBossController` 和 `AIC_WraithBossController` 的 BeginPlay 已运行对应的 BT；
+2. 核对两张 Boss 蓝图的 `AIControllerClass` 指向对应控制器。
 
 ### 8.3 行为树（核心工作量）
 
-1. `BT_BorisBoss`（空壳已建）填图 / 新建 `BT_CrunchBoss` / `BT_WraithBoss`，Blackboard Asset 指自己的 BB；
+1. Area2 使用现有 BT 资产，从历史版本取所需节点，接通 ROOT 并确认 Blackboard Asset 指向自己的 BB；
 2. 根 Selector 挂 `UpdateTargetInfo` 服务：三键绑定 + Interval 0.5 + 威胁档默认开（bUseThreatPriority=true）；
 3. 出招层按 §2/§3/§4 表逐分支搭：§1.2 模板 + 单元素 tag + 表内窗口/角度门/CD；
 4. 走位层按 §1.3 模板：滞回对（两条阈值、None+Self）、MoveTo 勾 Observe、TimeLimit；
 5. 检查每个算术装饰器的键选的是 `TargetDistance`（Float），角度门读 `TargetActor`；
    观察中止策略照 §1.1 表；
-6. 编译存盘。
+6. 按 §4 调整 MiddleExplore 弹体的定距引信距离，保存行为树和弹体资产。
 
 ### 8.4 C++ 四笔（面向系统，先于或并行于搭树）
 
@@ -437,14 +449,14 @@ coop 另一半——减员狂暴/人数血量缩放在 `ACCoopMatchGameMode` 层
 
 ### 结构验收（每棵树逐项勾）
 
-- [ ] 黑板 5 键齐，名字与 §1.4 完全一致
+- [ ] ROOT 连线有效，Blackboard Asset 指向本 Boss 的 BB，§1.4 的 5 个业务键齐全
 - [ ] UpdateTargetInfo 挂根，三键绑定正确，0.5s
 - [ ] 每个攻击分支：BTT_Attack tag 数组**恰好一个元素**（tag 拼写照 §2~§4 表逐字母核对）
 - [ ] 每个攻击分支装饰器：IsSet/窗口/角度门 = Lower Priority；Cooldown = None
-- [ ] 每个攻击分支尾部有 Wait（0.35±0.15）；连段子步间 0.2 固定
+- [ ] 普通攻击尾部有 Wait（0.35±0.15）；Crunch 拳间 0.2 固定；Wraith 反制按 §4 接后撤或兜底 Wait
 - [ ] 走位分支：进带 None + 守带 Self 成对；MoveTo 勾 Observe；TimeLimit 2s（Crunch 逼近 3s）
 - [ ] 环绕分支绑 FindStrafePos + 前置 RandomStrafeDirection；Wraith 后撤绑 FindBackwardPos
-- [ ] Crunch 连段的 Self 守带（可选）决策已记
+- [ ] Crunch 第二、三拳前各挂实时距离条件，Observer Aborts 为 None
 - [ ] C++ 四笔落地：Boss 转身追踪/角度门生效/近战出招锁向/死亡清 Focus
 
 ### PIE 行为验收（每 Boss）
@@ -457,15 +469,18 @@ coop 另一半——减员狂暴/人数血量缩放在 `ACCoopMatchGameMode` 层
 - [ ] **横移朝向**：环绕/后撤全程脸朝玩家（侧身环绕、倒退拉枪）
 - [ ] **攻击期语义**：近战招出手后绕身走位可躲横扫；远程招播放中持续追向
 - [ ] Boris：远距必吃 RemoteATK/Blast；被拉开 350+ 必突进扑回
-- [ ] Crunch：被拉开必 Dashing；贴身连段完整（或按守带决策中途可断）
-- [ ] Wraith：贴脸必后撤 + 反制双招；远距弹幕不空窗
+- [ ] Crunch：拉开后，Dashing 可用且在窗口内就突进，否则逼近。分别在第一、二拳期间翻滚离开 300 cm，当前拳收完且后续拳不启动
+- [ ] Wraith：两招反制都可用时只选一招再后撤，两招都在冷却时直接退。400–550 cm 冷却空档能环绕
+- [ ] Wraith：RemoteExplore 一次施放共生成四枚悬停弹。MiddleExplore 在中距形成空爆，实测校准发射点与 BT 距离窗口
+- [ ] 双 Boss：各自按距离和冷却出招，允许技能时序重叠
 - [ ] coop 双人：威胁档转火（打谁谁拉仇恨，5s 半衰、1.2 倍切换阈值、3s 最短锁）；
       转火后有 0.4~0.6s 沉默转身期再出招
 
-### 已知风险（本轮不处理，验收时知悉）
+### 待实测
 
-- Wraith 五发弹体（WraithOrb 五件套）未接线——远程 GA 被 BT 激活后**可能零弹体**，
-  届时表现是"有施法动作无弹"。属资产接线问题，不是 BT 问题，另开一轮处理。
+- coop 下，Crunch 的 BT 按黑板上的威胁目标做距离门控，Dashing GA 则在激活时选最近的玩家 Pawn。
+  用两名玩家分站近远验证实际冲刺对象，再决定是否统一这两个目标。
+- Wraith 的快弹初速配置为 2600 cm/s，最大速度配置为 1800 cm/s。PIE 比较快弹和常规弹的到达时间。
 
 ---
 
@@ -474,5 +489,4 @@ coop 另一半——减员狂暴/人数血量缩放在 `ACCoopMatchGameMode` 层
 1. `CBTBlackboardKeys.h` 补 `TargetActor/TargetDistance/TargetLocation` 常量（小 C++ 改动，可并入四笔）；
 2. Boss 攻击蒙太奇前摇段摆 Interruptible Window（当前全项目零命中 = 全部招式全程伪霸体）；
 3. `CRotateCharacter` 加敌人分支（`GetTargetRotate` 现只认玩家）后摆进前摇段（前摇细修 polish）；
-4. 血量阶段制 v2（黑板 HP% 分支 / 加权随机，冷却/优先级动态化）；
-5. Wraith 弹体接线核对（GA → 弹体 BP 引用链）。
+4. 血量阶段制 v2（黑板 HP% 分支 / 加权随机，冷却/优先级动态化）。

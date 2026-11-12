@@ -66,6 +66,12 @@
 - **UCHitReact ctor 的三行 CancelAbilitiesWithTag 是死代码**：ActivateOnGiven 常驻 GA 只在开局激活那一瞬间生效过，后续受击从不重新激活——攻击取消的唯一真实入口是伤害库。排查受击打断问题别看 GA 配置，看伤害库这块。
 - **资产侧待办（编辑器手工，蒙太奇 notify 轨道与槽位修改超出 MCP 能力）**：①Boss 各攻击蒙太奇前摇段摆 Interruptible Window（起手→出招判定前；某招全程可打断=整段摆满，不摆=全程伪霸体）；②Area2 两张受击蒙太奇 Slot 轨道 DefaultSlot→UpperBody（Boris 已是；改前确认 Crunch/Wraith 骨架 AnimBP 有 UpperBody slot 分层——Boris 的 ABP 能播 UpperBody 必已配，Area2 骨架若没有需加 Layered blend per bone + Slot 节点）。
 
+## 敌人远程弹瞄准点覆盖：BB 键直读方案（2026-10-26 代码落地，用户裁决不再改 BT 传参）
+
+- **语义**：`IRemoteDamageProvider` 新增可选接口 `GetRemoteAimLocation`（BlueprintNativeEvent，默认 false 不覆盖）——返回 true 时弹体初向 = (瞄准点 − 生成点)，覆盖插座/角色朝向的历史解析。`UCEnemyRangedAttack` 实现：`bAimAtBlackboardLocation`（默认 false）+ `AimLocationKeyName`（默认 TargetLocation）从施放者 AIController 黑板读 Vector 键；挂在 `ResolveSpawnTransform`，GAS 事件路径与 MultiShot 子类自动继承；零向量视为键未写入回退历史朝向（服务无目标清零的兜底，不会射向原点）。`UCSpawnRemoteDamageNotify` 直出模式反查 GA 时顺带取瞄准点覆盖生成朝向，且**覆盖在调试可视化之前**（金箭头如实反映最终弹道）；与批量扇形 SpawnFanHalfAngle 正交（先指向瞄准点再扇形张开）。`UCEnemyMultiShotAttack` 未实现该接口 → 走基类默认 false，行为不变。
+- **用户裁决（2026-10-26）**：曾讨论"键由 BT 节点传入 GA"（BT 节点选 BB 键、激活时传给 GA）方案，确认与"GA 资产写死键名"效果等价（瞄准点仍由 BT 侧任意 service/task/装饰器写入 BB，GA 生成帧读键）后**维持现状不再改**——换键只需改 GA 资产的 `AimLocationKeyName`，勿再提议改 BT 传参架构。Wraith Primary（GA_Wraith_Primary）已勾 `bAimAtBlackboardLocation=true`（键=TargetLocation，由 UpdateTargetInfo 服务维护）；PrimaryFast/HeavyPrimary 未勾保持历史朝向。
+- **MCP set_properties 陷阱（2026-10-26 实测）**：`ObjectTools.set_properties` 的 `values` 参数必须是 **JSON 字符串**（内嵌转义 `'{"values":"{\"prop\":true}"}'`），直接传 JSON 对象会静默返回 false 不报错——写入后必须 get_properties 读回验证。另本会话实测 `get_default_object` 的 blueprint 参数 refPath 用 `包路径.资产名`（不带 _C）；`bash` 在本环境解析到 WSL 而非 Git Bash（WSL 里 127.0.0.1 连不到 Windows 宿主端口，MCP 直连必须走 Windows 侧 curl.exe）——已留 Tools/mcp_connect.ps1（重握手）与 Tools/mcp_tool.ps1（调工具）两个脚本。
+
 ## GAS 表现 Cue 标签：必须在蓝图中手动指定，禁止在 C++ 构造函数里初始化
 
 - **规则**：所有 GameplayCue 路由标签类配置（`HitReactCueTag` / `KnockupCueTag` / `KnockdownCueTag` / `DeathCueTag`，以及今后新增的同类"每角色类型一张 cue 资产"的标签），一律在角色蓝图（BP_BorisBoss、各敌人 BP、玩家 BP 等）中手动指定具体子标签；不要依赖 C++ 构造函数赋默认值。

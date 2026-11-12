@@ -41,4 +41,13 @@ public:
 	UFUNCTION(BlueprintNativeEvent, Category = "RemoteDamage|Spawn")
 	int32 GetRemoteSpawnCount() const;
 	virtual int32 GetRemoteSpawnCount_Implementation() const { return -1; }
+
+	/**
+	 * 本帧瞄准点覆盖（可选）：返回 true 时，弹体初向 = (瞄准点 - 生成点)，
+	 * 覆盖插座/角色朝向的历史解析；false = 不覆盖（历史行为）。
+	 * 典型实现：GA 从施放者 AI 黑板的 Vector 键读 BT 预写的瞄准位置（生成帧实时求值）。
+	 */
+	UFUNCTION(BlueprintNativeEvent, Category = "RemoteDamage|Spawn")
+	bool GetRemoteAimLocation(FVector& OutAimLocation) const;
+	virtual bool GetRemoteAimLocation_Implementation(FVector& OutAimLocation) const { return false; }
 };

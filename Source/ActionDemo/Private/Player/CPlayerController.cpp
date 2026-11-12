@@ -6,7 +6,6 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "InputActionValue.h"
-#include "Camera/CameraActor.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Character/CBaseEnemyCharacter.h"
 #include "GameFramework/Character.h"
@@ -14,6 +13,11 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/SpectatorPawn.h"
 #include "Games/CGameMode.h"
+#include "LevelSequence.h"
+#include "LevelSequenceActor.h"
+#include "LevelSequencePlayer.h"
+#include "MovieScene.h"
+#include "Network/ACCoopRegion.h"
 #include "Network/CGameState.h"
 #include "UI/CMatchOverlayWidget.h"
 #include "UI/CPauseMenuWidget.h"
@@ -21,6 +25,7 @@
 #include "Player/CPlayerState.h"
 #include "AbilitySystemComponent.h"
 #include "Blueprint/UserWidget.h"
+#include "EngineUtils.h"
 
 
 class UEnhancedInputLocalPlayerSubsystem;
@@ -178,11 +183,11 @@ void ACPlayerController::Tick(float DeltaTime)
 
 void ACPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
-	// CG 运镜相机是本端临时对象：控制器销毁（断线/旅行）时兜底回收，防止残留空镜头
-	if (IsValid(BossIntroCamera))
+	// CG 序列播放 Actor 是本端临时对象：控制器销毁（断线/旅行）时兜底回收，防止残留空镜头
+	if (IsValid(BossIntroSequenceActor))
 	{
-		BossIntroCamera->Destroy();
-		BossIntroCamera = nullptr;
+		BossIntroSequenceActor->Destroy();
+		BossIntroSequenceActor = nullptr;
 	}
 
 	Super::EndPlay(EndPlayReason);
@@ -222,31 +227,52 @@ void ACPlayerController::SetBossIntroViewing(const bool bActive)
 		return;
 	}
 
-	// 退出：恢复玩家输入与视角（先切回再销毁相机，防止黑屏帧）
+	// 退出：停掉本地序列播放，恢复玩家输入与视角（先切回再销毁，防止黑屏帧）
 	if (!bActive)
 	{
 		bBossIntroViewing = false;
 		SetIgnoreMoveInput(false);
 		SetIgnoreLookInput(false);
 
-		if (IsValid(BossIntroCamera))
+		if (IsValid(BossIntroSequenceActor))
 		{
+			// 序列相机可能正被 ViewTarget 引用：先切回玩家（0.4s 混合）再停播销毁
 			AActor* RestoreTarget = GetPawn() ? GetPawn() : static_cast<AActor*>(this);
 			FViewTargetTransitionParams Blend;
 			Blend.BlendTime = 0.4f;
 			SetViewTarget(RestoreTarget, Blend);
 
-			BossIntroCamera->Destroy();
-			BossIntroCamera = nullptr;
+			if (ULevelSequencePlayer* SequencePlayer = BossIntroSequenceActor->GetSequencePlayer())
+			{
+				SequencePlayer->Stop();
+			}
+			BossIntroSequenceActor->Destroy();
+			BossIntroSequenceActor = nullptr;
 		}
 		UE_LOG(LogTemp, Display, TEXT("[BossIntro] 视角与输入已恢复"));
 		return;
 	}
 
-	// 进入：拿不到编队 Boss（纯小怪区/尚未认领到端）时不切 CG 视角，阶段推进仍由服务器计时兜底
+	// 进入：区域未配入场序列（纯小怪区/序列为空）时不播 CG，阶段推进仍由服务器计时兜底
 	const ACGameState* MatchGS = GetWorld() ? GetWorld()->GetGameState<ACGameState>() : nullptr;
-	const AActor* Boss = MatchGS ? MatchGS->GetBossEnemy() : nullptr;
-	if (!Boss)
+	if (!MatchGS)
+	{
+		return;
+	}
+
+	// 各端按复制区域索引反查本地区域 Actor 取序列（区域 Actor 在 persistent 关卡，各端都有）
+	ACCoopRegion* Region = nullptr;
+	for (TActorIterator<ACCoopRegion> It(GetWorld()); It; ++It)
+	{
+		if (It->GetRegionIndex() == MatchGS->GetReplicatedRegionIndex())
+		{
+			Region = *It;
+			break;
+		}
+	}
+
+	ULevelSequence* IntroSequence = Region ? Region->GetIntroSequence() : nullptr;
+	if (!IntroSequence || !IntroSequence->GetMovieScene())
 	{
 		return;
 	}
@@ -255,20 +281,21 @@ void ACPlayerController::SetBossIntroViewing(const bool bActive)
 	SetIgnoreMoveInput(true);
 	SetIgnoreLookInput(true);
 
-	// 本端临时 CameraActor 运镜：Boss 前上方回看全身（不复制，退出即销毁）
-	const FVector BossLocation = Boss->GetActorLocation();
-	const FVector CamLocation = BossLocation - Boss->GetActorForwardVector() * 450.0f + FVector(0.0f, 0.0f, 170.0f);
-	const FRotator CamRotation = (BossLocation + FVector(0.0f, 0.0f, 90.0f) - CamLocation).Rotation();
-
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	BossIntroCamera = GetWorld() ? GetWorld()->SpawnActor<ACameraActor>(CamLocation, CamRotation, SpawnParams) : nullptr;
-	if (BossIntroCamera)
+	// 本端本地创建序列播放器：相机轨道的 Camera Cut 自动接管 ViewTarget（无复制负担，退出即销毁）。
+	// 序列里 Possessable 的相机/可 possesses 对象须在播放时已存在于本端——摆进区域子关卡即可，
+	// 进入开战区时子关卡已加载完成（见 ACGameState::ApplyRegionStreaming）
+	if (GetWorld())
 	{
-		FViewTargetTransitionParams Blend;
-		Blend.BlendTime = 0.8f;
-		SetViewTarget(BossIntroCamera, Blend);
-		UE_LOG(LogTemp, Display, TEXT("[BossIntro] 切入入场 CG 视角（%s）"), *Boss->GetName());
+		FMovieSceneSequencePlaybackSettings Settings;
+		Settings.bAutoPlay = true;
+		ALevelSequenceActor* SequenceActor = nullptr;
+		ULevelSequencePlayer* SequencePlayer = ULevelSequencePlayer::CreateLevelSequencePlayer(
+			GetWorld(), IntroSequence, Settings, /*OutLevelSequenceActor=*/SequenceActor);
+		BossIntroSequenceActor = SequenceActor;
+		if (SequencePlayer && BossIntroSequenceActor)
+		{
+			UE_LOG(LogTemp, Display, TEXT("[BossIntro] 播放入场 CG 序列（%s）"), *IntroSequence->GetName());
+		}
 	}
 }
 

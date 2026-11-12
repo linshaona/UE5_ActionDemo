@@ -191,7 +191,8 @@ void UCWaveAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(
 			PlayerCharacter,
 			WarpTargetName,
-			MaxWarpDistance
+			MaxWarpDistance,
+			WarpTargetOffsetDistance
 		);
 	}
 
@@ -381,7 +382,8 @@ void UCWaveAttack::JumpToNextStep()
 		UCGameFunctionLibrary::UpdateCombatMotionWarpTarget(
 			PlayerCharacter,
 			WarpTargetName,
-			MaxWarpDistance
+			MaxWarpDistance,
+			WarpTargetOffsetDistance
 		);
 	}
 
