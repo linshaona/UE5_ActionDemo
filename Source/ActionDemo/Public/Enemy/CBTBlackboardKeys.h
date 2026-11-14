@@ -28,10 +28,10 @@ namespace CBTBlackboardKeys
 	/** Vector：巡逻锚点（区域包围盒中心或出生点；回家分支 MoveTo 绑定） */
 	constexpr const TCHAR* PatrolAnchor = TEXT("PatrolAnchor");
 
-	/** Vector：走位落点（后撤/横移共用；CBTService_FindBackwardPos / FindStrafePos 写入，
-	 *  走位分支 MoveTo 绑定并勾 Observe Blackboard Value。勿用巡逻 Location 键复用——语义不同） */
+	/** Vector：走位落点（后撤/直线横移共用；CBTService_FindBackwardPos / CBTTask_FindLinearStrafePos 写入，
+	 *  走位分支 MoveTo 绑定。勿用巡逻 Location 键复用——语义不同） */
 	constexpr const TCHAR* MoveToPos = TEXT("MoveToPos");
 
-	/** Bool：横移方向 true=左 / false=右（CBTTask_RandomStrafeDirection 随机写入，FindStrafePos 读取） */
-	constexpr const TCHAR* StrafeLeft = TEXT("StrafeLeft");
+	/** Bool：Boss 对峙状态标记（true=对峙横移中；CBTTask_SetBlackboardBool 写入，CBTService_StandoffExit 超时/贴身清零） */
+	constexpr const TCHAR* IsStandoff = TEXT("IsStandoff");
 }

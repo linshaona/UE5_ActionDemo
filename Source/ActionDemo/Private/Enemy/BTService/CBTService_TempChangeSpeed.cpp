@@ -1,6 +1,6 @@
 // make by linshao
 
-#include "Enemy/BTService/CBTService_StandoffSpeed.h"
+#include "Enemy/BTService/CBTService_TempChangeSpeed.h"
 
 #include "AIController.h"
 #include "BehaviorTree/BehaviorTreeComponent.h"
@@ -9,40 +9,40 @@
 
 namespace
 {
-struct FBTStandoffSpeedMemory
+struct FBTTempChangeSpeedMemory
 {
 	TWeakObjectPtr<UCharacterMovementComponent> Movement;
 	float SavedMaxWalkSpeed = 0.0f;
 };
 }
 
-UCBTService_StandoffSpeed::UCBTService_StandoffSpeed()
+UCBTService_TempChangeSpeed::UCBTService_TempChangeSpeed()
 {
-	NodeName = TEXT("Standoff Speed");
+	NodeName = TEXT("TempChangeSpeed");
 	bNotifyBecomeRelevant = true;
 	bNotifyCeaseRelevant = true;
 	bNotifyTick = false;
 	bNotifyOnSearch = false;
 }
 
-uint16 UCBTService_StandoffSpeed::GetInstanceMemorySize() const
+uint16 UCBTService_TempChangeSpeed::GetInstanceMemorySize() const
 {
-	return sizeof(FBTStandoffSpeedMemory);
+	return sizeof(FBTTempChangeSpeedMemory);
 }
 
-void UCBTService_StandoffSpeed::InitializeMemory(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory,
+void UCBTService_TempChangeSpeed::InitializeMemory(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory,
 	EBTMemoryInit::Type InitType) const
 {
-	InitializeNodeMemory<FBTStandoffSpeedMemory>(NodeMemory, InitType);
+	InitializeNodeMemory<FBTTempChangeSpeedMemory>(NodeMemory, InitType);
 }
 
-void UCBTService_StandoffSpeed::CleanupMemory(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory,
+void UCBTService_TempChangeSpeed::CleanupMemory(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory,
 	EBTMemoryClear::Type CleanupType) const
 {
-	CleanupNodeMemory<FBTStandoffSpeedMemory>(NodeMemory, CleanupType);
+	CleanupNodeMemory<FBTTempChangeSpeedMemory>(NodeMemory, CleanupType);
 }
 
-void UCBTService_StandoffSpeed::OnBecomeRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
+void UCBTService_TempChangeSpeed::OnBecomeRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
 {
 	Super::OnBecomeRelevant(OwnerComp, NodeMemory);
 
@@ -54,15 +54,15 @@ void UCBTService_StandoffSpeed::OnBecomeRelevant(UBehaviorTreeComponent& OwnerCo
 		return;
 	}
 
-	FBTStandoffSpeedMemory& Memory = *CastInstanceNodeMemory<FBTStandoffSpeedMemory>(NodeMemory);
+	FBTTempChangeSpeedMemory& Memory = *CastInstanceNodeMemory<FBTTempChangeSpeedMemory>(NodeMemory);
 	Memory.Movement = Movement;
 	Memory.SavedMaxWalkSpeed = Movement->MaxWalkSpeed;
-	Movement->MaxWalkSpeed = FMath::Min(Memory.SavedMaxWalkSpeed, FMath::Max(0.0f, StandoffSpeed));
+	Movement->MaxWalkSpeed = FMath::Max(0.0f, TargetSpeed);
 }
 
-void UCBTService_StandoffSpeed::OnCeaseRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
+void UCBTService_TempChangeSpeed::OnCeaseRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
 {
-	FBTStandoffSpeedMemory& Memory = *CastInstanceNodeMemory<FBTStandoffSpeedMemory>(NodeMemory);
+	FBTTempChangeSpeedMemory& Memory = *CastInstanceNodeMemory<FBTTempChangeSpeedMemory>(NodeMemory);
 	if (UCharacterMovementComponent* Movement = Memory.Movement.Get())
 	{
 		Movement->MaxWalkSpeed = Memory.SavedMaxWalkSpeed;

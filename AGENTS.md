@@ -87,3 +87,29 @@
 - **Overlay 材质必须勾 Use with Skeletal Mesh**：`SetOverlayMaterial` 运行时套用不会触发 `bAutomaticallySetUsageInEditor` 补旗，缺旗时报 `missing usage flag SkeletalMesh! Default Material will be used in game`（表现静默退化为默认材质）。父材质勾一次，全部 MIC 继承。
 - **GE 持续型 tag 的 Cue 事件**：GE 施加的 cue 走 `OnActive`/`WhileActive`/`OnRemove`，**不走 `OnExecute`**（那是伤害事件用的）；UGameplayCueNotify_Static 三者都可覆盖。另：GASToolsets 的 `FindCueNotifyAssets`/`GetCueInfo` 的 notify 扫描在本项目整体失效（对全部 cue 返回空/None），判断 cue 关联要以资产注册表 `GameplayCueName` 标签和 PIE 实测为准。
 - **Editor Toolset MCP 资产操作惯例**（2026-10-13 Area2 资产批实测）：服务器是元工具结构——`tools/call` → `{"name":"call_tool","arguments":{"toolset_name":...,"tool_name":...,"arguments":{...}}}`；批量操作走 `ProgrammaticToolset.execute_tool_script`（沙箱 Python，仅工具编排）。**类 refPath 一律去掉 A/U 前缀**（`ACProjectile` → `/Script/ActionDemo.CProjectile`，`UCEnemyNormalAttack` → `/Script/ActionDemo.CEnemyNormalAttack`——Class 类型参数校验器按去前缀名解析，带前缀报 "is not valid Class"）；**属性名用首字母小写的 Python 风格**（`StartupAbilities` → `startupAbilities`，组件默认值用 UPROPERTY 原名去首字母）；资产引用格式 `包路径.资产名`（蒙太奇）/ `包路径.资产名_C`（BP 类）；**`get_properties` 请求对象上不存在的属性会硬警告**，且 execute_tool_script 内任何工具告警/异常（即使脚本 try/except 捕获）都会把整个结果标记 isError 吞掉——所有属性读写先 `list_properties` 求交集再读、写前确认属性存在；**删除资产会立即清空其他资产对它的引用**，同路径重建不恢复——删旧建新后必须重设引用（Area2 探索弹 GA 的 projectileClass 踩过）；`BlueprintTools.create` 可程序化新建任意 C++ 类的 BP、`compile_blueprint` 后 `get_default_object` 拿 CDO 配默认值、CDO 组件子对象路径为 `CDO路径:组件名`；BT 图编辑与蒙太奇 notify 轨道不在 MCP 能力内。
+
+## ZCode computer-use 操作 UE 行为树（BT）编辑器与搭建踩坑记录（2026-11-08 实测，2026-11-14 归档）
+
+- **工具前提与界面可见性**：使用 **ZCode 的 `computer-use`** 操作 Unreal Editor 时，UIA 无障碍树对 UE 图表/视口只暴露顶层窗口元素（`element_count=1`），图内所有操作均依赖**截图光栅坐标 + 剪贴板 T3D 导出验证**；`getScreenshot` 帧在跨调用后易过期，窗口尺寸变化也会使坐标失效，**观察与动作须在同一调用单元内或动作前重新截屏**。
+- **点击与策略分流**：
+  - 图内小节点、Details 面板小按钮（tag chip 的 `X`、下拉箭头 `▼`）普通点击易失效，须使用 **`strategy: "event"`**；chip 的 `X` 坐标随文本宽度浮动，不能写死。
+  - **owned popup（如 GameplayTag 下拉树弹窗）不能用 `event` 策略点击**（报 `could not be atomically raised`），弹窗内只能走纯键盘（搜索框自动聚焦后直接打字过滤 → `Down` 进树下移 → `Space` 勾选 → `Escape` 关闭）。弹窗中**蓝色高亮 ≠ 键盘焦点**，`Space` 前必须截图确认焦点行，避免误勾父级 tag。
+  - Content Browser 右键新建 BT 资产时菜单搜索框会自动聚焦，**右键后须先截一帧再打字**，否则菜单容易因抢焦关闭。
+- **视口平移、缩放与节点微调**：
+  - `app.drag` 在 BT 图面板不触发 Slate 框选或拖动；无选中时方向键不平移、水平滚动无效。
+  - 视口平移靠**缩放锚定平移**（用 `computer.scroll` 传 `{ type: "coordinate", x, y }` + `strategy: "event"`，以光标下世界点为锚点，zoom out 后在另一位置 zoom in 实现净平移；每档步进约 ×0.75）。
+  - 移动已选中节点用方向键（`computer.key` `Right/Left/Up/Down`，固定步长 16 图单位/次，与 zoom 无关）。
+  - 节点视觉包围盒受装饰芯片堆叠、注释标题条及选中态宽度变化影响，与 `NodePos` 非严格线性；Comment 框须在 `Zoom -3` 左右点标题条才点得中；`Ctrl+F` 图内查找器搜不到无连线的孤立节点。
+- **`Ctrl+C` 竞态与防误删铁律**：
+  - **ZCode `computer-use` 发送 `Ctrl+C`（`event` 策略）存在竞态**，偶发被 BT 图面板解析为**裸 `C` 键**，在选中项外生成杂散空 Comment 框并立刻进入重命名框劫持键盘焦点（若剪贴板变成 `"Comment"` 即诊断信号，按 `Escape` 退出重命名并 `Ctrl+Z` 清理）。
+  - **任何 `Delete` 前必须先 `Ctrl+C` 读剪贴板确认选中节点身份**；结构性修改或撤销恢复后立即**全选（`Ctrl+A`）→ `Ctrl+C` 全量导出 T3D 对账**，确认节点数、连线与 tag 无误后再 `Ctrl+S` 保存（弹出 Autosave 倒计时框先点 Cancel 保留手动控制）。
+  - Details 面板偶发对 BT 图节点选中持续空白（编辑器会话级故障，重启可恢复）；剪贴板亦可能被外部应用覆写，读数异常时应复测。
+- **BT T3D 粘贴与导出校验陷阱**：
+  - **活体导出防假阳性**：只有以 `Begin Object ... ExportPath=` 开头的剪贴板 T3D 才是图面板实时导出；源 T3D 不带 `ExportPath=`，若 `Ctrl+C` 时焦点未在图面板会残留源文本造成"tag 完好"假阳性。
+  - **粘贴丢失与默认 tag 假象**：T3D 粘贴**无法建立 `ROOT → 根选择器` 连线**（外部 `LinkedTo` 被剥离，须人工拖线），且**无条件丢弃 `BTT_Attack` 的 `GameplayTagContainer`**，实例静默回退到 CDO 默认值（`NormalEnemy.Normal`——瓦片上截断的 `TagName="C...` 易被误认为已配好；若 UI 手配须先删默认 chip 避免双 tag 污染）。
+  - **节点名与坐标**：粘贴后整体坐标被平移且节点重生成 GUID；常规粘贴保留节点名，但 `Delete + Undo` 后可能重编号，勿长期依赖编号猜位置；分支身份以装饰器 Cooldown/距离阈值 + 导出连线解析为准，tag 真名以 `Tags.cpp` 为准（如 `Melee.Distant.P1/P2`）。
+- **UE MCP 与 Python 控制台操作 BT 的精准边界**：
+  - **BT 图内节点/连线/Comment 无法用 MCP 编辑**：图节点（`:Behavior Tree.BehaviorTreeGraphNode_Task_N`）对 `ObjectTools.get_properties` 报 `could not be read`、`list_properties` 静默失败，`BlueprintTools.find_nodes` 不索引 BT 节点和 Comment；`ROOT` 连线也无法通过 MCP/T3D 粘贴建立。
+  - **BT 任务实例改属性的正确路径**：`BTT_Attack` 等实例的 **outer 是 BT 资产根对象**而非图节点，正确 `refPath` 为 `包路径.对象名:实例名`（如 `/Game/.../BT_CrunchBoss.BT_CrunchBoss:BTT_Attack_C_111`），可直调 `ObjectTools.set_properties` 注入 tag；其中 `GameplayTagContainer` 键须用**带空格显示名 `"gameplay Tag Container"`**（camelCase 报错），值格式 `{"gameplayTags":[{"tagName":"..."}]}`。按实例名映射写入（`UEdGraphNode::NodePosX` 非 UPROPERTY 反射恒 0，不能按 X 排序映射）。
+  - **BT 资产根配置**：根 `refPath` 为 `包路径.资产名`（非 `.Behavior Tree`），可用 `set_properties` 配 `blackboardAsset`（`values` 须为 JSON 字符串）；注意双树曾出现磁盘与 `BlackboardAsset` 属性正确、但编辑器内存 Root 瓦片缓存显示 `BB_Boris` 的现象，以实际属性值与磁盘校验为准。
+  - **其它验证经验**：UE5.8 Python 控制台缺 `GameplayTagsManager`/`BlueprintGameplayTagLibrary`/`GameplayTag.request_gameplay_tag`（只能做对象遍历、属性读写与强制保存）；MCP 批量调用偶发受编辑器忙态影响瞬时报错，脚本须打印错误并重试；uasset 二进制查 tag 须用 `grep -a` 且用正则消歧前缀重叠（如 `Ranged\.Primary(?![A-Za-z])`）。

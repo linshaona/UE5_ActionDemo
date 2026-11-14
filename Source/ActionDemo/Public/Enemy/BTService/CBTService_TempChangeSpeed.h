@@ -4,16 +4,16 @@
 
 #include "CoreMinimal.h"
 #include "BehaviorTree/BTService.h"
-#include "CBTService_StandoffSpeed.generated.h"
+#include "CBTService_TempChangeSpeed.generated.h"
 
-/** 对峙分支激活时限制行走速度，退出时恢复进入前的上限。 */
+/** 分支激活期间临时覆盖行走速度（可加速也可减速），退出或被打断时恢复进入前速度。 */
 UCLASS()
-class ACTIONDEMO_API UCBTService_StandoffSpeed : public UBTService
+class ACTIONDEMO_API UCBTService_TempChangeSpeed : public UBTService
 {
 	GENERATED_BODY()
 
 public:
-	UCBTService_StandoffSpeed();
+	UCBTService_TempChangeSpeed();
 
 protected:
 	virtual uint16 GetInstanceMemorySize() const override;
@@ -22,7 +22,7 @@ protected:
 	virtual void OnBecomeRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory) override;
 	virtual void OnCeaseRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory) override;
 
-	/** 对峙速度上限。角色原有的速度上限更低时，沿用原值。 */
-	UPROPERTY(EditAnywhere, Category = "Standoff", meta = (ClampMin = "0.0", ForceUnits = "cm/s"))
-	float StandoffSpeed = 220.0f;
+	/** 激活期间临时生效的最大行走速度（cm/s），离开分支后恢复进入前原值。 */
+	UPROPERTY(EditAnywhere, Category = "Speed", meta = (ClampMin = "0.0", ForceUnits = "cm/s"))
+	float TargetSpeed = 220.0f;
 };

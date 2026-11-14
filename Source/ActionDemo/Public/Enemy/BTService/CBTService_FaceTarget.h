@@ -23,8 +23,8 @@ struct FBTFaceTargetMemory
  * 对峙面向服务：分支激活期间持续转向目标（脸盯玩家、身体横移）。
  *
  * 根因：CBaseEnemyCharacter 全敌人 bOrientRotationToMovement=true + 不用控制器 yaw，
- * 朝向永远跟随移动方向——横移圆弧落点（FindStrafePos）的移动方向是弧线切线，
- * Boss 对峙横移时脸朝切线而不是玩家。本服务只在激活期间接管朝向：关掉
+ * 朝向永远跟随移动方向——横移落点（FindLinearStrafePos）的移动方向是侧向直线，
+ * Boss 对峙横移时脸朝移动方向而不是玩家。本服务只在激活期间接管朝向：关掉
  * OrientRotationToMovement，逐帧把自身 yaw 以 FaceTurnRate 恒速转向目标；分支退出
  * （Observer Aborts / 超时 / 目标丢失 / 树停止）时恢复进入前的配置，出招等其余分支零影响。
  *
