@@ -211,6 +211,10 @@ namespace CTags
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Attacking);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HeavyAttacking);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(WaveAttacking);
+			// 受击硬直状态窗口：由受击蒙太奇上的 UCHitReactWindow ANS 在窗口期内赋予，
+			// 期间阻断所有主动技能（含普攻/剑气/重击/跳跃/冲刺等），仅在受击取消窗口
+			// (Window.Cancel) 内允许闪避取消后摇（GA_Dead 与 UCPoiseBreak 豁免）
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReacting);
 		}
 	}
 

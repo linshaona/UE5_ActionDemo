@@ -12,6 +12,7 @@
 #include "Animation/AnimInstance.h"
 #include "TimerManager.h"
 #include "GameplayTags/Tags.h"
+#include "Notify/CHitReactWindow.h"
 #include "Utils/CGameFunctionLibrary.h"
 
 namespace
@@ -124,25 +125,7 @@ bool UCGC_BaseHitReact::OnExecute_Implementation(AActor* MyTarget, const FGamepl
 		// 目标出招保护中，随参数下发 HitReactOverlay 标记）必须绕开它——bStopAllMontages=false
 		// 播放，受击蒙太奇（UpperBody 槽位）与攻击蒙太奇（DefaultSlot）并存叠加，攻击继续打完
 		const bool bOverlayMode = Parameters.AggregatedTargetTags.HasTag(CTags::Status::HitReactOverlay);
-		float PlayRet = 0.f;
-		if (bOverlayMode)
-		{
-			if (USkeletalMeshComponent* TargetMeshComp = TargetCharacter->GetMesh())
-			{
-				if (UAnimInstance* Anim = TargetMeshComp->GetAnimInstance())
-				{
-					PlayRet = Anim->Montage_Play(MontageToPlay, 1.0f, EMontagePlayReturnType::MontageLength, 0.f, /*bStopAllMontages=*/false);
-					if (PlayRet > 0.f && DirectionSectionName != NAME_None)
-					{
-						Anim->Montage_JumpToSection(DirectionSectionName, MontageToPlay);
-					}
-				}
-			}
-		}
-		else
-		{
-			PlayRet = TargetCharacter->PlayAnimMontage(MontageToPlay, 1.0f, DirectionSectionName);
-		}
+		const float PlayRet = PlayHitMontageWithBridge(TargetCharacter, MontageToPlay, DirectionSectionName, bOverlayMode);
 		// [HIT-DBG] 临时诊断
 		UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] play %s section=%s overlay=%d ret=%.2f"),
 			*GetNameSafe(MontageToPlay), *DirectionSectionName.ToString(), bOverlayMode ? 1 : 0, PlayRet);
@@ -226,4 +209,55 @@ bool UCGC_BaseHitReact::PlayAirHitReact(ACharacter* /*TargetCharacter*/, FName /
 {
 	// 基类无空中受击表现: 滞空目标回退地面受击蒙太奇; 玩家子类 UCGC_PlayerHitReact 覆盖实现
 	return false;
+}
+
+float UCGC_BaseHitReact::PlayHitMontageWithBridge(ACharacter* TargetCharacter, UAnimMontage* MontageToPlay,
+                                                  const FName DirectionSectionName, const bool bOverlayMode) const
+{
+	if (!TargetCharacter || !MontageToPlay)
+	{
+		return 0.f;
+	}
+
+	if (bOverlayMode)
+	{
+		if (USkeletalMeshComponent* TargetMeshComp = TargetCharacter->GetMesh())
+		{
+			if (UAnimInstance* Anim = TargetMeshComp->GetAnimInstance())
+			{
+				const float PlayRet = Anim->Montage_Play(MontageToPlay, 1.0f, EMontagePlayReturnType::MontageLength, 0.f, /*bStopAllMontages=*/false);
+				if (PlayRet > 0.f && DirectionSectionName != NAME_None)
+				{
+					Anim->Montage_JumpToSection(DirectionSectionName, MontageToPlay);
+				}
+				return PlayRet;
+			}
+		}
+		return 0.f;
+	}
+
+	UAbilitySystemComponent* TargetASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(TargetCharacter);
+	const bool bUseBridge = TargetASC && UCHitReactWindow::MontageHasHitReactWindow(MontageToPlay);
+	const uint32 BridgeSerial = bUseBridge ? UCHitReactWindow::BeginPreTickBridge(TargetASC) : 0;
+
+	const float PlayRet = TargetCharacter->PlayAnimMontage(MontageToPlay, 1.0f, DirectionSectionName);
+	if (BridgeSerial != 0)
+	{
+		UAnimInstance* Anim = TargetCharacter->GetMesh() ? TargetCharacter->GetMesh()->GetAnimInstance() : nullptr;
+		if (PlayRet > 0.f && Anim)
+		{
+			FOnMontageEnded EndDelegate;
+			EndDelegate.BindWeakLambda(TargetASC, [WeakASC = TWeakObjectPtr<UAbilitySystemComponent>(TargetASC), BridgeSerial](UAnimMontage* /*Montage*/, bool /*bInterrupted*/)
+			{
+				UCHitReactWindow::ReleasePreTickBridgeIfMatches(WeakASC.Get(), BridgeSerial);
+			});
+			Anim->Montage_SetEndDelegate(EndDelegate, MontageToPlay);
+		}
+		else
+		{
+			UCHitReactWindow::ReleasePreTickBridgeIfMatches(TargetASC, BridgeSerial);
+		}
+	}
+
+	return PlayRet;
 }

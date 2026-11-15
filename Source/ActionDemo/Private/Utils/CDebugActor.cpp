@@ -670,7 +670,7 @@ void ACDebugActor::DrawMotionWarpingDebug(AActor* Target, float DeltaTime)
 	// 该值仅作为兜底参考圈保留，不再参与落点分区判定
 	const float AttackRange = MotionWarpingAttackRange;
 
-	// 1. 锁定状态 (与 HandleLockedWarpTarget 同判据: Dist2D <= MaxWarpDistance ? 吸附身前 : 顶格突进)
+	// 1. 锁定状态 (与 HandleLockedWarpTarget 同判据: Dist2D <= MaxWarpDistance ? (Dist2D <= OffsetDist ? 原地对齐 : 吸附身前) : 移除 WarpTarget)
 	if (bIsLocked && IsValid(LockedTargetActor))
 	{
 		const FVector EnemyLoc = LockedTargetActor->GetActorLocation();
@@ -707,25 +707,30 @@ void ACDebugActor::DrawMotionWarpingDebug(AActor* Target, float DeltaTime)
 			ZoneDescription = TEXT("THIS MOVE HAS MOTION WARPING DISABLED (No Warp Target Written)");
 			ZoneColor = FColor::Silver;
 		}
-		// 判定 1: 在最大吸附圈内 → 吸附到敌人身前 OffsetDist 处
+		// 判定 1: 在最大吸附圈内
 		else if (Dist2D <= MaxWarpDist)
 		{
-			WarpDestLoc = EnemyLoc + DirToChar * OffsetDist;
-			WarpDestLoc.Z = PlayerLoc.Z;
-			// 已过近：身前落点会落到玩家身后（运行时同样如此，warp 会把角色往后拽）
-			const bool bTooClose = Dist2D <= OffsetDist;
-			ZoneDescription = bTooClose
-				? TEXT("SNAP (TOO CLOSE: Destination Ends Up BEHIND Player)")
-				: TEXT("SNAP TO ENEMY (Snap to Offset Distance)");
-			ZoneColor = bTooClose ? FColor::Red : FColor::Yellow;
+			if (Dist2D <= OffsetDist)
+			{
+				// 已贴脸：原地保持不倒拽，仅对齐朝向
+				WarpDestLoc = PlayerLoc;
+				ZoneDescription = TEXT("TOO CLOSE (Hold Position & Face Enemy, No Backward Drag)");
+				ZoneColor = FColor::Cyan;
+			}
+			else
+			{
+				WarpDestLoc = EnemyLoc + DirToChar * OffsetDist;
+				WarpDestLoc.Z = PlayerLoc.Z;
+				ZoneDescription = TEXT("SNAP TO ENEMY (Snap to Offset Distance)");
+				ZoneColor = FColor::Yellow;
+			}
 		}
-		// 判定 2: 超出最大吸附圈 → 沿朝向顶格突进
+		// 判定 2: 超出最大吸附圈 → 移除 WarpTarget，保持动画原生 Root Motion（转向由 ANS_RotateCharacter 接管）
 		else
 		{
-			WarpDestLoc = PlayerLoc + DirToEnemy * MaxWarpDist;
-			WarpDestLoc.Z = PlayerLoc.Z;
-			ZoneDescription = TEXT("OUT OF RANGE (Rush Max Distance Towards Enemy)");
-			ZoneColor = FColor::Orange;
+			WarpDestLoc = PlayerLoc;
+			ZoneDescription = TEXT("OUT OF RANGE (No Warp Target -> Native Root Motion + Rotate)");
+			ZoneColor = FColor::Silver;
 		}
 
 		if (!bMoveActive && bFromRuntime && WarpParams.bWarpingEnabled)

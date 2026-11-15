@@ -1,35 +1,41 @@
 // make by linshao
 
-#include "Enemy/BTService/CBTService_UpdateTargetInfo.h"
+#include "Enemy/BTService/CBTService_UpdateKeyInfo.h"
 
 #include "AIController.h"
+#include "AbilitySystem/CBaseAttributeSet.h"
 #include "BehaviorTree/BlackboardComponent.h"
 #include "Character/CBaseCharacter.h"
 #include "Character/CBaseEnemyCharacter.h"
 #include "Components/CThreatComponent.h"
+#include "Enemy/CBTBlackboardKeys.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Perception/AIPerceptionComponent.h"
 #include "Utils/CGameFunctionLibrary.h"
 
-UCBTService_UpdateTargetInfo::UCBTService_UpdateTargetInfo()
+UCBTService_UpdateKeyInfo::UCBTService_UpdateKeyInfo()
 {
-	NodeName = TEXT("Update Target Info");
+	NodeName = TEXT("Update Key Info");
 
 	// 激活即解析 + tick 持续刷新（Interval 走 UBTService 默认 0.5s，树上可按需调）
 	bNotifyBecomeRelevant = true;
 	bNotifyTick = true;
 
 	// 输出键限定类型：编辑器下拉只列对应类型键，防选错类型静默失效
-	TargetActorKey.AddObjectFilter(this, GET_MEMBER_NAME_CHECKED(UCBTService_UpdateTargetInfo, TargetActorKey), AActor::StaticClass());
-	TargetDistanceKey.AddFloatFilter(this, GET_MEMBER_NAME_CHECKED(UCBTService_UpdateTargetInfo, TargetDistanceKey));
-	TargetLocationKey.AddVectorFilter(this, GET_MEMBER_NAME_CHECKED(UCBTService_UpdateTargetInfo, TargetLocationKey));
+	TargetActorKey.AddObjectFilter(this, GET_MEMBER_NAME_CHECKED(UCBTService_UpdateKeyInfo, TargetActorKey), AActor::StaticClass());
+	TargetDistanceKey.AddFloatFilter(this, GET_MEMBER_NAME_CHECKED(UCBTService_UpdateKeyInfo, TargetDistanceKey));
+	TargetLocationKey.AddVectorFilter(this, GET_MEMBER_NAME_CHECKED(UCBTService_UpdateKeyInfo, TargetLocationKey));
+
+	HealthPercentKey.AddFloatFilter(this, GET_MEMBER_NAME_CHECKED(UCBTService_UpdateKeyInfo, HealthPercentKey));
+	HealthPercentKey.SelectedKeyName = CBTBlackboardKeys::HealthPercent;
+	HealthPercentKey.AllowNoneAsValue(true);
 }
 
-TArray<AActor*> UCBTService_UpdateTargetInfo::CollectViableTargets(AActor* QueryActor,
-                                                                  const bool bPerceptionFirst,
-                                                                  const bool bFallbackNearestPlayer)
+TArray<AActor*> UCBTService_UpdateKeyInfo::CollectViableTargets(AActor* QueryActor,
+                                                                const bool bPerceptionFirst,
+                                                                const bool bFallbackNearestPlayer)
 {
 	TArray<AActor*> Targets;
 	if (!QueryActor)
@@ -98,9 +104,9 @@ TArray<AActor*> UCBTService_UpdateTargetInfo::CollectViableTargets(AActor* Query
 	return Targets;
 }
 
-FVector UCBTService_UpdateTargetInfo::PickTargetStrikeLocation(AActor* QueryActor, const FVector& FromLocation,
-                                                               bool bPickNearest, float ScatterRadius,
-                                                               bool& bOutHasTarget)
+FVector UCBTService_UpdateKeyInfo::PickTargetStrikeLocation(AActor* QueryActor, const FVector& FromLocation,
+                                                            bool bPickNearest, float ScatterRadius,
+                                                            bool& bOutHasTarget)
 {
 	bOutHasTarget = false;
 
@@ -150,19 +156,19 @@ FVector UCBTService_UpdateTargetInfo::PickTargetStrikeLocation(AActor* QueryActo
 	return ResultLocation;
 }
 
-void UCBTService_UpdateTargetInfo::OnBecomeRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
+void UCBTService_UpdateKeyInfo::OnBecomeRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)
 {
 	Super::OnBecomeRelevant(OwnerComp, NodeMemory);
-	RefreshTargetInfo(OwnerComp);
+	RefreshKeyInfo(OwnerComp);
 }
 
-void UCBTService_UpdateTargetInfo::TickNode(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, float DeltaSeconds)
+void UCBTService_UpdateKeyInfo::TickNode(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, float DeltaSeconds)
 {
 	Super::TickNode(OwnerComp, NodeMemory, DeltaSeconds);
-	RefreshTargetInfo(OwnerComp);
+	RefreshKeyInfo(OwnerComp);
 }
 
-void UCBTService_UpdateTargetInfo::RefreshTargetInfo(UBehaviorTreeComponent& OwnerComp)
+void UCBTService_UpdateKeyInfo::RefreshKeyInfo(UBehaviorTreeComponent& OwnerComp)
 {
 	UBlackboardComponent* Blackboard = OwnerComp.GetBlackboardComponent();
 	AAIController* AIOwner = OwnerComp.GetAIOwner();
@@ -170,6 +176,25 @@ void UCBTService_UpdateTargetInfo::RefreshTargetInfo(UBehaviorTreeComponent& Own
 	if (!Blackboard || !ControlledPawn)
 	{
 		return;
+	}
+
+	// 更新自身血量百分比（即使当前无目标也同步更新；黑板未建此键时跳过）
+	if (HealthPercentKey.SelectedKeyName != NAME_None &&
+		Blackboard->GetKeyID(HealthPercentKey.SelectedKeyName) != FBlackboard::InvalidKey)
+	{
+		float HealthPct = 1.0f;
+		if (const ACBaseCharacter* SelfCharacter = Cast<ACBaseCharacter>(ControlledPawn))
+		{
+			if (const UCBaseAttributeSet* BaseAS = Cast<UCBaseAttributeSet>(SelfCharacter->GetAttributeSet()))
+			{
+				const float MaxHealth = BaseAS->GetMaxHealth();
+				if (MaxHealth > 0.0f)
+				{
+					HealthPct = FMath::Clamp(BaseAS->GetHealth() / MaxHealth, 0.0f, 1.0f);
+				}
+			}
+		}
+		Blackboard->SetValueAsFloat(HealthPercentKey.SelectedKeyName, HealthPct);
 	}
 
 	AActor* Target = nullptr;

@@ -95,6 +95,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Combat|Abilities")
 	void HeavyAttackEnd();
 
+	/**
+	 * 闪避触发（含闪避优先级覆盖攻击预输入 + 闪避短缓存）：
+	 * - 处于 Window.Cancel 内或非攻击/受击状态时，清空攻击预输入并立即激活闪避；
+	 * - 处于攻击/受击硬直的不可取消阶段时，立即清除已缓存的攻击预输入（闪避优先），
+	 *   并登记短时闪避缓存；若有效期内进入 Window.Cancel 或解除动作阻塞则自动补发闪避。
+	 */
 	UFUNCTION(BlueprintCallable, Category = "Combat|Abilities")
 	void DoDodge();
 

@@ -212,7 +212,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "WaveAttack|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
 	FName WarpTargetName = FName("CombatTarget");
 
-	/** 最大有效吸附距离 (锁定目标在此距离内才吸附到身前，超出则只突进至此距离) */
+	/** 最大有效吸附距离 (锁定目标在此距离内才吸附到身前，超出则取消位移吸附保持原生 Root Motion) */
 	UPROPERTY(EditDefaultsOnly, Category = "WaveAttack|MotionWarping", meta = (EditCondition = "bEnableCombatMotionWarping"))
 	float MaxWarpDistance = 250.0f;
 

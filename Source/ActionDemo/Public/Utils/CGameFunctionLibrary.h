@@ -160,7 +160,7 @@ public:
 	 * 动态计算并更新战斗 Motion Warping 目标（锁定吸附与朝向对齐）
 	 * @param Character 玩家角色
 	 * @param WarpTargetName 蒙太奇中配置的平移+旋转 Warp Target 名称 (默认为 "CombatTarget")
-	 * @param MaxWarpDistance 最大允许突进位移圈（超出则最大突进至此距离）
+	 * @param MaxWarpDistance 最大允许吸附圈（在此距离内吸附至身前，超出则移除目标保持原生 Root Motion）
 	 * @param TargetOffsetDistance 停在敌人身前的偏移距离 (防止贴脸穿模)
 	 */
 	UFUNCTION(BlueprintCallable, Category = "Combat|MotionWarping")

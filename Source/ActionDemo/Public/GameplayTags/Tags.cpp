@@ -195,6 +195,7 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Attacking,"CTags.Action.State.Attacking","Attacking Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HeavyAttacking,"CTags.Action.State.HeavyAttacking","HeavyAttacking Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(WaveAttacking,"CTags.Action.State.WaveAttacking","WaveAttacking Tag");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReacting,"CTags.Action.State.HitReacting","HitReacting Tag：受击硬直状态，期间阻断其他技能（仅 Window.Cancel 窗口内允许闪避取消后摇，GA_Dead/UCPoiseBreak 豁免）");
 		}
 	}
 

@@ -627,12 +627,15 @@ void ACPlayerCharacter::DashKeyReleased(const FInputActionValue& Value)
 	GetWorldTimerManager().ClearTimer(SprintTimerHandle);
 	bSprintPressed = false;
 	bSprintHoldQualified = false;
-	if (MyMovementComponent && !MyMovementComponent->IsSprinting()&&bCanDodge)
+	const bool bIsSprintingNow = MyMovementComponent ? MyMovementComponent->IsSprinting() : false;
+	if (MyMovementComponent && !bIsSprintingNow && bCanDodge)
 	{
 		DoDodge();
 	}
 	else
 	{
+		UE_LOG(LogTemp, Display, TEXT("[DODGE-DBG] DashKeyReleased skip DoDodge: sprinting=%d bCanDodge=%d moveComp=%d"),
+			bIsSprintingNow ? 1 : 0, bCanDodge ? 1 : 0, MyMovementComponent ? 1 : 0);
 		DoSprintEnd();
 	}
 }
@@ -640,12 +643,22 @@ void ACPlayerCharacter::DashKeyReleased(const FInputActionValue& Value)
 void ACPlayerCharacter::Locked()
 {
 	// 死亡后保留视角但禁止锁定交互
-	if (!GetAlive()) return;
+	if (!GetAlive())
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] Input Locked() fired but ALIVE=0, ignored"));
+		return;
+	}
 
 	if (LockedComp)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] Input Locked() fired: currentLocked=%d"),
+			LockedComp->GetLocked() ? 1 : 0);
 		const bool bNewLock = !LockedComp->GetLocked();
 		DoLocked(bNewLock);
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] Input Locked() fired but LockedComp is NULL"));
 	}
 }
 
@@ -796,10 +809,12 @@ void ACPlayerCharacter::DoSprintStart()
 	bSprintHoldQualified = true;
 	bCanDodge = false;
 
+	bool bSprintActivated = false;
 	if (GetAbilitySystemComponent())
 	{
-		GetAbilitySystemComponent()->TryActivateAbilitiesByTag(FGameplayTagContainer(CTags::Input::Sprint));
+		bSprintActivated = GetAbilitySystemComponent()->TryActivateAbilitiesByTag(FGameplayTagContainer(CTags::Input::Sprint));
 	}
+	UE_LOG(LogTemp, Display, TEXT("[DODGE-DBG] DoSprintStart timer fired: bCanDodge->0 sprintActivated=%d"), bSprintActivated ? 1 : 0);
 }
 
 void ACPlayerCharacter::DoSprintEnd()

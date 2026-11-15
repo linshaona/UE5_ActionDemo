@@ -100,17 +100,20 @@ void UCLockedTargetComponent::ValidateLockedTarget(float DeltaTime)
 {
 	AActor* Target = CurLockedTarget;
 	bool bTargetLost = !IsValid(Target);
+	const TCHAR* LostReason = TEXT("Invalid");
 
 	if (!bTargetLost)
 	{
 		// 1. 死亡：Dead 标签或血量已归零
 		bTargetLost = IsTargetDead(Target);
+		if (bTargetLost) LostReason = TEXT("Dead");
 
 		// 2. 超出锁定搜索半径
 		if (!bTargetLost)
 		{
 			const float Dist = FVector::Dist(OwnerCharacter->GetActorLocation(), Target->GetActorLocation());
 			bTargetLost = Dist > LockedSearchRadius;
+			if (bTargetLost) LostReason = TEXT("OutOfRange");
 		}
 
 		// 3. 被遮挡：相机到目标中心的可见性射线，判定口径与 GetValidTargetCandidates 的选目标遮挡检测一致
@@ -131,6 +134,7 @@ void UCLockedTargetComponent::ValidateLockedTarget(float DeltaTime)
 					// 打中目标本体或其附属物（武器等）仍算可见，打中其它物体才算被遮挡
 					AActor* HitActor = Hit.GetActor();
 					bTargetLost = HitActor && !HitActor->IsOwnedBy(Target);
+					if (bTargetLost) LostReason = TEXT("Occluded");
 				}
 			}
 		}
@@ -146,6 +150,8 @@ void UCLockedTargetComponent::ValidateLockedTarget(float DeltaTime)
 	LostTargetTime += DeltaTime;
 	if (LostTargetTime >= BreakLockDelay)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] Auto unlock: target=%s reason=%s"),
+			Target ? *Target->GetName() : TEXT("None"), LostReason);
 		LostTargetTime = 0.0f;
 		SetLockOn(false);
 	}
@@ -175,11 +181,16 @@ AActor* UCLockedTargetComponent::FindBestScreenTarget(AActor* OwningPlayer, floa
 	TArray<FTargetCandidate> Candidates = UCGameFunctionLibrary::GetValidTargetCandidates(OwningPlayer, SearchRadius);
 	if (Candidates.Num() == 0)
 	{
+		UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] FindBestScreenTarget: 0 valid candidates (radius=%.0f)"), SearchRadius);
 		return nullptr;
 	}
 
 	APlayerController* PC = ResolveOwningPlayerController(OwningPlayer);
-	if (PC == nullptr) return nullptr;
+	if (PC == nullptr)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] FindBestScreenTarget: PlayerController is NULL"));
+		return nullptr;
+	}
 
 	int32 ViewportWidth, ViewportHeight;
 	PC->GetViewportSize(ViewportWidth, ViewportHeight);
@@ -225,7 +236,8 @@ void UCLockedTargetComponent::SetLockOn(const bool Value)
 		// 如果没有找到目标，直接返回，不进入锁定状态
 		if (!NewTarget)
 		{
-			// UE_LOG(LogTemp, Display, TEXT("SetLockOn: No target found within radius %f"), LockedSearchRadius);
+			UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] SetLockOn(true): NO candidate (radius=%.0f, owner=%s)"),
+				LockedSearchRadius, *GetNameSafe(GetOwner()));
 			bIsLocked = false;
 			AActor* OldTarget = CurLockedTarget;
 			CurLockedTarget = nullptr;
@@ -249,6 +261,8 @@ void UCLockedTargetComponent::SetLockOn(const bool Value)
 	LostTargetTime = 0.0f;
 	PendingSwitchInput = FVector2D::ZeroVector;
 	bEnableCameraTracking = Value;
+	UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] SetLockOn(%d): target=%s"),
+		Value ? 1 : 0, NewTarget ? *NewTarget->GetName() : TEXT("None"));
 	OnLockStateChanged.Broadcast(bIsLocked);
 	if (OldTarget != CurLockedTarget)
 	{

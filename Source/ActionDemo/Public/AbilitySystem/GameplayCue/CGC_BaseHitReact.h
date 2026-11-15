@@ -49,4 +49,11 @@ protected:
 	 * @return true 表示已播放 (调用方跳过地面受击蒙太奇); false 表示未处理
 	 */
 	virtual bool PlayAirHitReact(ACharacter* TargetCharacter, FName DirectionSectionName) const;
+
+	/**
+	 * 播放受击蒙太奇并在非叠加模式下挂接 HitReacting 第 0 帧同步桥接
+	 * （消除 PlayAnimMontage 到首次 Mesh Tick / HitStop 解冻期间的无锁空窗）
+	 */
+	float PlayHitMontageWithBridge(ACharacter* TargetCharacter, UAnimMontage* MontageToPlay,
+	                               FName DirectionSectionName, bool bOverlayMode) const;
 };

@@ -2,7 +2,7 @@
 
 #include "Gameobjects/CWaitStrikeProjectile.h"
 
-#include "Enemy/BTService/CBTService_UpdateTargetInfo.h"
+#include "Enemy/BTService/CBTService_UpdateKeyInfo.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "Net/UnrealNetwork.h"
 
@@ -93,7 +93,7 @@ void ACWaitStrikeProjectile::LaunchStrike()
 	if (QueryActor)
 	{
 		bool bHasLockTarget = false;
-		StrikeTargetLocation = UCBTService_UpdateTargetInfo::PickTargetStrikeLocation(
+			StrikeTargetLocation = UCBTService_UpdateKeyInfo::PickTargetStrikeLocation(
 			QueryActor, StrikeTravelStart, /*bPickNearest=*/false, StrikeScatterRadius,
 			bHasLockTarget);
 		bHasStrikeTarget = bHasLockTarget;
@@ -157,7 +157,7 @@ void ACWaitStrikeProjectile::FaceNearestViableTarget()
 
 	// 共享抽取器最近规则，零散布=精确取目标位置
 	bool bHasFacingTarget = false;
-	const FVector FacingLocation = UCBTService_UpdateTargetInfo::PickTargetStrikeLocation(
+		const FVector FacingLocation = UCBTService_UpdateKeyInfo::PickTargetStrikeLocation(
 		SourceActor, GetActorLocation(), /*bPickNearest=*/true, /*ScatterRadius=*/0.0f,
 		bHasFacingTarget);
 	if (!bHasFacingTarget) return;

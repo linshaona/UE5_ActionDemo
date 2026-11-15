@@ -16,8 +16,8 @@ namespace CBTBlackboardKeys
 	/** Object：当前目标（感知写入，追击/攻击分支读） */
 	constexpr const TCHAR* Enemy = TEXT("Enemy");
 
-	/** Object：Boss 当前战斗目标（UpdateTargetInfo 写入） */
-	constexpr const TCHAR* TargetActor = TEXT("TargetActor");
+		/** Object：Boss 当前战斗目标（UpdateKeyInfo 写入） */
+		constexpr const TCHAR* TargetActor = TEXT("TargetActor");
 
 	/** Vector：巡逻随机落点（UCBTService_RandomLocation 写入，MoveTo 绑定） */
 	constexpr const TCHAR* Location = TEXT("Location");
@@ -32,6 +32,9 @@ namespace CBTBlackboardKeys
 	 *  走位分支 MoveTo 绑定。勿用巡逻 Location 键复用——语义不同） */
 	constexpr const TCHAR* MoveToPos = TEXT("MoveToPos");
 
-	/** Bool：Boss 对峙状态标记（true=对峙横移中；CBTTask_SetBlackboardBool 写入，CBTService_StandoffExit 超时/贴身清零） */
-	constexpr const TCHAR* IsStandoff = TEXT("IsStandoff");
-}
+		/** Bool：Boss 对峙状态标记（true=对峙横移中；CBTTask_SetBlackboardBool 写入，CBTService_StandoffExit 超时/贴身清零） */
+		constexpr const TCHAR* IsStandoff = TEXT("IsStandoff");
+
+		/** Float：Boss 自身当前血量百分比（0.0 ~ 1.0，UpdateKeyInfo 写入，血量阶段切换/招式门控用） */
+		constexpr const TCHAR* HealthPercent = TEXT("HealthPercent");
+	}

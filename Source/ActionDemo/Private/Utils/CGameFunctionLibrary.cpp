@@ -186,6 +186,10 @@ TArray<FTargetCandidate> UCGameFunctionLibrary::GetValidTargetCandidates(AActor*
 		}
 	}
 
+	// LOCK-DBG：候选漏斗计数——overlap 命中数 vs 最终通过（Enemy 标签 + 屏幕内 + 可见）的数量
+	UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] Candidates: overlap=%d -> valid=%d (radius=%.0f, pvp=%d)"),
+		Overlaps.Num(), Candidates.Num(), SearchRadius, bPvPLockOn ? 1 : 0);
+
 	return Candidates;
 }
 
@@ -467,20 +471,25 @@ void UCGameFunctionLibrary::HandleLockedWarpTarget(
 	const FVector DirToEnemy = (EnemyLoc - CharLoc).GetSafeNormal2D();
 	const FRotator TargetRotation = DirToEnemy.Rotation();
 
-	// 锁定状态下：CombatTarget 负责吸附与对齐朝向
+	// 锁定状态下：仅在 MaxWarpDistance 内启用位移吸附；超距则移除 WarpTarget，保留原生 Root Motion（转向由蒙太奇 ANS_RotateCharacter 接管）
 	if (Dist2D <= MaxWarpDistance)
 	{
-		const FVector DirToChar = (CharLoc - EnemyLoc).GetSafeNormal2D();
-		FVector TargetLocation = EnemyLoc + DirToChar * TargetOffsetDistance;
-		TargetLocation.Z = CharLoc.Z;
-		MWComp->AddOrUpdateWarpTargetFromLocationAndRotation(WarpTargetName, TargetLocation, TargetRotation);
+		// 已贴脸（Dist2D <= TargetOffsetDistance）：不往回算身前落点，保持当前位置仅对齐朝向，避免往后倒拽
+		if (Dist2D <= TargetOffsetDistance)
+		{
+			MWComp->AddOrUpdateWarpTargetFromLocationAndRotation(WarpTargetName, CharLoc, TargetRotation);
+		}
+		else
+		{
+			const FVector DirToChar = (CharLoc - EnemyLoc).GetSafeNormal2D();
+			FVector TargetLocation = EnemyLoc + DirToChar * TargetOffsetDistance;
+			TargetLocation.Z = CharLoc.Z;
+			MWComp->AddOrUpdateWarpTargetFromLocationAndRotation(WarpTargetName, TargetLocation, TargetRotation);
+		}
 	}
 	else
 	{
-		// 超出最大突进圈，沿朝向突进最大允许距离
-		FVector TargetLocation = CharLoc + DirToEnemy * MaxWarpDistance;
-		TargetLocation.Z = CharLoc.Z;
-		MWComp->AddOrUpdateWarpTargetFromLocationAndRotation(WarpTargetName, TargetLocation, TargetRotation);
+		MWComp->RemoveWarpTarget(WarpTargetName);
 	}
 }
 

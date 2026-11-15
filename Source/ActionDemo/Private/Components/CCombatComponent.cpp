@@ -11,7 +11,297 @@
 #include "GameplayTags/Tags.h"
 #include "Utils/CGameFunctionLibrary.h"
 #include "AbilitySystem/Abilities/Player/CWaveAttack.h"
+#include "AbilitySystem/CPlayerAttributeSet.h"
 #include "Net/UnrealNetwork.h"
+#include "Engine/World.h"
+#include "TimerManager.h"
+
+namespace
+{
+	/** 闪避短缓存有效期（秒）：覆盖取消窗口开启前的短提前按键，避免过久后产生延迟误滚 */
+	constexpr float GDodgeBufferDuration = 0.35f;
+
+	struct FDodgeBufferState
+	{
+		bool bBuffered = false;
+		bool bConsumeScheduled = false;
+		FTimerHandle ExpireTimerHandle;
+		TWeakObjectPtr<UAbilitySystemComponent> BoundASC;
+		FDelegateHandle CancelWindowHandle;
+		FDelegateHandle AttackingHandle;
+		FDelegateHandle WaveAttackingHandle;
+		FDelegateHandle HeavyAttackingHandle;
+		FDelegateHandle HitReactingHandle;
+		FDelegateHandle DeadHandle;
+		FDelegateHandle KnockdownHandle;
+		FDelegateHandle AwaitBattleHandle;
+	};
+
+	TMap<TWeakObjectPtr<UCCombatComponent>, FDodgeBufferState> GDodgeBufferStates;
+
+	void UnbindDodgeBufferTagListeners(FDodgeBufferState& State)
+	{
+		if (UAbilitySystemComponent* OldASC = State.BoundASC.Get())
+		{
+			auto Unreg = [OldASC](const FGameplayTag& Tag, FDelegateHandle& Handle)
+			{
+				if (Handle.IsValid())
+				{
+					OldASC->RegisterGameplayTagEvent(Tag, EGameplayTagEventType::NewOrRemoved).Remove(Handle);
+					Handle.Reset();
+				}
+			};
+			Unreg(CTags::Window::Cancel, State.CancelWindowHandle);
+			Unreg(CTags::Action::State::Attacking, State.AttackingHandle);
+			Unreg(CTags::Action::State::WaveAttacking, State.WaveAttackingHandle);
+			Unreg(CTags::Action::State::HeavyAttacking, State.HeavyAttackingHandle);
+			Unreg(CTags::Action::State::HitReacting, State.HitReactingHandle);
+			Unreg(CTags::Status::Dead, State.DeadHandle);
+			Unreg(CTags::Abilities::State::Knockdown, State.KnockdownHandle);
+			Unreg(CTags::Status::AwaitBattle, State.AwaitBattleHandle);
+		}
+		State.BoundASC.Reset();
+	}
+
+	void PruneInvalidDodgeBufferStates()
+	{
+		for (auto It = GDodgeBufferStates.CreateIterator(); It; ++It)
+		{
+			if (!It.Key().IsValid())
+			{
+				UnbindDodgeBufferTagListeners(It.Value());
+				It.RemoveCurrent();
+			}
+		}
+	}
+
+	bool IsDodgeBlockedNow(const UAbilitySystemComponent* ASC)
+	{
+		if (!ASC)
+		{
+			return false;
+		}
+		const bool bIsAttacking = ASC->HasMatchingGameplayTag(CTags::Action::State::Attacking)
+			|| ASC->HasMatchingGameplayTag(CTags::Action::State::WaveAttacking)
+			|| ASC->HasMatchingGameplayTag(CTags::Action::State::HeavyAttacking);
+		const bool bIsHitReacting = ASC->HasMatchingGameplayTag(CTags::Action::State::HitReacting);
+		return (bIsAttacking || bIsHitReacting) && !ASC->HasMatchingGameplayTag(CTags::Window::Cancel);
+	}
+
+	bool IsDodgeHardDisabledNow(const UAbilitySystemComponent* ASC)
+	{
+		if (!ASC)
+		{
+			return true;
+		}
+		return ASC->HasMatchingGameplayTag(CTags::Status::Dead)
+			|| ASC->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown)
+			|| ASC->HasMatchingGameplayTag(CTags::Status::AwaitBattle);
+	}
+
+	void ClearBufferedDodge(UCCombatComponent* CombatComp)
+	{
+		if (!CombatComp)
+		{
+			return;
+		}
+		if (FDodgeBufferState* State = GDodgeBufferStates.Find(CombatComp))
+		{
+			State->bBuffered = false;
+			State->bConsumeScheduled = false;
+			if (const UWorld* World = CombatComp->GetWorld())
+			{
+				World->GetTimerManager().ClearTimer(State->ExpireTimerHandle);
+			}
+			State->ExpireTimerHandle.Invalidate();
+		}
+	}
+
+	bool IsDodgeBuffered(const UCCombatComponent* CombatComp)
+	{
+		if (!CombatComp)
+		{
+			return false;
+		}
+		if (const FDodgeBufferState* State = GDodgeBufferStates.Find(const_cast<UCCombatComponent*>(CombatComp)))
+		{
+			if (!State->bBuffered)
+			{
+				return false;
+			}
+			if (State->bConsumeScheduled)
+			{
+				return true;
+			}
+			const UWorld* World = CombatComp->GetWorld();
+			return World && World->GetTimerManager().IsTimerActive(State->ExpireTimerHandle);
+		}
+		return false;
+	}
+
+	void TryConsumeBufferedDodge(UCCombatComponent* CombatComp)
+	{
+		if (!IsValid(CombatComp))
+		{
+			return;
+		}
+
+		FDodgeBufferState* State = GDodgeBufferStates.Find(CombatComp);
+		if (!State || !State->bBuffered)
+		{
+			return;
+		}
+		State->bConsumeScheduled = false;
+
+		UAbilitySystemComponent* ASC = CombatComp->GetAbilitySystemComponent();
+		if (IsDodgeHardDisabledNow(ASC))
+		{
+			UE_LOG(LogTemp, Display, TEXT("[DODGE-DBG] BufferedDodge dropped: hardDisabled"));
+			ClearBufferedDodge(CombatComp);
+			return;
+		}
+
+		if (IsDodgeBlockedNow(ASC))
+		{
+			// 回到阻塞态且原过期计时已走完则放弃，否则继续等待窗口
+			const UWorld* World = CombatComp->GetWorld();
+			if (!World || !World->GetTimerManager().IsTimerActive(State->ExpireTimerHandle))
+			{
+				UE_LOG(LogTemp, Display, TEXT("[DODGE-DBG] BufferedDodge expired while blocked"));
+				ClearBufferedDodge(CombatComp);
+			}
+			return;
+		}
+
+		UE_LOG(LogTemp, Display, TEXT("[DODGE-DBG] BufferedDodge consuming -> DoDodge"));
+		ClearBufferedDodge(CombatComp);
+		CombatComp->DoDodge();
+	}
+
+	void ScheduleTryConsumeBufferedDodge(UCCombatComponent* CombatComp)
+	{
+		if (!IsValid(CombatComp) || !IsDodgeBuffered(CombatComp))
+		{
+			return;
+		}
+
+		FDodgeBufferState* State = GDodgeBufferStates.Find(CombatComp);
+		UWorld* World = CombatComp->GetWorld();
+		if (!State || !World || State->bConsumeScheduled)
+		{
+			return;
+		}
+
+		// 切到下一帧执行，避免在 AnimInstance::TriggerAnimNotifies / AddLooseGameplayTags 回调栈内直接 Montage_Stop/Play
+		State->bConsumeScheduled = true;
+		World->GetTimerManager().SetTimerForNextTick(FTimerDelegate::CreateWeakLambda(CombatComp, [CombatComp]()
+		{
+			TryConsumeBufferedDodge(CombatComp);
+		}));
+	}
+
+	void EnsureDodgeBufferTagListenersBound(UCCombatComponent* CombatComp, UAbilitySystemComponent* ASC)
+	{
+		if (!IsValid(CombatComp) || !IsValid(ASC))
+		{
+			return;
+		}
+
+		PruneInvalidDodgeBufferStates();
+		FDodgeBufferState& State = GDodgeBufferStates.FindOrAdd(CombatComp);
+		if (State.BoundASC.Get() == ASC)
+		{
+			return;
+		}
+
+		UnbindDodgeBufferTagListeners(State);
+		State.BoundASC = ASC;
+
+		auto OnAllowCheckTagChanged = [WeakComp = TWeakObjectPtr<UCCombatComponent>(CombatComp)](const FGameplayTag /*Tag*/, int32 /*NewCount*/)
+		{
+			if (UCCombatComponent* Comp = WeakComp.Get())
+			{
+				if (IsDodgeBuffered(Comp) && !IsDodgeBlockedNow(Comp->GetAbilitySystemComponent()))
+				{
+					ScheduleTryConsumeBufferedDodge(Comp);
+				}
+			}
+		};
+
+		auto OnHardClearTagChanged = [WeakComp = TWeakObjectPtr<UCCombatComponent>(CombatComp)](const FGameplayTag Tag, int32 NewCount)
+		{
+			if (NewCount > 0)
+			{
+				if (UCCombatComponent* Comp = WeakComp.Get())
+				{
+					if (IsDodgeBuffered(Comp))
+					{
+						UE_LOG(LogTemp, Display, TEXT("[DODGE-DBG] BufferedDodge cleared by tag [%s]"), *Tag.ToString());
+					}
+					ClearBufferedDodge(Comp);
+				}
+			}
+			else
+			{
+				if (UCCombatComponent* Comp = WeakComp.Get())
+				{
+					if (IsDodgeBuffered(Comp) && !IsDodgeBlockedNow(Comp->GetAbilitySystemComponent()))
+					{
+						ScheduleTryConsumeBufferedDodge(Comp);
+					}
+				}
+			}
+		};
+
+		State.CancelWindowHandle = ASC->RegisterGameplayTagEvent(CTags::Window::Cancel, EGameplayTagEventType::NewOrRemoved).AddWeakLambda(CombatComp, OnAllowCheckTagChanged);
+		State.AttackingHandle = ASC->RegisterGameplayTagEvent(CTags::Action::State::Attacking, EGameplayTagEventType::NewOrRemoved).AddWeakLambda(CombatComp, OnAllowCheckTagChanged);
+		State.WaveAttackingHandle = ASC->RegisterGameplayTagEvent(CTags::Action::State::WaveAttacking, EGameplayTagEventType::NewOrRemoved).AddWeakLambda(CombatComp, OnAllowCheckTagChanged);
+		State.HeavyAttackingHandle = ASC->RegisterGameplayTagEvent(CTags::Action::State::HeavyAttacking, EGameplayTagEventType::NewOrRemoved).AddWeakLambda(CombatComp, OnAllowCheckTagChanged);
+
+		// 新受击（0 -> 1）或进入死亡/倒地/待战立即作废旧闪避缓存；受击硬直自然结束（1 -> 0）则尝试补发
+		State.HitReactingHandle = ASC->RegisterGameplayTagEvent(CTags::Action::State::HitReacting, EGameplayTagEventType::NewOrRemoved).AddWeakLambda(CombatComp, OnHardClearTagChanged);
+		State.DeadHandle = ASC->RegisterGameplayTagEvent(CTags::Status::Dead, EGameplayTagEventType::NewOrRemoved).AddWeakLambda(CombatComp, OnHardClearTagChanged);
+		State.KnockdownHandle = ASC->RegisterGameplayTagEvent(CTags::Abilities::State::Knockdown, EGameplayTagEventType::NewOrRemoved).AddWeakLambda(CombatComp, OnHardClearTagChanged);
+		State.AwaitBattleHandle = ASC->RegisterGameplayTagEvent(CTags::Status::AwaitBattle, EGameplayTagEventType::NewOrRemoved).AddWeakLambda(CombatComp, OnHardClearTagChanged);
+	}
+
+	void BufferDodgeInput(UCCombatComponent* CombatComp, UAbilitySystemComponent* ASC)
+	{
+		if (!IsValid(CombatComp) || !IsValid(ASC) || IsDodgeHardDisabledNow(ASC))
+		{
+			return;
+		}
+
+		UWorld* World = CombatComp->GetWorld();
+		if (!World)
+		{
+			return;
+		}
+
+		EnsureDodgeBufferTagListenersBound(CombatComp, ASC);
+		FDodgeBufferState& State = GDodgeBufferStates.FindOrAdd(CombatComp);
+		State.bBuffered = true;
+		State.bConsumeScheduled = false;
+
+		World->GetTimerManager().SetTimer(
+			State.ExpireTimerHandle,
+			FTimerDelegate::CreateWeakLambda(CombatComp, [CombatComp]()
+			{
+				if (FDodgeBufferState* CurState = GDodgeBufferStates.Find(CombatComp))
+				{
+					// 若本帧已挂起 NextTick 消费，由 TryConsumeBufferedDodge 统一收尾，避免竞态误清
+					if (!CurState->bConsumeScheduled)
+					{
+						UE_LOG(LogTemp, Display, TEXT("[DODGE-DBG] BufferedDodge expired (%.2fs timeout)"), GDodgeBufferDuration);
+						ClearBufferedDodge(CombatComp);
+					}
+				}
+			}),
+			GDodgeBufferDuration,
+			false
+		);
+	}
+}
 
 // Sets default values for this component's properties
 UCCombatComponent::UCCombatComponent()
@@ -154,6 +444,12 @@ void UCCombatComponent::NormalAttack()
 		return;
 	}
 
+	// 闪避短缓存有效期内禁止攻击输入覆盖或抢先触发
+	if (IsDodgeBuffered(this))
+	{
+		return;
+	}
+
 	// 1. 动态决议当前形态的攻击 Tag（下落/冲刺/地面普攻）
 	FGameplayTag AtkTag = CTags::Input::NormalAttack;
 	const ACharacter* OwnerChar = Cast<ACharacter>(GetOwner());
@@ -203,7 +499,7 @@ void UCCombatComponent::NormalAttack()
 void UCCombatComponent::HeavyAttack()
 {
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
-	if (!ASC) return;
+	if (!ASC || IsDodgeBuffered(this)) return;
 	FGameplayTagContainer AtkTags(CTags::Input::HeavyAttack);
 	ASC->TryActivateAbilitiesByTag(AtkTags);
 }
@@ -253,25 +549,60 @@ void UCCombatComponent::DoDodge()
 		return;
 	}
 
-	// 取消窗口闸门：攻击进行中（普攻/重击/剑气连段）仅当攻击蒙太奇处于取消窗口
-	//（UCancelWindow ANS 赋予的 Window.Cancel 标签）时，闪避才能取消当前攻击；
-	// 窗口外的闪避输入直接忽略——不激活闪避、不消费预输入、不影响攻击状态
-	const bool bIsAttacking = ASC->HasMatchingGameplayTag(CTags::Action::State::Attacking)
-		|| ASC->HasMatchingGameplayTag(CTags::Action::State::WaveAttacking)
-		|| ASC->HasMatchingGameplayTag(CTags::Action::State::HeavyAttacking);
-	if (bIsAttacking && !ASC->HasMatchingGameplayTag(CTags::Window::Cancel))
+	// 闪避优先级高于攻击预输入：无论是否在取消窗口内，只要触发了闪避请求都先清掉已缓存的攻击预输入，
+	// 防止攻击窗口关闭时依然按旧预输入打出下一刀而继续锁死闪避
+	ClearPreInput();
+	bHasBufferedWaveAttack = false;
+
+	// 取消窗口闸门：攻击进行中（普攻/重击/剑气连段）或受击硬直中（HitReacting）
+	// 仅当处于 Window.Cancel 才立即取消当前动作；窗口外登记短时闪避缓存，等窗口开启或动作结束自动补发
+	if (IsDodgeBlockedNow(ASC))
 	{
-		UE_LOG(LogTemp, Verbose, TEXT("[%s] DoDodge ignored: attacking & outside cancel window"), *GetNameSafe(GetOwner()));
+		BufferDodgeInput(this, ASC);
+		UE_LOG(LogTemp, Display, TEXT("[DODGE-DBG] DoDodge BUFFERED: atk=%d wave=%d heavy=%d hit=%d winCancel=%d dodging=%d"),
+			ASC->GetTagCount(CTags::Action::State::Attacking),
+			ASC->GetTagCount(CTags::Action::State::WaveAttacking),
+			ASC->GetTagCount(CTags::Action::State::HeavyAttacking),
+			ASC->GetTagCount(CTags::Action::State::HitReacting),
+			ASC->GetTagCount(CTags::Window::Cancel),
+			ASC->GetTagCount(CTags::Action::State::Dodging));
 		return;
 	}
 
-	// 闪避时清空预输入，避免闪避后继续触发之前的攻击预输入
-	ClearPreInput();
-	bHasBufferedWaveAttack = false;
+	ClearBufferedDodge(this);
 	bInWaveComboWindow = false;
 
 	FGameplayTagContainer DodgeTags(CTags::Input::Dodge);
-	ASC->TryActivateAbilitiesByTag(DodgeTags);
+	const bool bActivated = ASC->TryActivateAbilitiesByTag(DodgeTags);
+	if (!bActivated)
+	{
+		bool bFoundStamina = false;
+		const float Stamina = ASC->GetGameplayAttributeValue(UCPlayerAttributeSet::GetStaminaAttribute(), bFoundStamina);
+		FString ActiveAbilitiesStr;
+		for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
+		{
+			if (Spec.IsActive())
+			{
+				ActiveAbilitiesStr += GetNameSafe(Spec.Ability) + TEXT(" ");
+			}
+		}
+		UE_LOG(LogTemp, Warning, TEXT("[DODGE-DBG] TryActivate Dodge FAILED: stamina=%.1f(found=%d) winCancel=%d atk=%d hit=%d dodge=%d fall=%d active=[%s] owned=[%s]"),
+			Stamina, bFoundStamina ? 1 : 0,
+			ASC->GetTagCount(CTags::Window::Cancel),
+			ASC->GetTagCount(CTags::Action::State::Attacking),
+			ASC->GetTagCount(CTags::Action::State::HitReacting),
+			ASC->GetTagCount(CTags::Action::State::Dodging),
+			ASC->GetTagCount(CTags::Action::State::Falling),
+			*ActiveAbilitiesStr,
+			*ASC->GetOwnedGameplayTags().ToStringSimple());
+	}
+	else
+	{
+		UE_LOG(LogTemp, Display, TEXT("[DODGE-DBG] TryActivate Dodge OK: winCancel=%d atk=%d hit=%d"),
+			ASC->GetTagCount(CTags::Window::Cancel),
+			ASC->GetTagCount(CTags::Action::State::Attacking),
+			ASC->GetTagCount(CTags::Action::State::HitReacting));
+	}
 }
 
 bool UCCombatComponent::TryMoveCancelAttack()
@@ -320,6 +651,12 @@ void UCCombatComponent::OnWaveAttackInput()
 		return;
 	}
 
+	// 闪避短缓存有效期内禁止剑气输入覆盖或抢先触发
+	if (IsDodgeBuffered(this))
+	{
+		return;
+	}
+
 	// 1. 如果当前正处于连段窗口中，立即直接触发下一段攻击
 	if (bInWaveComboWindow)
 	{
@@ -356,15 +693,14 @@ void UCCombatComponent::TriggerWaveAttack()
 	UAbilitySystemComponent* ASC = GetAbilitySystemComponent();
 	if (!ASC) return;
 
-	// 触发新一段攻击时，清理连段保留倒计时，避免攻击中途重置 ComboIndex
-	ClearWaveComboKeepTimer();
-
-	// 清理预输入标志
+	// 触发新一段攻击时清理连段保留倒计时：若在受击硬直/冷却/耗蓝不足期间被拦截，
+	// 不提前清掉保留倒计时，以免 WaveComboIndex 悬空不归零
 	bHasBufferedWaveAttack = false;
 
 	// 关键：如果 WaveAttack GA 已经处于激活状态（正在播放某段攻击），向其发送 GameplayEvent 触发原 GA 内的 Section 跳转！
 	if (ASC->HasMatchingGameplayTag(CTags::Action::State::WaveAttacking))
 	{
+		ClearWaveComboKeepTimer();
 		UE_LOG(LogTemp, Warning, TEXT("[%s] TriggerWaveAttack: GA active, sending HandleGameplayEvent (InWindow=%d, ComboIdx=%d)"), *GetNameSafe(GetOwner()), bInWaveComboWindow, WaveComboIndex);
 		FGameplayEventData Payload;
 		Payload.Instigator = GetOwner();
@@ -377,7 +713,10 @@ void UCCombatComponent::TriggerWaveAttack()
 	UE_LOG(LogTemp, Warning, TEXT("[%s] TriggerWaveAttack: GA not active, TryActivateAbilitiesByTag (InWindow=%d, ComboIdx=%d)"), *GetNameSafe(GetOwner()), bInWaveComboWindow, WaveComboIndex);
 	FGameplayTagContainer TagContainer;
 	TagContainer.AddTag(CTags::Input::WaveAttack);
-	ASC->TryActivateAbilitiesByTag(TagContainer);
+	if (ASC->TryActivateAbilitiesByTag(TagContainer))
+	{
+		ClearWaveComboKeepTimer();
+	}
 }
 
 void UCCombatComponent::AdvanceWaveComboIndex()

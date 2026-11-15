@@ -5,6 +5,7 @@
 
 #include "AIController.h"
 #include "AbilitySystemComponent.h"
+#include "AbilitySystem/Abilities/CPoiseBreak.h"
 #include "GameplayAbilities/Private/Tests/GameplayCueTests.h"
 #include "Utils/UCustomDefinition.h"
 #include "Components/CCombatComponent.h"
@@ -50,16 +51,59 @@ bool UCBaseAbility::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, 
 	//   拦则死亡逻辑整体失效（卡击飞态、无布娃娃、复活异常）
 	// - BossIntro 闸：入场 CG 演出期拒绝敌我非死亡技能（环境冻结；GA_Dead 同样豁免）
 	if (ActorInfo && ActorInfo->AbilitySystemComponent.IsValid()
-		&& !GetAssetTags().HasTagExact(CTags::Status::Dead)
-		&& (ActorInfo->AbilitySystemComponent->HasMatchingGameplayTag(CTags::Status::Dead)
-			|| ActorInfo->AbilitySystemComponent->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown)
-			|| ActorInfo->AbilitySystemComponent->HasMatchingGameplayTag(CTags::Status::AwaitBattle)
-			|| IsBossIntroPhase(ActorInfo)))
+		&& !GetAssetTags().HasTagExact(CTags::Status::Dead))
 	{
-		return false;
+		const bool bIsDodgeAbility = GetAssetTags().HasTagExact(CTags::Input::Dodge);
+		const UAbilitySystemComponent* ASC = ActorInfo->AbilitySystemComponent.Get();
+		if (ASC->HasMatchingGameplayTag(CTags::Status::Dead)
+			|| ASC->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown)
+			|| ASC->HasMatchingGameplayTag(CTags::Status::AwaitBattle)
+			|| IsBossIntroPhase(ActorInfo))
+		{
+			if (bIsDodgeAbility)
+			{
+				UE_LOG(LogTemp, Display, TEXT("[DODGE-DBG] CanActivateAbility FALSE: dead=%d kd=%d await=%d intro=%d"),
+					ASC->HasMatchingGameplayTag(CTags::Status::Dead) ? 1 : 0,
+					ASC->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown) ? 1 : 0,
+					ASC->HasMatchingGameplayTag(CTags::Status::AwaitBattle) ? 1 : 0,
+					IsBossIntroPhase(ActorInfo) ? 1 : 0);
+			}
+			return false;
+		}
+
+		// 受击硬直闸门：持有 Action.State.HitReacting 期间禁止激活主动技能（避免连段被打断瞬间
+		// 下一击立刻激活顶掉受击动作）；破韧倒地(UCPoiseBreak)豁免，且受击取消窗口
+		// (Window.Cancel) 内仅放行闪避(Input.Dodge)取消受击后摇
+		if (ASC->HasMatchingGameplayTag(CTags::Action::State::HitReacting) && !IsA<UCPoiseBreak>())
+		{
+			const bool bDodgeInCancelWindow = bIsDodgeAbility
+				&& ASC->HasMatchingGameplayTag(CTags::Window::Cancel);
+			if (!bDodgeInCancelWindow)
+			{
+				if (bIsDodgeAbility)
+				{
+					UE_LOG(LogTemp, Display, TEXT("[DODGE-DBG] CanActivateAbility FALSE: hitReact=%d winCancel=%d"),
+						ASC->GetTagCount(CTags::Action::State::HitReacting),
+						ASC->GetTagCount(CTags::Window::Cancel));
+				}
+				return false;
+			}
+		}
 	}
 
-	return Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags);
+	const bool bSuperAllow = Super::CanActivateAbility(Handle, ActorInfo, SourceTags, TargetTags, OptionalRelevantTags);
+	if (!bSuperAllow && GetAssetTags().HasTagExact(CTags::Input::Dodge))
+	{
+		FString FailTagsStr;
+		if (OptionalRelevantTags && !OptionalRelevantTags->IsEmpty())
+		{
+			FailTagsStr = OptionalRelevantTags->ToStringSimple();
+		}
+		const UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
+		UE_LOG(LogTemp, Display, TEXT("[DODGE-DBG] Super::CanActivateAbility FALSE: failTags=[%s] owned=[%s]"),
+			*FailTagsStr, ASC ? *ASC->GetOwnedGameplayTags().ToStringSimple() : TEXT("null"));
+	}
+	return bSuperAllow;
 }
 
 void UCBaseAbility::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
