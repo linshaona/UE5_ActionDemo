@@ -1,4 +1,4 @@
-﻿// make by linshao
+// make by linshao
 
 
 #include "AbilitySystem/CBaseAttributeSet.h"
@@ -52,9 +52,17 @@ void UCBaseAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectM
 		OnAttributeSetInitialized.Broadcast();
 	}
 
-	// 血量变化：钳制非负，并在服务端做权威死亡判定
+	// 血量变化：钳制非负（含 BaseValue 收口），并在服务端做权威死亡判定
 	if (Data.EvaluatedData.Attribute == GetHealthAttribute())
 	{
+		// BaseValue 收口：Instant GE（喝药回血等）直接改 Base，满血喝药的溢出量会"存进银行"
+		//（Base=Max+溢出，显示钳满）→ 之后第一次受伤 GE 先吃银行=白挨一打。按官方模式对 Base 二次钳制
+		const float EffectiveMax = (GetMaxHealth() > 0.0f) ? GetMaxHealth() : GetHealth();
+		if (GetHealth() > EffectiveMax)
+		{
+			SetHealth(EffectiveMax);
+		}
+
 		if (GetHealth() < 0.0f)
 		{
 			SetHealth(0.0f);

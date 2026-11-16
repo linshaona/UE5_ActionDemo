@@ -1,4 +1,4 @@
-﻿// make by linshao
+// make by linshao
 
 #include "AbilitySystem/CPlayerAttributeSet.h"
 #include "GameplayEffectExtension.h"
@@ -44,6 +44,17 @@ void UCPlayerAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribut
 void UCPlayerAttributeSet::PostGameplayEffectExecute(const FGameplayEffectModCallbackData& Data)
 {
 	Super::PostGameplayEffectExecute(Data);
+
+	// Mana 收口（含 BaseValue）：Instant GE（喝药回蓝等）无论 ModifierOp 是 AddBase 还是 Additive
+	// 都直接改 BaseValue——PreAttributeChange 只钳得住 CurrentValue 显示快照，Base 里的溢出量
+	// 会"存进银行"：满蓝喝药 +30 → Base=80（显示钳 50）→ 之后扣蓝 GE 先吃银行（首招免蓝）。
+	// 这里按官方模式对 Base 二次钳制，满蓝喝药的溢出量真正丢弃。
+	// 注意：只拦截 GE 路径（本回调仅 GE 触发）；SetNumericAttributeBase 直改（Boss 血量缩放等）不经此处
+	if (Data.EvaluatedData.Attribute == GetManaAttribute())
+	{
+		const float EffectiveMax = (GetMaxMana() > 0.0f) ? GetMaxMana() : 100.0f;
+		SetMana(FMath::Clamp(GetMana(), 0.0f, EffectiveMax));
+	}
 
 	if (Data.EvaluatedData.Attribute == GetStaminaAttribute())
 	{

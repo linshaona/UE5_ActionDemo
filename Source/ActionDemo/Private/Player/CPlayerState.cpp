@@ -1,4 +1,4 @@
-﻿// make by linshao
+// make by linshao
 
 
 #include "Player/CPlayerState.h"
@@ -7,6 +7,7 @@
 #include "AbilitySystem/CAbilitySystemComponent.h"
 #include "AbilitySystem/CBaseAttributeSet.h"
 #include "AbilitySystem/CPlayerAttributeSet.h"
+#include "AbilitySystem/Abilities/Player/CDrinkPotionAbility.h"
 #include "GameplayTags/Tags.h"
 #include "Net/UnrealNetwork.h"
 
@@ -94,6 +95,19 @@ bool ACPlayerState::ConsumeManaPotion()
 	}
 	SetManaPotionCount(ManaPotionCount - 1);
 	return true;
+}
+
+bool ACPlayerState::ConsumePotion(const EPotionType Type)
+{
+	switch (Type)
+	{
+	case EPotionType::HP:
+		return ConsumeHpPotion();
+	case EPotionType::BP:
+		return ConsumeManaPotion();
+	default:
+		return false;
+	}
 }
 
 void ACPlayerState::RefillPotions()

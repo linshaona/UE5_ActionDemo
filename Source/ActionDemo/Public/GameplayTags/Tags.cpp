@@ -9,6 +9,7 @@ namespace CTags
 		UE_DEFINE_GAMEPLAY_TAG_COMMENT(Dead,"CTags.Status.Dead","Dead Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(AwaitBattle,"CTags.Status.AwaitBattle","Await Battle Tag (pre-placed region enemy: AI / ability / damage are frozen until combat starts)");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(HitReactOverlay,"CTags.Status.HitReactOverlay","HitReact Overlay Flag (伤害库随受击 Cue 下发的叠加标记：受击 Cue 用 Montage_Play(bStopAllMontages=false) 播受击蒙太奇——PlayAnimMontage 默认全停所有蒙太奇会把攻击蒙太奇顶掉令攻击 GA 被动终止，槽位无关)");
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Drinking,"CTags.Status.Drinking","Drinking Potion Tag：喝药 GA 激活期间持有，互斥闸（连按/换键连喝拒绝再激活）");
 	}
 
 	namespace Abilities
@@ -221,6 +222,11 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Blast,"CTags.Event.Combat.Blast","Boss Blast Impact Frame Event Tag");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(PoiseBreak,"CTags.Event.Combat.PoiseBreak","Poise Break Event: dispatched by the attribute set when Poise is driven to 0 by a damage GE; GA_PoiseBreak activates via AbilityTriggers");
 		}
+
+		namespace Potion
+		{
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(Apply,"CTags.Event.Potion.Apply","Potion Apply Event Tag：喝药蒙太奇生效帧（仰头吞咽）由 UCNotify_SendGameplayEvent 发出，喝药 GA 监听后在服务器结算扣库存+施加回复 GE（被打断则事件不发=不扣药不加血）");
+		}
 	}
 
 	namespace Data
@@ -278,6 +284,9 @@ namespace CTags
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockdownEnemyArea1Boss, "GameplayCue.Combat.Knockdown.Enemy.Area1.Boss", "Poise Break Knockdown cue for Area1 boss characters");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(KnockdownEnemyArea2Boss, "GameplayCue.Combat.Knockdown.Enemy.Area2.Boss", "Poise Break Knockdown cue for Area2 boss characters (Crunch/Wraith)");
 			UE_DEFINE_GAMEPLAY_TAG_COMMENT(SwitchMode, "GameplayCue.Combat.SwitchMode", "Switch Weapon Mode GameplayCue Tag");
+			// 喝药蒙太奇表现 cue：ServerOnly GA 服务器激活时 ExecuteGameplayCue 广播，各端静态 cue 本地播蒙太奇
+			// （绕开 ServerOnly GA 的 PlayMontageAndWait ASC 动画复制链——ASC 挂 PlayerState 时该链对远端 pawn 不可靠）
+			UE_DEFINE_GAMEPLAY_TAG_COMMENT(DrinkPotion, "GameplayCue.Combat.DrinkPotion", "Drink Potion Montage GameplayCue Tag (montage via Parameters.SourceObject)");
 		}
 	}
 }

@@ -104,13 +104,19 @@ bool UCGameFunctionLibrary::CanDamage(const AActor* Source, const AActor* Target
 		return false;
 	}
 
-	// 单机/无对局状态直接放行（保持单机现状）；联机对局走队伍过滤
+	// 敌方角色在所有对局模式下均为同阵营。
+	if (Source->ActorHasTag(EnemyTag) && Target->ActorHasTag(EnemyTag))
+	{
+		return false;
+	}
+
+	// 单机/无对局状态放行其余组合；联机对局继续按队伍过滤。
 	if (GetMatchMode(Source) == EMatchMode::Single)
 	{
 		return true;
 	}
 
-	// 协作：全员同队 0，同队互伤被过滤（敌人 1 队不受影响）；PvP：仅跨队可伤
+	// 协作玩家同属 0 队；PvP 玩家仅跨队可伤。
 	const int32 SourceTeam = GetActorTeamId(Source);
 	const int32 TargetTeam = GetActorTeamId(Target);
 	if (SourceTeam < 0 || TargetTeam < 0)

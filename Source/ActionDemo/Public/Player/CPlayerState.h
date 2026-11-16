@@ -9,6 +9,9 @@
 
 class UAttributeSet;
 
+// 喝药 GA 的药水类型（完整定义在 CDrinkPotionAbility.h，固定底层类型 uint8 前置声明即可作为完整类型）
+enum class EPotionType : uint8;
+
 /** 药水数量变化（服务端 setter 与客户端 OnRep 都会触发） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPotionCountChanged, int32, HpPotionCount, int32, ManaPotionCount);
 
@@ -74,6 +77,9 @@ public:
 	/** 服务器：喝一口 Mana 药，数量>0 时扣 1 并返回 true */
 	UFUNCTION(BlueprintCallable, Category = "Potion")
 	bool ConsumeManaPotion();
+
+	/** 服务器：按药水类型统一扣一口（喝药 GA 生效帧调用；C++ 专用入口，数量>0 才扣） */
+	bool ConsumePotion(const EPotionType Type);
 
 	/** 服务器：把两种药水补满到 DefaultPotionCount（复活时调用） */
 	void RefillPotions();

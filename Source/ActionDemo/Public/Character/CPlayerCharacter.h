@@ -20,6 +20,8 @@ class UInputAction;
 struct FInputActionValue;
 class UAnimMontage;
 class UGameplayEffect;
+class UStaticMesh;
+class UStaticMeshComponent;
 
 /** 本地玩家死亡（RespawnCountdown：建议的重生倒计时秒数，仅提示用） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPlayerDied, float, RespawnCountdown);
@@ -57,6 +59,46 @@ private:
 	TObjectPtr<UCMotionWarpingComponent> MotionWarpingComp;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Component", meta = (AllowPrivateAccess = "true"))
 	TObjectPtr<UCCombatComponent> CombatComp;
+
+	// -------------------------------------------------------------------
+	// 喝药（药瓶表现 + 喝药减速）
+	// -------------------------------------------------------------------
+public:
+	/** 药瓶组件（挂 hand_l_Drink socket，默认隐藏；显隐由 UCShowPotionNotifyState 驱动，Mesh 由喝药 GA 推送） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Potion", meta = (AllowPrivateAccess = "true"))
+	TObjectPtr<UStaticMeshComponent> PotionMeshComponent;
+
+	/** 喝药进行中（服务器由喝药 GA 置位/清除；CMC GetTargetMaxSpeed 读它做减速最高优先级） */
+	UFUNCTION(BlueprintPure, Category = "Potion")
+	bool IsDrinkingPotion() const { return bDrinkingPotion; }
+
+	/** 服务器：置/清喝药减速标记（复制） */
+	void SetDrinkingPotion(const bool bNew);
+
+	/** 服务器：推送药瓶表现状态（Mesh + 相对 Socket 微调），复制驱动各端 OnRep 应用 */
+	void SetPotionVisual(UStaticMesh* InMesh, const FTransform& InTransform);
+
+	/** 药瓶组件显隐（UCShowPotionNotifyState 各端本地驱动） */
+	void SetPotionMeshVisible(const bool bVisible);
+
+protected:
+	/** 当前药瓶 Mesh（喝药 GA 激活时写入，先于蒙太奇播放复制到各端） */
+	UPROPERTY(ReplicatedUsing = OnRep_PotionVisual, BlueprintReadOnly, Category = "Potion")
+	TObjectPtr<UStaticMesh> CurrentBottleMesh;
+
+	/** 药瓶相对 hand_l_Drink socket 的微调变换（与 CurrentBottleMesh 同包复制） */
+	UPROPERTY(ReplicatedUsing = OnRep_PotionVisual, BlueprintReadOnly, Category = "Potion")
+	FTransform CurrentBottleTransform = FTransform::Identity;
+
+	/** 喝药减速标记（复制；CMC 拉模型直读，无需 OnRep 回调） */
+	UPROPERTY(Replicated, BlueprintReadOnly, Category = "Potion")
+	bool bDrinkingPotion = false;
+
+	UFUNCTION()
+	void OnRep_PotionVisual();
+
+	/** 把复制状态应用到药瓶组件（服务器 setter 本地与客户端 OnRep 共用） */
+	void ApplyPotionVisualToComponent();
 
 public:
 	// Called every frame

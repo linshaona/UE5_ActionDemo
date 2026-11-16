@@ -129,6 +129,10 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement Settings")
 	float SprintSpeed = 700.f;
 
+	// 喝药减速速度（喝药蒙太奇期间）：GetTargetMaxSpeed 里优先级高于冲刺——喝药时按冲刺不加速
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement Settings")
+	float DrinkSpeed = 200.f;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Movement Settings")
 	float SpeedInterpSpeed = 4.f; // 插值速度，越大越快
 	

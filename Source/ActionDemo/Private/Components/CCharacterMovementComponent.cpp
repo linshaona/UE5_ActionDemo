@@ -159,6 +159,17 @@ void UCCharacterMovementComponent::OnMovementUpdated(float DeltaSeconds, const F
 
 float UCCharacterMovementComponent::GetTargetMaxSpeed() const
 {
+	// 喝药减速优先于一切挡位：喝药蒙太奇期间按冲刺不加速（魂类语义）
+	// 状态载体 = 角色上 Replicated bDrinkingPotion（喝药 GA 服务器置位/EndAbility 全路径清除，
+	// 与 IsBeingLaunched 同款"服务器置位、CMC 查询"先例）；速度回弹走 OnMovementUpdated 的插值
+	if (const ACPlayerCharacter* PlayerChar = Cast<ACPlayerCharacter>(GetCharacterOwner()))
+	{
+		if (PlayerChar->IsDrinkingPotion())
+		{
+			return DrinkSpeed;
+		}
+	}
+
 	// 冲刺优先于行走模式：行走中按冲刺仍加速到冲刺速度，松开冲刺回到行走速度
 	if (bWantsToSprint)
 	{

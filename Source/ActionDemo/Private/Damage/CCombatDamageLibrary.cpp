@@ -59,7 +59,7 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 		return false;
 	}
 
-	// 0. 【联机队伍过滤】统一入口：协作模式下玩家免伤队友，PvP 下仅跨队可伤；单机直接放行
+	// 0. 统一伤害门禁，检查对局阶段、待战状态和阵营。
 	if (!UCGameFunctionLibrary::CanDamage(SourceActor, TargetActor))
 	{
 		return false;

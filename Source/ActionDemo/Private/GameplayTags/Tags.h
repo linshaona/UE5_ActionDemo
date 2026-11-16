@@ -15,6 +15,8 @@ namespace CTags
 		// 用 Montage_Play(bStopAllMontages=false) 播受击蒙太奇：ACharacter::PlayAnimMontage 默认
 		// 会全停角色身上所有蒙太奇（与槽位无关），会把攻击蒙太奇顶掉、令攻击 GA 被动终止
 		UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReactOverlay);
+		// 喝药进行中：喝药 GA 激活期间持有（ActivationOwnedTags），互斥闸——同键连按/换键连喝拒绝再激活
+		UE_DECLARE_GAMEPLAY_TAG_EXTERN(Drinking);
 	}
 
 	namespace Abilities
@@ -253,6 +255,12 @@ namespace CTags
 			// 破韧事件：由属性集在服务端检测到韧性被扣至 0 后派发，GA_PoiseBreak 经 AbilityTriggers 激活
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PoiseBreak);
 		}
+
+		namespace Potion
+		{
+			// 喝药生效帧事件：蒙太奇内 UCNotify_SendGameplayEvent 发出，喝药 GA 监听后在服务器结算扣库存+施加回复 GE
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(Apply);
+		}
 	}
 
 	namespace Data
@@ -291,6 +299,9 @@ namespace CTags
 			// 区域2 双 Boss（Crunch/Wraith）受击 cue：每区域一张 cue 资产，BP 里手动指定
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(HitReactEnemyArea2Boss);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(WeaponTrail);
+			// 喝药蒙太奇表现 cue：ServerOnly GA 服务器激活时 ExecuteGameplayCue 广播，各端静态 cue 本地播蒙太奇
+			// （绕开 ServerOnly GA 的 PlayMontageAndWait ASC 动画复制链——ASC 挂 PlayerState 时该链对远端 pawn 不可靠）
+			UE_DECLARE_GAMEPLAY_TAG_EXTERN(DrinkPotion);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(SwordWaveBurst);
 			UE_DECLARE_GAMEPLAY_TAG_EXTERN(PerfectDodgeCue);
 			// 死亡表现 Cue：全端本地播放死亡蒙太奇并进布娃娃

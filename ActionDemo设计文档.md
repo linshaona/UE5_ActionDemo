@@ -87,8 +87,8 @@ ACharacter
 | `UCPlayerAttributeSet` | Stamina/MaxStamina、Mana/MaxMana、ChargeEnergy/MaxChargeEnergy + ChargeEnergyGainRate(蓄力能量系) |
 
 - 初始化:`GE_InitAttribute` 等 Init GE + `CT_InitPlayerAttribute` 曲线表(MaxHealth/Defense/MaxStamina/MaxMana/MaxPoise 各一行,当前值=上限×1.0 模式);
-- `PreAttributeChange` 钳制:Health [0,MaxHealth]、Poise [0,MaxPoise]、Stamina/ChargeEnergy [0,Max];**Max 未初始化(=0)时不钳上限**——防止初始化顺序把值清零(系统"未配置即静默降级"的基础);
-- `PostGameplayEffectExecute` 是收口点:首次结算广播初始化委托;Health≤0 → `TryTriggerDeath`;Poise 钳制后 → `TryTriggerPoiseBreak`;
+- `PreAttributeChange` 钳制:Health [0,MaxHealth]、Poise [0,MaxPoise]、Stamina/ChargeEnergy/Mana [0,Max];**Max 未初始化(=0)时不钳上限**——防止初始化顺序把值清零(系统"未配置即静默降级"的基础);
+- `PostGameplayEffectExecute` 是收口点:首次结算广播初始化委托;**Health/Mana 在此做 BaseValue 二次钳制**(Instant GE——喝药回血/回蓝——无论 ModifierOp 是 AddBase 还是 Additive 都直接改 BaseValue,`PreAttributeChange` 只钳得住 CurrentValue 显示快照,Base 里的溢出量会"存进银行":满蓝喝药后首个耗蓝技能免蓝、满血喝药后首刀白挨;官方模式 `SetMana/SetHealth(Clamp(...))` 写回);Health≤0 → `TryTriggerDeath`;Poise 钳制后 → `TryTriggerPoiseBreak`;
 - 全部属性 COND_None + REPNOTIFY_Always 复制。
 
 ---
@@ -239,7 +239,7 @@ ExecCalc 累加 Poise → PostGameplayEffectExecute 钳制 + TryTriggerPoiseBrea
 - **大击杀判定**:致死伤害 ≥ 50,或受击等级 ≥ Heavy → 大击杀死亡蒙太奇;
 - **死亡/复活策略在 GameMode 层**(角色/UI 不持策略):`ACGameMode::GetRespawnCountdown`(single 默认 5s,联机对局覆盖为 0)/`RequestPlayerRespawn`(single=FindPlayerStart 回出生点;联机覆盖拒绝,复活由对局接管);角色 OnDied 只向本地端广播 GM 给的倒计时;
 - 复活:`OnRep_Alive` true 边沿即各端本地恢复;**服务器唯一复活原语 `RespawnAtTransform`**(内部先 `PlayerState::ResetForRespawn` 清死亡标签/回填药水,再传送 + init GE 重施 + Revive cue)——single 死亡 UI、coop 检查点复活共用同一条路径;
-- **药水**:存 PlayerState(跨 pawn 存活),默认各 2 瓶,复活按"魂类元素瓶规则"回填;喝药 GA 仅服务器扣减。
+- **药水**:存 PlayerState(跨 pawn 存活),默认各 2 瓶,复活按"魂类元素瓶规则"回填;扣减统一入口 `ConsumePotion(EPotionType)`(转发 ConsumeHp/ManaPotion),仅服务器扣减——喝药 GA 生效帧调用(详见 10.1)。
 
 ---
 
@@ -254,7 +254,21 @@ ExecCalc 累加 Poise → PostGameplayEffectExecute 钳制 + TryTriggerPoiseBrea
 | 闪避 | `UCDodge` | 激活即取消三类攻击;胶囊对 Pawn Ignore(穿人);按输入方向选 Section;攻击中需 Window.Cancel 才可取消闪避;前几帧 PerfectDodgeWindow → 完美闪避:完全免伤 + 慢动作(0.2 倍率 / 0.25s)+ 拉镜 + 蒙太奇跳 P_ 段 |
 | 冲刺 | `UCSprint` | 键盘冲刺/闪避二合一键:按住 0.3s 判定为冲刺,提前松开=闪避;体力 GE 持续消耗,耗尽即断 |
 | 跳跃 | `UCJump` | 攻击中禁用;落地即结束 |
-| 喝药 | GA×2 | 扣 PlayerState 药水库存,回血/回蓝 |
+| 喝药 | `UCDrinkPotionAbility`(C++ 基类)+ GA×2 薄资产 | 详见 10.1 |
+
+### 10.1 喝药(2026-11-16 落地)
+
+**架构:公共逻辑全在 C++ 基类 `UCDrinkPotionAbility`(ServerOnly),两张 GA 资产只做差异化配置**(`PotionType/BottleMesh/BottleRelativeTransform/HealEffectClass/MontageToPlay`——HP 药=SM_HPBottle+GE_DrinkHpPotion,Mana 药=SM_BPBottle+GE_DrinkManaPotion);激活 tag 沿用 `Input.DrinkHpPotion/DrinkManaPotion`,输入层零改动;加新药=复制一张资产改 4 个值。恢复量不进 GA——`GE_DrinkHpPotion/GE_DrinkManaPotion` 引用 `CT_Potion` 曲线表(`Hp`/`Mana` 两行)。
+
+**激活流程**(服务器单点):SetPotionVisual(瓶 Mesh+Transform 复制,先于蒙太奇→ANS Begin 时瓶子已就位)→ SetDrinkingPotion(true,复制)→ **ExecuteGameplayCue(GameplayCue.Combat.DrinkPotion)** 广播表现(蒙太奇经 `SourceObject` 携带,角色 avatar 塞 Instigator/EffectCauser 双兜底)→ 服务器本地 PlayMontageAndWait(保完成/打断回调驱动 EndAbility)→ 生效帧事件 `Event.Potion.Apply`(蒙太奇内 `UCNotify_SendGameplayEvent` 发出,全端各发各的、只有服务器有 GA 在听)→ `PlayerState::ConsumePotion(EPotionType)`(失败静默跳过)+ ApplyGameplayEffectToOwner(HealEffectClass)。
+
+**表现**:cue 资产 `GC_Combat_DrinkPotion`(父类 `UCGC_DrinkPotion`)客户端本地 `Montage_Play`(Authority 跳过防双播;DefaultSlot 全身,受击 PlayAnimMontage 全停顶替=可被打断→打断时生效帧未到=**不扣药不加血**,魂类语义);MyTarget 三级解析 MyTarget→EffectCauser→Instigator(防 cue 管理器把 avatar 解析成 PlayerState——ASC 挂 PlayerState 架构下真实风险)。药瓶组件 `ACPlayerCharacter::PotionMeshComponent` 挂 `hand_l_Drink` socket(编辑器侧调姿),默认 HiddenInGame,**显隐必须走 SetHiddenInGame**(与 SetVisibility 双门闩);显隐由蒙太奇内 `UCShowPotionNotifyState`(Begin 显/End 隐,打断时 End 照常触发不残留)驱动,类型无关(Mesh 已由复制状态换好)。
+
+**门禁(方案A:地面普通移动族可喝)**:`CanActivateAbility` 硬闸直查——滞空(CMC `IsFalling()`,覆盖跳跃/坠崖/爆风掀翻;跳跃 GA 只活跃到落地、坠崖无 GA,标签不可靠必须查移动状态)+ 翻滚/攻击族 ASC 标签(Dodging/Attacking/HeavyAttacking/WaveAttacking);死亡/击飞倒地/受击硬直/BossIntro 由 `UCBaseAbility` 现有硬闸统一拦截。**互斥**:`Status.Drinking`(ctor Owned+Blocked + 硬闸兜底,连按/换键连喝拒绝)。**移动减速**:CMC `DrinkSpeed=200`,`GetTargetMaxSpeed()` 顶部优先于冲刺(喝药中按冲刺不加速),载体=Replicated bDrinkingPotion(IsBeingLaunched 同款"服务器置位、CMC 查询"),速度回弹走既有 FInterpTo。
+
+⚠️ **两条排坑记录**:
+1. **ExecuteGameplayCue 对未注册 tag 静默空路由**(无警告无日志全端失效)——cue 资产(`GC_Combat_DrinkPotion` 的 gameplayCueTag=GameplayCue.Combat.DrinkPotion)必须存在且 tag 精确匹配;排查客户端表现黑屏先查资产在不在,别急着怀疑复制链(ServerOnly GA 的 PlayMontageAndWait 不复制到客户端是预期行为,表现广播本来就应走 cue;首版误诊为 ASC 挂 PlayerState 通道不可靠,实际死因就是资产没建)。
+2. **Instant GE 的 ModifierOp 不影响行为**——AddBase/Additive(Add Final)都直接改 BaseValue,下拉框区别只对 Duration/Infinite GE 有意义;"满蓝喝药首招免蓝"的修复点在属性集 PostGameplayEffectExecute 的 Base 收口(见 §3),不在 GE op。
 
 预输入闭环:输入先写 PreInputTag;PreInputWindow End 时统一消费(`HandleGameplayEvent` 触发下一段);取消/换段时主动清空——连段按早了不丢输入。
 
@@ -437,6 +451,7 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 | 完美闪避 | 慢动作 0.2 倍率 / 0.25s;镜头 260 / 0.5s |
 | Trace | 采样 5 点;球半径 15cm;通道 ECC_Enemy |
 | UI/其他 | 敌人血条淡出 2000/400cm;尸体 5s;药水默认各 2;旁观速度 3000cm/s |
+| 喝药 | 减速 DrinkSpeed=200(GetTargetMaxSpeed 最高优先级,含冲刺);回复量 CT_Potion(Hp/Mana 行);药瓶 hand_l_Drink socket 缩放 0.7(编辑器侧调) |
 | Coop | 血量缩放 +50%/额外玩家;编队单只血量 ×PerBossHealthScaleMul^(只数-1);区域半径默认 900;Boss 前移 600/编队附加点间距 500;复活间距 160cm;失败重置 2s |
 | PvP | 判负定时 3s;满 2 人自动开局 |
 | 倒计时 | 对局开局 5s;加入超时 10s |
@@ -463,13 +478,16 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 15. **`PlayAnimMontage` 默认全停所有蒙太奇**(`Montage_Play` 的 `bStopAllMontages=true`,与槽位无关):历史受击打断的真正主体;叠加/分层表现必须显式传 false(§4.6)。顺带:伤害库 `CancelAbilities` 对敌人 GA 恒空跑(按 GA 资产标签匹配,敌人 GA 未配 Attacking 资产标签),对玩家 GA 才有效。
 16. **攻击 GA 监听 Hit 事件 = 自伤回环**:监听 tag 与受击事件同源(伤害库也给受击者派发 Event.Combat.Hit),GA 存活期间(如伪霸体保护模式)受击事件触发"自己打自己"循环至血尽——四个攻击 GA 加 `Instigator==自己 && Target!=自己` 镜像防御;**今后任何监听 Hit 事件的 GA 必带这对防御之一**(受击侧 UCHitReact 是反向镜像)。
 17. **径向击退(`ApplyRadialKnockback`)漏置位击飞态**:只 LaunchCharacter、不套 Knockdown 锁也不置 IsBeingLaunched → 被掀翻滞空被 NormalAttack 误判为可操作空中态、点攻击打出下落攻击——补 `BeginLaunchState`(正规击飞由 UCGC_Knockup 表现层置位)+ NormalAttack 滞空分支拦截(主动跳跃才有空中攻击资格)。
+18. **ExecuteGameplayCue 对未注册 tag 静默空路由**:cue 资产不存在/tag 不匹配时无警告无日志全端失效(连服务器本地都不执行)——"客户端表现黑屏"先查 cue 资产在不在、tag 精确匹配,别急着怀疑复制链;喝药 GA 排查一整轮,死因就是 GC 资产没建(首版误诊为 ASC 挂 PlayerState 通道问题)。
+19. **Instant GE 的 ModifierOp 不影响行为**:AddBase/Additive(编辑器显示 Add (Base)/Add (Final))都直接改 BaseValue,下拉框区别只对 Duration/Infinite GE 有意义;"满蓝喝药首招免蓝/满血喝药白挨一打"的根因是 Base 溢出"银行"(PreAttributeChange 只钳显示快照)——修复点在属性集 PostGameplayEffectExecute 的 BaseValue 二次钳制(§3/§10.1),改 GE op 无效。
 
 ---
 
 ## 21. 待补充(解说前可完善)
 
 - 曲线表 CT_InitPlayerAttribute 各行具体数值(编辑器内可查);
-- 键位表(在 IMC/BP 资产中配置,可截图);
+- 键位表(在 IMC/BP 资产中配置,可截图;喝药 1/2 键已在 IMC_BaseInputMapping_Keyboard);
+- GE_DrinkHpPotion 的 ModifierOp 改 Add (Final) 与 Mana 那张对齐(行为等价,纯一致性;§10.1 排坑 2);
 - 各连段取消窗口/攻击判定窗口的帧数据(蒙太奇上逐段标注);
 - Boss 各攻击蒙太奇前摇段摆 Interruptible Window(逐招,资产侧;Area2 双 Boss 受击蒙太奇槽位已 UpperBody 化);
 - Coop 关卡的区域摆位图(BT_BorisBoss 行为树结构图)。

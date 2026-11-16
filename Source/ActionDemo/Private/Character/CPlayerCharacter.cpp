@@ -24,6 +24,7 @@
 #include "UI/CPlayerWidget.h"
 #include "UI/CPlayerNameplateWidget.h"
 #include "Components/WidgetComponent.h"
+#include "Components/StaticMeshComponent.h"
 #include "Interfaces/CLockOnTargetInterface.h"
 #include "Blueprint/UserWidget.h"
 #include "Perception/AIPerceptionSystem.h"
@@ -76,6 +77,13 @@ ACPlayerCharacter::ACPlayerCharacter(const FObjectInitializer& ObjectInitializer
 	NameplateWidget->SetWidgetSpace(EWidgetSpace::Screen);
 	NameplateWidget->SetDrawSize(FVector2D(160.0f, 30.0f));
 	NameplateWidget->bOwnerNoSee = true;
+
+	// 药瓶组件（喝药蒙太奇期间由 UCShowPotionNotifyState 显隐；挂 hand_l 的 hand_l_Drink
+	// socket——socket 由编辑器侧建好调姿，未加时先钉在网格体原点不碍事）
+	PotionMeshComponent = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PotionMeshComponent"));
+	PotionMeshComponent->SetupAttachment(GetMesh(), TEXT("hand_l_Drink"));
+	PotionMeshComponent->SetHiddenInGame(true);
+	PotionMeshComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
 	CameraBoom->bEnableCameraLag = true;
 	CameraBoom->CameraLagSpeed = 10.0f;
@@ -138,6 +146,10 @@ void ACPlayerCharacter::PossessedBy(AController* NewController)
 void ACPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(ThisClass, CurrentBottleMesh);
+	DOREPLIFETIME(ThisClass, CurrentBottleTransform);
+	DOREPLIFETIME(ThisClass, bDrinkingPotion);
 }
 
 void ACPlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
@@ -721,6 +733,53 @@ void ACPlayerCharacter::DoDrinkManaPotion()
 	if (UAbilitySystemComponent* ASC = GetAbilitySystemComponent())
 	{
 		ASC->TryActivateAbilitiesByTag(FGameplayTagContainer{CTags::Input::DrinkManaPotion});
+	}
+}
+
+void ACPlayerCharacter::SetDrinkingPotion(const bool bNew)
+{
+	if (bDrinkingPotion == bNew)
+	{
+		return;
+	}
+
+	// 服务器置位/清除，复制到各端（CMC 拉模型直读，无需 OnRep 回调）
+	bDrinkingPotion = bNew;
+}
+
+void ACPlayerCharacter::SetPotionVisual(UStaticMesh* InMesh, const FTransform& InTransform)
+{
+	// 服务器写入（喝药 GA 激活时调用，先于 PlayMontageAndWait），复制包先于蒙太奇到达各端
+	CurrentBottleMesh = InMesh;
+	CurrentBottleTransform = InTransform;
+
+	// standalone/listen server 上 OnRep 不自动执行，服务器本地立即应用
+	OnRep_PotionVisual();
+}
+
+void ACPlayerCharacter::OnRep_PotionVisual()
+{
+	ApplyPotionVisualToComponent();
+}
+
+void ACPlayerCharacter::ApplyPotionVisualToComponent()
+{
+	if (!PotionMeshComponent)
+	{
+		return;
+	}
+
+	PotionMeshComponent->SetStaticMesh(CurrentBottleMesh);
+	PotionMeshComponent->SetRelativeTransform(CurrentBottleTransform);
+}
+
+void ACPlayerCharacter::SetPotionMeshVisible(const bool bVisible)
+{
+	// 组件默认 SetHiddenInGame(true)（bVisible 恒 true），显隐必须走同一开关才生效——
+	// SetVisibility(true) 救不回 bHiddenInGame=true 的隐藏（双门闩：bVisible && !bHiddenInGame）
+	if (PotionMeshComponent)
+	{
+		PotionMeshComponent->SetHiddenInGame(!bVisible);
 	}
 }
 
