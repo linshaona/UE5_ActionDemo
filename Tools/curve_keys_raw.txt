@@ -1,0 +1,14 @@
+{
+	"jsonrpc": "2.0",
+	"id": 35,
+	"result":
+	{
+		"content": [
+			{
+				"type": "text",
+				"text": "GetObjectProperties on '/Game/ActionDemo/AbilitySystem/Data/CT_InitPlayerAttribute.CT_InitPlayerAttribute' (CurveTable): the following properties could not be read: floatCurve, keys"
+			}
+		],
+		"isError": true
+	}
+}

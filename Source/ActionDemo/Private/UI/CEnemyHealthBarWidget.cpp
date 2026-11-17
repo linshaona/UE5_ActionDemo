@@ -2,6 +2,7 @@
 
 #include "UI/CEnemyHealthBarWidget.h"
 #include "Character/CBaseEnemyCharacter.h"
+#include "Character/CBaseCharacter.h"
 #include "AbilitySystemComponent.h"
 #include "AbilitySystem/CBaseAttributeSet.h"
 #include "AttributeSet.h"
@@ -60,6 +61,11 @@ void UCEnemyHealthBarWidget::NativeTick(const FGeometry& MyGeometry, float InDel
 		BindToASC(OwnerEnemy->GetAbilitySystemComponent());
 		RefreshDisplay();
 	}
+
+	if (PoiseBar && bPoiseBreakRefillAnimation && PoiseBar->GetVisibility() != ESlateVisibility::Collapsed)
+	{
+		PoiseBar->SetPercent(GetDisplayedPoisePercent());
+	}
 }
 
 void UCEnemyHealthBarWidget::OnHealthChanged(const FOnAttributeChangeData& Data)
@@ -111,7 +117,7 @@ void UCEnemyHealthBarWidget::RefreshDisplay()
 		const float MaxPoise = ASC ? ASC->GetNumericAttribute(UCBaseAttributeSet::GetMaxPoiseAttribute()) : 0.0f;
 		if (MaxPoise > 0.0f)
 		{
-			PoiseBar->SetPercent(GetPoisePercent());
+			PoiseBar->SetPercent(GetDisplayedPoisePercent());
 			PoiseBar->SetVisibility(ESlateVisibility::HitTestInvisible);
 		}
 		else
@@ -154,6 +160,25 @@ float UCEnemyHealthBarWidget::GetPoisePercent() const
 	// 内部为削韧累加值（0=满韧，MaxPoise=破韧），显示取反为剩余韧性
 	const float Poise = ASC->GetNumericAttribute(UCBaseAttributeSet::GetPoiseAttribute());
 	return FMath::Clamp(1.0f - Poise / MaxPoise, 0.0f, 1.0f);
+}
+
+float UCEnemyHealthBarWidget::GetDisplayedPoisePercent() const
+{
+	if (bPoiseBreakRefillAnimation)
+	{
+		const UAbilitySystemComponent* ASC = BoundASC.Get();
+		const ACBaseCharacter* Avatar = ASC ? Cast<ACBaseCharacter>(ASC->GetAvatarActor()) : nullptr;
+		if (Avatar)
+		{
+			const float RefillProgress = Avatar->GetKnockdownPresentationProgress();
+			if (RefillProgress >= 0.0f)
+			{
+				return RefillProgress;
+			}
+		}
+	}
+
+	return GetPoisePercent();
 }
 
 void UCEnemyHealthBarWidget::BindToASC(UAbilitySystemComponent* ASC)

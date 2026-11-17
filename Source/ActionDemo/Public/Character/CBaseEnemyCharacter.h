@@ -1,4 +1,4 @@
-﻿// make by linshao
+// make by linshao
 
 #pragma once
 
@@ -34,6 +34,14 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Combat|Region")
 	bool IsAwaitBattle() const { return bAwaitBattle; }
+
+	/** 破韧倒地 AI 冻结开关（服务器权威，UCEnemyPoiseBreak 钩子驱动）：暂停/恢复 BT Brain + AI 移动。
+	 *  与 SetAwaitBattle 状态位独立（待战冻结与破韧倒地互不覆盖），机制同款：StopLogic + MOVE_None；
+	 *  恢复前置守卫：存活且不处于待战才重启 Brain（死亡边沿由 GA 兜底不复活 Brain） */
+	void SetBrainPaused(bool bNewPaused);
+
+	UFUNCTION(BlueprintPure, Category = "Combat|Knockdown")
+	bool IsBrainPaused() const { return bBrainPaused; }
 
 	/** 攻击硬直保护是否启用（Boss 伪霸体）：启用者攻击期间受击不打断，仅蒙太奇可打断窗口内可打断 */
 	UFUNCTION(BlueprintPure, Category = "Combat")
@@ -118,6 +126,12 @@ private:
 
 	/** 进入待战前的移动模式，避免恢复时把普通敌人固定成 MOVE_None */
 	TEnumAsByte<EMovementMode> PreAwaitMovementMode{MOVE_Walking};
+
+	/** 破韧倒地 AI 冻结状态（SetBrainPaused 维护，服务器权威） */
+	bool bBrainPaused{false};
+
+	/** 破韧冻结前的移动模式（与 PreAwaitMovementMode 独立，两套冻结互不覆盖） */
+	TEnumAsByte<EMovementMode> PreBrainPauseMovementMode{MOVE_Walking};
 
 	/** 遮挡判定节流累加器 */
 	float OcclusionTraceElapsed{0.0f};

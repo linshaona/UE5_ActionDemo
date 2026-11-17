@@ -11,6 +11,22 @@
 #include "GameplayTags/Tags.h"
 #include "Net/UnrealNetwork.h"
 
+namespace
+{
+	FGameplayAttribute GetPotionCountAttribute(EPotionType Type)
+	{
+		switch (Type)
+		{
+		case EPotionType::HP:
+			return UCPlayerAttributeSet::GetHpPotionCountAttribute();
+		case EPotionType::BP:
+			return UCPlayerAttributeSet::GetManaPotionCountAttribute();
+		default:
+			return FGameplayAttribute();
+		}
+	}
+}
+
 ACPlayerState::ACPlayerState()
 {
 	SetNetUpdateFrequency(100.0f);
@@ -35,16 +51,16 @@ void ACPlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(ACPlayerState, TeamId);
-	DOREPLIFETIME(ACPlayerState, HpPotionCount);
-	DOREPLIFETIME(ACPlayerState, ManaPotionCount);
 }
 
 void ACPlayerState::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// 开局按可配置默认值发药（在客户端不执行，数量以服务器复制为准）
-	RefillPotions();
+	AbilitySystemComponent->GetGameplayAttributeValueChangeDelegate(UCPlayerAttributeSet::GetHpPotionCountAttribute())
+		.AddUObject(this, &ThisClass::HandlePotionCountChanged);
+	AbilitySystemComponent->GetGameplayAttributeValueChangeDelegate(UCPlayerAttributeSet::GetManaPotionCountAttribute())
+		.AddUObject(this, &ThisClass::HandlePotionCountChanged);
 }
 
 void ACPlayerState::ResetForRespawn()
@@ -73,81 +89,58 @@ void ACPlayerState::ResetForRespawn()
 		// 	HealthBefore, BaseAS->GetHealth(), MaxHealth, AbilitySystemComponent->GetTagCount(CTags::Status::Dead));
 	}
 
-	// 复活时药水回满（魂类原素瓶规则：single 的 RequestPlayerRespawn 与 coop 检查点复活都经复活原语 RespawnAtTransform 走到这里）
-	RefillPotions();
+}
+
+int32 ACPlayerState::GetHpPotionCount() const
+{
+	return GetPotionCount(EPotionType::HP);
+}
+
+int32 ACPlayerState::GetManaPotionCount() const
+{
+	return GetPotionCount(EPotionType::BP);
+}
+
+int32 ACPlayerState::GetPotionCount(const EPotionType Type) const
+{
+	const FGameplayAttribute Attribute = GetPotionCountAttribute(Type);
+	return Attribute.IsValid() ? FMath::RoundToInt(AbilitySystemComponent->GetNumericAttribute(Attribute)) : 0;
 }
 
 bool ACPlayerState::ConsumeHpPotion()
 {
-	if (!HasAuthority() || HpPotionCount <= 0)
-	{
-		return false;
-	}
-	SetHpPotionCount(HpPotionCount - 1);
-	return true;
+	return ConsumePotion(EPotionType::HP);
 }
 
 bool ACPlayerState::ConsumeManaPotion()
 {
-	if (!HasAuthority() || ManaPotionCount <= 0)
-	{
-		return false;
-	}
-	SetManaPotionCount(ManaPotionCount - 1);
-	return true;
+	return ConsumePotion(EPotionType::BP);
 }
 
 bool ACPlayerState::ConsumePotion(const EPotionType Type)
 {
-	switch (Type)
-	{
-	case EPotionType::HP:
-		return ConsumeHpPotion();
-	case EPotionType::BP:
-		return ConsumeManaPotion();
-	default:
-		return false;
-	}
-}
-
-void ACPlayerState::RefillPotions()
-{
 	if (!HasAuthority())
 	{
-		return;
+		return false;
 	}
-	SetHpPotionCount(DefaultPotionCount);
-	SetManaPotionCount(DefaultPotionCount);
-}
 
-void ACPlayerState::SetHpPotionCount(const int32 NewCount)
-{
-	if (HpPotionCount == NewCount)
+	const FGameplayAttribute Attribute = GetPotionCountAttribute(Type);
+	if (!Attribute.IsValid())
 	{
-		return;
+		return false;
 	}
-	HpPotionCount = NewCount;
-	// standalone/listen server 上属性改动不触发 OnRep，手动调用保证 UI 广播
-	OnRep_HpPotionCount();
-}
 
-void ACPlayerState::SetManaPotionCount(const int32 NewCount)
-{
-	if (ManaPotionCount == NewCount)
+	const float Count = AbilitySystemComponent->GetNumericAttributeBase(Attribute);
+	if (Count < 1.0f)
 	{
-		return;
+		return false;
 	}
-	ManaPotionCount = NewCount;
-	OnRep_ManaPotionCount();
+
+	AbilitySystemComponent->SetNumericAttributeBase(Attribute, Count - 1.0f);
+	return true;
 }
 
-void ACPlayerState::OnRep_HpPotionCount()
+void ACPlayerState::HandlePotionCountChanged(const FOnAttributeChangeData& ChangeData)
 {
-	OnPotionCountChanged.Broadcast(HpPotionCount, ManaPotionCount);
+	OnPotionCountChanged.Broadcast(GetHpPotionCount(), GetManaPotionCount());
 }
-
-void ACPlayerState::OnRep_ManaPotionCount()
-{
-	OnPotionCountChanged.Broadcast(HpPotionCount, ManaPotionCount);
-}
-

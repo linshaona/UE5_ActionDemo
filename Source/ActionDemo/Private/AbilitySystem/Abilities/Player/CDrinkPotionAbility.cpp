@@ -23,6 +23,12 @@ UCDrinkPotionAbility::UCDrinkPotionAbility()
 
 bool UCDrinkPotionAbility::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayTagContainer* SourceTags, const FGameplayTagContainer* TargetTags, FGameplayTagContainer* OptionalRelevantTags) const
 {
+	const ACPlayerState* PlayerState = ActorInfo ? Cast<ACPlayerState>(ActorInfo->OwnerActor.Get()) : nullptr;
+	if (!PlayerState || PlayerState->GetPotionCount(PotionType) <= 0)
+	{
+		return false;
+	}
+
 	// 互斥硬闸：Status.Drinking 期间直接拒绝（不依赖容器数据，BP 子类覆盖 ActivationBlockedTags 也不失效）
 	if (ActorInfo && ActorInfo->AbilitySystemComponent.IsValid()
 		&& ActorInfo->AbilitySystemComponent->HasMatchingGameplayTag(CTags::Status::Drinking))
@@ -152,23 +158,18 @@ void UCDrinkPotionAbility::ApplyPotionEffect()
 	}
 	bPotionApplied = true;
 
-	// 服务器权威结算：扣库存（刚喝完最后一瓶/库存被并发消耗时失败，静默跳过——药不扣、GE 不施）
-	const ACPlayerCharacter* PlayerChar = Cast<ACPlayerCharacter>(GetAvatarActorFromActorInfo());
-	ACPlayerState* PS = PlayerChar ? Cast<ACPlayerState>(PlayerChar->GetPlayerState()) : nullptr;
-	if (!PS || !PS->ConsumePotion(PotionType) || !HealEffectClass)
+	ACPlayerState* PlayerState = Cast<ACPlayerState>(GetOwningActorFromActorInfo());
+	UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo();
+	if (!PlayerState || !ASC || !HealEffectClass)
 	{
 		return;
 	}
 
-	// 施加回复 GE（GE_DrinkHpPotion/GE_DrinkManaPotion：回复量走 CT_Potion 曲线表，
-	// 属性集 PreAttributeChange 钳制 [0, Max]——满血/满蓝不溢出）
+	// 生效帧复查库存，扣一瓶后应用回复 GE。回复量仍由 CT_Potion 配置。
 	const FGameplayEffectSpecHandle SpecHandle = MakeOutgoingGameplayEffectSpec(HealEffectClass, 1.0f);
-	if (SpecHandle.IsValid())
+	if (SpecHandle.IsValid() && PlayerState->ConsumePotion(PotionType))
 	{
-		if (UAbilitySystemComponent* ASC = GetAbilitySystemComponentFromActorInfo())
-		{
-			ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
-		}
+		ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
 	}
 }
 

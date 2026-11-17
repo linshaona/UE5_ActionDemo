@@ -1,0 +1,14 @@
+{
+	"jsonrpc": "2.0",
+	"id": 82,
+	"result":
+	{
+		"content": [
+			{
+				"type": "text",
+				"text": "GetObjectProperties on '/Game/ActionDemo/Character/Enemy/Area1/BP_BorisBoss.BP_BorisBoss_C' (BlueprintGeneratedClass): the following properties could not be read: startupAbilities"
+			}
+		],
+		"isError": true
+	}
+}

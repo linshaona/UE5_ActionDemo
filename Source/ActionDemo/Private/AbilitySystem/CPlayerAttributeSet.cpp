@@ -15,6 +15,18 @@ void UCPlayerAttributeSet::GetLifetimeReplicatedProps(TArray<class FLifetimeProp
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, MaxStamina, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, Mana, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, MaxMana, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, HpPotionCount, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(ThisClass, ManaPotionCount, COND_None, REPNOTIFY_Always);
+}
+
+void UCPlayerAttributeSet::PreAttributeBaseChange(const FGameplayAttribute& Attribute, float& NewValue) const
+{
+	Super::PreAttributeBaseChange(Attribute, NewValue);
+
+	if (Attribute == GetHpPotionCountAttribute() || Attribute == GetManaPotionCountAttribute())
+	{
+		NewValue = FMath::Max(0.0f, FMath::RoundToFloat(NewValue));
+	}
 }
 
 void UCPlayerAttributeSet::PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue)
@@ -101,4 +113,14 @@ void UCPlayerAttributeSet::OnRep_Mana(const FGameplayAttributeData& OldValue)
 void UCPlayerAttributeSet::OnRep_MaxMana(const FGameplayAttributeData& OldValue)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, MaxMana, OldValue);
+}
+
+void UCPlayerAttributeSet::OnRep_HpPotionCount(const FGameplayAttributeData& OldValue)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, HpPotionCount, OldValue);
+}
+
+void UCPlayerAttributeSet::OnRep_ManaPotionCount(const FGameplayAttributeData& OldValue)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(ThisClass, ManaPotionCount, OldValue);
 }

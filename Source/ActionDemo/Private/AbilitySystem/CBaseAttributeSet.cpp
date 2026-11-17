@@ -55,18 +55,13 @@ void UCBaseAttributeSet::PostGameplayEffectExecute(const struct FGameplayEffectM
 	// 血量变化：钳制非负（含 BaseValue 收口），并在服务端做权威死亡判定
 	if (Data.EvaluatedData.Attribute == GetHealthAttribute())
 	{
-		// BaseValue 收口：Instant GE（喝药回血等）直接改 Base，满血喝药的溢出量会"存进银行"
-		//（Base=Max+溢出，显示钳满）→ 之后第一次受伤 GE 先吃银行=白挨一打。按官方模式对 Base 二次钳制
+		// BaseValue 收口：Instant GE（喝药回血等）直接改 Base——满血喝药的溢出量会"存进银行"
+		//（Base=Max+溢出，显示被 PreAttributeChange 钳满）→ 之后第一次受伤 GE 先吃银行=白挨一打。
+		// 必须无条件走 SetHealth（attribute setter 同步写回 Base+Current）：这里的 GetHealth() 读的
+		// 是已被 PreAttributeChange 钳过的 CurrentValue 快照（100>100 恒 false），条件判断永远不成立，
+		// 只有 setter 写回才能清掉 Base 里的存款——与 UCPlayerAttributeSet::SetMana 收口同款
 		const float EffectiveMax = (GetMaxHealth() > 0.0f) ? GetMaxHealth() : GetHealth();
-		if (GetHealth() > EffectiveMax)
-		{
-			SetHealth(EffectiveMax);
-		}
-
-		if (GetHealth() < 0.0f)
-		{
-			SetHealth(0.0f);
-		}
+		SetHealth(FMath::Clamp(GetHealth(), 0.0f, EffectiveMax));
 
 		if (GetHealth() <= 0.0f)
 		{
@@ -113,9 +108,22 @@ void UCBaseAttributeSet::TryTriggerDeath(const struct FGameplayEffectModCallback
 
 void UCBaseAttributeSet::TryTriggerPoiseBreak(const struct FGameplayEffectModCallbackData& Data) const
 {
+	// [POISE-DBG] 入口追踪：每次韧性属性修改都打点（含数值与方向）
+	if (GEngine)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[POISE-DBG] TryTriggerPoiseBreak [%s]: incoming=%f poise=%f max=%f health=%f"),
+			*GetNameSafe(GetOwningActor()), Data.EvaluatedData.Magnitude, GetPoise(), GetMaxPoise(), GetHealth());
+	}
+
 	// 韧性系统未启用（MaxPoise 未配置）或削韧尚未累加至 MaxPoise：不触发
 	if (GetMaxPoise() <= 0.0f || GetPoise() < GetMaxPoise())
 	{
+		// [POISE-DBG] 未饱和提前退出打点（只在正向累加时打，避免破韧清零噪声）
+		if (Data.EvaluatedData.Magnitude > 0.0f && GEngine)
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[POISE-DBG] [%s] not saturated: poise=%f < max=%f -> no break"),
+				*GetNameSafe(GetOwningActor()), GetPoise(), GetMaxPoise());
+		}
 		return;
 	}
 
@@ -150,6 +158,13 @@ void UCBaseAttributeSet::TryTriggerPoiseBreak(const struct FGameplayEffectModCal
 	Payload.Instigator = Data.EffectSpec.GetEffectContext().GetInstigator();
 	Payload.Target = ASC->GetAvatarActor();
 	Payload.ContextHandle = Data.EffectSpec.GetEffectContext();
+
+	// [POISE-DBG] 事件派发成功打点
+	if (GEngine)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[POISE-DBG] [%s] PoiseBreak event DISPATCHED (instigator=%s)"),
+			*GetNameSafe(GetOwningActor()), *GetNameSafe(Data.EffectSpec.GetEffectContext().GetInstigator()));
+	}
 
 	ASC->HandleGameplayEvent(CTags::Event::Combat::PoiseBreak, &Payload);
 }

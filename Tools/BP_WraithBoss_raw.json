@@ -1,0 +1,13 @@
+{
+	"jsonrpc": "2.0",
+	"id": 96,
+	"result":
+	{
+		"content": [
+			{
+				"type": "text",
+				"text": "{\"returnValue\":\"{\\\"StartupAbilities\\\":[{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/GA_HitReact.GA_HitReact_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Death/GA_Dead.GA_Dead_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Wraith/GA_Wraith_Primary.GA_Wraith_Primary_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Wraith/GA_Wraith_PrimaryFast.GA_Wraith_PrimaryFast_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Wraith/GA_Wraith_HeavyPrimary.GA_Wraith_HeavyPrimary_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Wraith/GA_Wraith_RemoteExplore.GA_Wraith_RemoteExplore_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Wraith/GA_Wraith_MiddleExplore.GA_Wraith_MiddleExplore_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Wraith/GA_Wraith_Protect.GA_Wraith_Protect_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Wraith/GA_Wraith_PrimaryProtect.GA_Wraith_PrimaryProtect_C\\\"}]}\"}"
+			}
+		]
+	}
+}

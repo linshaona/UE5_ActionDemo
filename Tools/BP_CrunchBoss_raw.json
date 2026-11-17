@@ -1,0 +1,13 @@
+{
+	"jsonrpc": "2.0",
+	"id": 96,
+	"result":
+	{
+		"content": [
+			{
+				"type": "text",
+				"text": "{\"returnValue\":\"{\\\"StartupAbilities\\\":[{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/GA_HitReact.GA_HitReact_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Death/GA_Dead.GA_Dead_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Crunch/GA_Crunch_Combo01.GA_Crunch_Combo01_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Crunch/GA_Crunch_Combo02.GA_Crunch_Combo02_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Crunch/GA_Crunch_Combo03.GA_Crunch_Combo03_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Crunch/GA_Crunch_HeavyATK.GA_Crunch_HeavyATK_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Crunch/GA_Crunch_UpperATK.GA_Crunch_UpperATK_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Crunch/GA_Crunch_Dashing.GA_Crunch_Dashing_C\\\"},{\\\"refPath\\\":\\\"/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Crunch/GA_Crunch_RangeATK.GA_Crunch_RangeATK_C\\\"}]}\"}"
+			}
+		]
+	}
+}

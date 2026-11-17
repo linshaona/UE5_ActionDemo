@@ -232,6 +232,12 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UAnimMontage> ActiveKnockdownMontage;
 
+	/** 本次破韧倒地时长运行时缓存（秒）：GA 权威值随 cue 参数（NormalizedMagnitude）全端下发，
+	 *  BeginKnockdownPresentation 各端本地记录；起身定时器/韧性条回充动画共用（单一事实源）。
+	 *  非倒地状态 = -1（无有效值，UI 回退兜底配置） */
+	UPROPERTY(Transient)
+	float ActiveKnockdownDuration{-1.0f};
+
 	/** 破韧倒地移动锁标记（各端本地；幂等守卫，防止死亡边沿与起身定时器重复配对） */
 	bool bKnockdownMovementLocked{false};
 
@@ -267,6 +273,14 @@ public:
 	 *  倒地时长由 GA_PoiseBreak（服务器权威配置）随 cue 参数下发，不在角色上配置；
 	 *  DownMontage 为空且 OutlineOverlay 有效时改用彩色轮廓兜底代替动画（同样由起身定时器到期清除） */
 	void BeginKnockdownPresentation(UAnimMontage* DownMontage, float Duration, UMaterialInterface* OutlineOverlay = nullptr);
+
+	/** 本次破韧倒地时长（秒）：cue 各端本地记录的 GA 权威值；未在倒地态返回 -1。
+	 *  韧性条回充动画用它对齐起身时机（回满 = 起身） */
+	UFUNCTION(BlueprintPure, Category = "Combat|Knockdown")
+	float GetActiveKnockdownDuration() const { return ActiveKnockdownDuration; }
+
+	/** 本端破韧倒地表现的进度，未播放时返回 -1 */
+	float GetKnockdownPresentationProgress() const;
 
 	/** 解除破韧倒地移动锁（幂等，各端本地）：起身定时器到期/死亡/复活边沿调用 */
 	void EndKnockdownMovementLock();

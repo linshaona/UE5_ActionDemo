@@ -1,0 +1,14 @@
+{
+	"jsonrpc": "2.0",
+	"id": 57,
+	"result":
+	{
+		"content": [
+			{
+				"type": "text",
+				"text": "GetObjectProperties on '/Game/ActionDemo/UI/Widget/WBP_BossHealthBar.WBP_BossHealthBar:WidgetTree' (WidgetTree): the following properties could not be read: AllWidgets, RootWidget"
+			}
+		],
+		"isError": true
+	}
+}

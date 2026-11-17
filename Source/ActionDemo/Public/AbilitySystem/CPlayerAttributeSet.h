@@ -17,6 +17,7 @@ class ACTIONDEMO_API UCPlayerAttributeSet : public UCBaseAttributeSet
 
 public:
 	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual void PreAttributeBaseChange(const FGameplayAttribute& Attribute, float& NewValue) const override;
 	virtual void PreAttributeChange(const FGameplayAttribute& Attribute, float& NewValue) override;
 	virtual void PostGameplayEffectExecute(const struct FGameplayEffectModCallbackData& Data) override;
 
@@ -55,6 +56,15 @@ public:
 	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Charge", ReplicatedUsing = OnRep_MaxMana)
 	FGameplayAttributeData MaxMana;
 	ATTRIBUTE_ACCESSORS(UCPlayerAttributeSet, MaxMana);
+
+	// 药瓶库存，初始数量由玩家的初始化 GE 设置。
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Potion", ReplicatedUsing = OnRep_HpPotionCount)
+	FGameplayAttributeData HpPotionCount;
+	ATTRIBUTE_ACCESSORS(UCPlayerAttributeSet, HpPotionCount);
+
+	UPROPERTY(BlueprintReadOnly, Category = "Attributes|Potion", ReplicatedUsing = OnRep_ManaPotionCount)
+	FGameplayAttributeData ManaPotionCount;
+	ATTRIBUTE_ACCESSORS(UCPlayerAttributeSet, ManaPotionCount);
 	
 	
 	UFUNCTION()
@@ -76,4 +86,10 @@ public:
 	void OnRep_Mana(const FGameplayAttributeData& OldValue);
 	UFUNCTION()
 	void OnRep_MaxMana(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_HpPotionCount(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_ManaPotionCount(const FGameplayAttributeData& OldValue);
 };

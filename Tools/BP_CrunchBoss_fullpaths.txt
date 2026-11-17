@@ -1,0 +1,10 @@
+/Game/ActionDemo/AbilitySystem/GameplayAbility/GA_HitReact.GA_HitReact_C
+/Game/ActionDemo/AbilitySystem/GameplayAbility/Death/GA_Dead.GA_Dead_C
+/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Crunch/GA_Crunch_Combo01.GA_Crunch_Combo01_C
+/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Crunch/GA_Crunch_Combo02.GA_Crunch_Combo02_C
+/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Crunch/GA_Crunch_Combo03.GA_Crunch_Combo03_C
+/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Crunch/GA_Crunch_HeavyATK.GA_Crunch_HeavyATK_C
+/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Crunch/GA_Crunch_UpperATK.GA_Crunch_UpperATK_C
+/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Crunch/GA_Crunch_Dashing.GA_Crunch_Dashing_C
+/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area2/Crunch/GA_Crunch_RangeATK.GA_Crunch_RangeATK_C
+/Game/ActionDemo/AbilitySystem/GameplayAbility/GA_PoiseBreak.GA_PoiseBreak_C

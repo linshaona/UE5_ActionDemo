@@ -5,7 +5,7 @@
 
 #include "AIController.h"
 #include "AbilitySystemComponent.h"
-#include "AbilitySystem/Abilities/CPoiseBreak.h"
+#include "AbilitySystem/Abilities/CBasePoiseBreak.h"
 #include "GameplayAbilities/Private/Tests/GameplayCueTests.h"
 #include "Utils/UCustomDefinition.h"
 #include "Components/CCombatComponent.h"
@@ -55,6 +55,24 @@ bool UCBaseAbility::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, 
 	{
 		const bool bIsDodgeAbility = GetAssetTags().HasTagExact(CTags::Input::Dodge);
 		const UAbilitySystemComponent* ASC = ActorInfo->AbilitySystemComponent.Get();
+
+		// [POISE-DBG] 敌人攻击 GA 被闸时打点（限敌方 GA，避免玩家侧刷屏）
+		if (ASC->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown) && !bIsDodgeAbility)
+		{
+			static const FName EnemyAttackParent(TEXT("CTags.Abilities.Enemy"));
+			const FGameplayTagContainer Owned = GetAssetTags();
+			bool bEnemyAttack = false;
+			for (const FGameplayTag& T : Owned)
+			{
+				if (T.ToString().StartsWith(EnemyAttackParent.ToString())) { bEnemyAttack = true; break; }
+			}
+			if (bEnemyAttack)
+			{
+				UE_LOG(LogTemp, Warning, TEXT("[POISE-DBG] [%s] enemy GA %s BLOCKED by knockdown lock"),
+					*GetNameSafe(ActorInfo->AvatarActor.Get()), *GetName());
+			}
+		}
+
 		if (ASC->HasMatchingGameplayTag(CTags::Status::Dead)
 			|| ASC->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown)
 			|| ASC->HasMatchingGameplayTag(CTags::Status::AwaitBattle)
@@ -72,9 +90,10 @@ bool UCBaseAbility::CanActivateAbility(const FGameplayAbilitySpecHandle Handle, 
 		}
 
 		// 受击硬直闸门：持有 Action.State.HitReacting 期间禁止激活主动技能（避免连段被打断瞬间
-		// 下一击立刻激活顶掉受击动作）；破韧倒地(UCPoiseBreak)豁免，且受击取消窗口
+		// 下一击立刻激活顶掉受击动作）；破韧倒地豁免（UCBasePoiseBreak 基类——玩家/敌人子类是
+		// 兄弟关系，IsA 必须挂基类否则敌人子类漏豁免），且受击取消窗口
 		// (Window.Cancel) 内仅放行闪避(Input.Dodge)取消受击后摇
-		if (ASC->HasMatchingGameplayTag(CTags::Action::State::HitReacting) && !IsA<UCPoiseBreak>())
+		if (ASC->HasMatchingGameplayTag(CTags::Action::State::HitReacting) && !IsA<UCBasePoiseBreak>())
 		{
 			const bool bDodgeInCancelWindow = bIsDodgeAbility
 				&& ASC->HasMatchingGameplayTag(CTags::Window::Cancel);

@@ -80,6 +80,10 @@ protected:
 	UPROPERTY(meta = (BindWidgetOptional))
 	TObjectPtr<UProgressBar> PoiseBar;
 
+	/** 破韧回充动画开关：倒地表现期间，韧性条跟随起身计时从空填满 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "EnemyHealthBar|Poise")
+	bool bPoiseBreakRefillAnimation = true;
+
 	/** 血量归零（死亡）时是否自动隐藏整条血条 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "EnemyHealthBar")
 	bool bHideWhenDead = true;
@@ -90,6 +94,9 @@ private:
 
 	/** 解除已绑定的属性委托 */
 	void UnbindFromASC();
+
+	/** 破韧时返回倒地表现的进度，平时返回实际剩余韧性 */
+	float GetDisplayedPoisePercent() const;
 
 	TWeakObjectPtr<ACBaseEnemyCharacter> OwnerEnemy;
 	TWeakObjectPtr<UAbilitySystemComponent> BoundASC;

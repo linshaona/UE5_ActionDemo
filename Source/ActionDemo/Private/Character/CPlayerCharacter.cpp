@@ -347,8 +347,8 @@ void ACPlayerCharacter::RespawnAtTransform(const FTransform& SpawnTransform)
 {
 	if (!HasAuthority()) return;
 
-	// 复活原语（全模式唯一复活路径）第一步：清死亡状态（Dead 标签跨 pawn 存活需显式移除；药剂回满）。
-	// 血量回满经下一步 init GE 重施承担（GE 修改的属性才复制到各端）
+	// 复活原语（全模式唯一复活路径）第一步：清死亡状态（Dead 标签跨 pawn 存活需显式移除）。
+	// 血量和药瓶库存由下一步重施的初始化 GE 恢复。
 	if (ACPlayerState* CPS = Cast<ACPlayerState>(GetPlayerState()))
 	{
 		CPS->ResetForRespawn();

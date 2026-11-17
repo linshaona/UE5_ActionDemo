@@ -16,6 +16,7 @@
 #include "GameFramework/Controller.h"
 #include "Components/CCharacterMovementComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "TimerManager.h"
 
 
 /*// Sets default values
@@ -128,7 +129,9 @@ void ACBaseCharacter::GiveStartupAbilities()
 
 			FGameplayAbilitySpec AbilitySpec = FGameplayAbilitySpec(Ability);
 			GetAbilitySystemComponent()->GiveAbility(AbilitySpec);
-			// UE_LOG(LogTemp, Display, TEXT("[%s] Granted Startup Ability: %s"), *GetName(), *Ability->GetName());
+			// [POISE-DBG] 授予链路追踪：确认 GA_PoiseBreak 是否真的被授予
+			UE_LOG(LogTemp, Warning, TEXT("[POISE-DBG] [%s] Granted Startup Ability: %s"),
+				*GetName(), *Ability->GetName());
 		}
 	}
 	// UE_LOG(LogTemp, Display, TEXT("[%s] GiveStartupAbilities completed (Total: %d)"), *GetName(), StartupAbilities.Num());
@@ -477,6 +480,7 @@ void ACBaseCharacter::BeginKnockdownPresentation(UAnimMontage* DownMontage, floa
 	}
 
 	ActiveKnockdownMontage = DownMontage;
+	ActiveKnockdownDuration = FMath::Max(Duration, 0.1f);
 
 	// 倒地蒙太奇（Start→Loop 与 Loop→Loop 自循环衔接在蒙太奇资产内，倒地任意时长停留在 Loop；
 	// 起身 = 定时器到期跳 End 段，起身动画即本蒙太奇的 End 段，无独立起身蒙太奇）
@@ -495,8 +499,23 @@ void ACBaseCharacter::BeginKnockdownPresentation(UAnimMontage* DownMontage, floa
 	}
 
 	// 起身表现定时器（各端本地）：服务器 GA 按同一配置时长做复位/解锁，漂移仅毫秒级
-	Duration = FMath::Max(Duration, 0.1f);
-	GetWorldTimerManager().SetTimer(KnockdownGetupTimerHandle, this, &ACBaseCharacter::OnKnockdownGetupTimer, Duration, false);
+	GetWorldTimerManager().SetTimer(KnockdownGetupTimerHandle, this, &ACBaseCharacter::OnKnockdownGetupTimer, ActiveKnockdownDuration, false);
+
+	// [POISE-DBG] 表现层落地打点：确认轮廓/蒙太奇分支走到哪条
+	UE_LOG(LogTemp, Warning, TEXT("[POISE-DBG] [%s] BeginKnockdownPresentation: montage=%s outline=%s duration=%.2f"),
+		*GetName(), DownMontage ? *DownMontage->GetName() : TEXT("None"),
+		OutlineOverlay ? *OutlineOverlay->GetName() : TEXT("None"), ActiveKnockdownDuration);
+}
+
+float ACBaseCharacter::GetKnockdownPresentationProgress() const
+{
+	if (!KnockdownGetupTimerHandle.IsValid() || ActiveKnockdownDuration <= 0.0f)
+	{
+		return -1.0f;
+	}
+
+	const float Remaining = GetWorldTimerManager().GetTimerRemaining(KnockdownGetupTimerHandle);
+	return Remaining >= 0.0f ? FMath::Clamp(1.0f - Remaining / ActiveKnockdownDuration, 0.0f, 1.0f) : -1.0f;
 }
 
 void ACBaseCharacter::OnKnockdownGetupTimer()
@@ -531,6 +550,7 @@ void ACBaseCharacter::OnKnockdownGetupTimer()
 		}
 	}
 	ActiveKnockdownMontage = nullptr;
+	ActiveKnockdownDuration = -1.0f; // 起身边沿清缓存：UI 回充动画已对齐本时长跑完
 	ClearKnockdownOverlay();
 
 	EndKnockdownMovementLock();

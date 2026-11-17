@@ -1,4 +1,4 @@
-﻿// make by linshao
+// make by linshao
 
 
 
@@ -132,6 +132,50 @@ void ACBaseEnemyCharacter::SetAwaitBattle(const bool bNewAwaitBattle)
 		else if (GetAlive())
 		{
 			const EMovementMode RestoreMode = PreAwaitMovementMode == MOVE_None ? MOVE_Walking : PreAwaitMovementMode.GetValue();
+			Movement->SetMovementMode(RestoreMode);
+		}
+	}
+}
+
+void ACBaseEnemyCharacter::SetBrainPaused(const bool bNewPaused)
+{
+	if (!HasAuthority() || bBrainPaused == bNewPaused)
+	{
+		return;
+	}
+
+	bBrainPaused = bNewPaused;
+	UE_LOG(LogTemp, Warning, TEXT("[POISE-DBG] [%s] SetBrainPaused(%d)"), *GetName(), bNewPaused);
+
+	if (AAIController* AI = Cast<AAIController>(GetController()))
+	{
+		AI->StopMovement();
+		if (UBrainComponent* Brain = AI->GetBrainComponent())
+		{
+			if (bBrainPaused)
+			{
+				Brain->StopLogic(TEXT("Knockdown"));
+			}
+			// 恢复守卫：存活且不处于待战才重启（待战冻结优先级更高，死亡边沿不复活 Brain）
+			else if (GetAlive() && !bAwaitBattle)
+			{
+				Brain->StartLogic();
+			}
+		}
+	}
+
+	if (UCharacterMovementComponent* Movement = GetCharacterMovement())
+	{
+		if (bBrainPaused)
+		{
+			PreBrainPauseMovementMode = Movement->MovementMode;
+			Movement->StopMovementImmediately();
+			Movement->SetMovementMode(MOVE_None);
+		}
+		// 恢复守卫：待战冻结中不动 MovementMode（待战解锁时统一恢复），避免两个冻结源互相踩
+		else if (GetAlive() && !bAwaitBattle)
+		{
+			const EMovementMode RestoreMode = PreBrainPauseMovementMode == MOVE_None ? MOVE_Walking : PreBrainPauseMovementMode.GetValue();
 			Movement->SetMovementMode(RestoreMode);
 		}
 	}
