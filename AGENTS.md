@@ -22,6 +22,12 @@
 - **规则**：执行 shell 命令一律用 Git Bash（本环境默认 shell）；不要切 PowerShell（pwsh/powershell）跑构建、路径操作或脚本。
 - **原因**：PowerShell 下路径转义、引号传递、退出码语义与 Git Bash 不一致，会出问题（用户明确要求，2026-10-07）。
 
+## 完成工作后清理中间产物（2026-11-17 用户裁决）
+
+- **规则**：某项工作宣告完成后，**必须回头删除该工作过程中产生的中间产物**，不留残留——包括：确诊/调试用临时日志（如 [DrinkCue-DBG] 那类无条件打印）、为绕行失败方案而建的临时代码（被废弃的 RPC/方法/类）、调试命令、临时代码文件、注释里的过时方案描述。最终交付 = 功能代码 + 长期有效的守卫日志（真实异常才触发的 Warning 可留）+ 文档更新，中间产物不在其中。
+- **原因**：中间产物会污染后续排查（过时日志误导诊断方向）、留下无人调用却有网络开销的死代码（如喝药 Multicast RPC 残留）、文档与实现脱节。收尾清理是任务的一部分，不是可选项。
+- **做法**：宣告"完成/收工"前自查一遍该任务的全部改动清单，逐项判定"最终方案需要 / 中间产物该删"，该删的当场删干净再交付。
+
 ## 锁定标记锚点：骨骼/插槽名（2026-10-24 代码落地）
 
 - **实现**：`ACBaseCharacter::PostInitializeComponents` 把 `LockOnWidget` 从胶囊固定偏移换挂到网格体 `LockOnAnchorName`（EditDefaultsOnly，**骨骼/插槽二选一填名**——`DoesSocketExist` 两者都认，先插槽后骨骼；默认 `spine_03`，UE4 Mannequin 与 Paragon Boris/Crunch/Wraith 四套在役骨架同名已验证）+ `SnapToTargetNotIncludingScale` 钉在目标原点；骨骼缺失回退胶囊锚点打 Warning。
