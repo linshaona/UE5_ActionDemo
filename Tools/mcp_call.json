@@ -1,1 +1,1 @@
-{"params":{"arguments":{"arguments":{"asset_paths":["/Game/ActionDemo/AbilitySystem/GameplayAbility/GA_PoiseBreak"]},"tool_name":"save_assets","toolset_name":"editor_toolset.toolsets.asset.AssetTools"},"name":"call_tool"},"jsonrpc":"2.0","id":312,"method":"tools/call"}
+{"id":807158180,"method":"tools/call","jsonrpc":"2.0","params":{"name":"call_tool","arguments":{"arguments":{"asset_paths":["/Game/ActionDemo/Gameobject/BP_BorisSlamImpact"]},"toolset_name":"editor_toolset.toolsets.asset.AssetTools","tool_name":"save_assets"}}}
