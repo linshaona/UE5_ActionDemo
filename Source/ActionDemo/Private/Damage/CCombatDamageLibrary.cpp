@@ -216,17 +216,14 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 			}
 			}
 
-			FGameplayCueParameters KnockupCueParams;
-			KnockupCueParams.EffectCauser = SourceActor;
-			KnockupCueParams.Instigator = SourceActor;
-			KnockupCueParams.SourceObject = SourceActor;
-			KnockupCueParams.RawMagnitude = static_cast<float>(CueHitReaction);
-			KnockupCueParams.EffectContext = ContextHandle;
-			// [HIT-DBG] 临时诊断
-			UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] lib knockup dispatch: target=%s cue=%s tier=%d"),
-				*TargetActor->GetName(), *BaseTarget->GetKnockupCueTag().ToString(), static_cast<int32>(DamageParams.KnockupTier));
-			// 每角色类型一张击飞 cue：标签由角色自带（C++ 子类构造函数给默认，蓝图可改），伤害库按它派发
-			TargetASC->ExecuteGameplayCue(BaseTarget->GetKnockupCueTag(), KnockupCueParams);
+				FGameplayCueParameters KnockupCueParams;
+				KnockupCueParams.EffectCauser = SourceActor;
+				KnockupCueParams.Instigator = SourceActor;
+				KnockupCueParams.SourceObject = SourceActor;
+				KnockupCueParams.RawMagnitude = static_cast<float>(CueHitReaction);
+				KnockupCueParams.EffectContext = ContextHandle;
+				// 每角色类型一张击飞 cue：标签由角色自带（C++ 子类构造函数给默认，蓝图可改），伤害库按它派发
+				TargetASC->ExecuteGameplayCue(BaseTarget->GetKnockupCueTag(), KnockupCueParams);
 		}
 		else
 		{
@@ -261,34 +258,32 @@ bool UCCombatDamageLibrary::ApplyDamageEffect(const FCDamageEffectParams& Damage
 		{
 			CueParams.AggregatedTargetTags.AddTag(CTags::Status::HitReactOverlay);
 		}
-		if (DamageParams.HitResult.bBlockingHit)
-		{
-			CueParams.Location = DamageParams.HitResult.ImpactPoint;
-			CueParams.Normal = DamageParams.HitResult.ImpactNormal;
-		}
-		else
-		{
-			CueParams.Location = TargetActor->GetActorLocation();
-			CueParams.Normal = (SourceActor->GetActorLocation() - TargetActor->GetActorLocation()).GetSafeNormal2D();
-		}
-
-		// 每角色类型一张受击 cue：标签由角色自带（C++ 子类构造函数给默认，蓝图可改），
-		// 敌人不再误播玩家受击蒙太奇；非角色目标（可破坏物等）回退通用父标签
-		FGameplayTag RoutedHitReactCueTag = CTags::GameplayCue::Combat::HitReact;
-		if (const ACBaseCharacter* HitReactTarget = Cast<ACBaseCharacter>(TargetActor))
-		{
-			const FGameplayTag TargetHitReactCueTag = HitReactTarget->GetHitReactCueTag();
-			if (TargetHitReactCueTag.IsValid())
+			if (DamageParams.HitResult.bBlockingHit || !DamageParams.HitResult.ImpactPoint.IsZero())
 			{
-				RoutedHitReactCueTag = TargetHitReactCueTag;
+				CueParams.Location = DamageParams.HitResult.ImpactPoint;
+				CueParams.Normal = DamageParams.HitResult.ImpactNormal.IsNearlyZero()
+					? (SourceActor->GetActorLocation() - TargetActor->GetActorLocation()).GetSafeNormal2D()
+					: FVector(DamageParams.HitResult.ImpactNormal);
 			}
-		}
+			else
+			{
+				CueParams.Location = TargetActor->GetActorLocation();
+				CueParams.Normal = (SourceActor->GetActorLocation() - TargetActor->GetActorLocation()).GetSafeNormal2D();
+			}
 
-		// [HIT-DBG] 临时诊断
-		UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] lib dispatch: target=%s cue=%s reaction=%d hitstop=%.2f"),
-			*TargetActor->GetName(), *RoutedHitReactCueTag.ToString(),
-			static_cast<int32>(CueHitReaction), DamageParams.HitStopDuration);
-		TargetASC->ExecuteGameplayCue(RoutedHitReactCueTag, CueParams);
+			// 每角色类型一张受击 cue：标签由角色自带（C++ 子类构造函数给默认，蓝图可改），
+			// 敌人不再误播玩家受击蒙太奇；非角色目标（可破坏物等）回退通用父标签
+			FGameplayTag RoutedHitReactCueTag = CTags::GameplayCue::Combat::HitReact;
+			if (const ACBaseCharacter* HitReactTarget = Cast<ACBaseCharacter>(TargetActor))
+			{
+				const FGameplayTag TargetHitReactCueTag = HitReactTarget->GetHitReactCueTag();
+				if (TargetHitReactCueTag.IsValid())
+				{
+					RoutedHitReactCueTag = TargetHitReactCueTag;
+				}
+			}
+
+			TargetASC->ExecuteGameplayCue(RoutedHitReactCueTag, CueParams);
 	}
 
 	// 5. 向受击目标派发 Hit GameplayEvent，保留给其他可能监听 Hit 事件的系统使用

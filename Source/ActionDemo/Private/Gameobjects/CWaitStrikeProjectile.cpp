@@ -4,7 +4,17 @@
 
 #include "Enemy/BTService/CBTService_UpdateKeyInfo.h"
 #include "GameFramework/ProjectileMovementComponent.h"
+#include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+
+ACWaitStrikeProjectile::ACWaitStrikeProjectile()
+{
+	HoverNiagaraComponent = CreateDefaultSubobject<UNiagaraComponent>(TEXT("HoverNiagara"));
+	HoverNiagaraComponent->SetupAttachment(RootComponent);
+	HoverNiagaraComponent->bAutoActivate = false;
+}
 
 void ACWaitStrikeProjectile::Tick(float DeltaTime)
 {
@@ -67,12 +77,6 @@ void ACWaitStrikeProjectile::SetWaitStrikePhase(const EWaitStrikePhase NewPhase)
 {
 	if (WaitStrikePhase == NewPhase) return;
 	WaitStrikePhase = NewPhase;
-
-	if (NewPhase == EWaitStrikePhase::Hovering)
-	{
-		// 演出糖：停住瞬间转向最近可伤目标（"锁人"预兆；不起锁定作用——落点起飞瞬间才定）
-		FaceNearestViableTarget();
-	}
 
 	// 服务器本地立即应用；客户端经复制 OnRep 镜像（Phase 与 StrikeVelocity 同批变更同批到达）
 	ApplyWaitStrikePhase();
@@ -140,12 +144,35 @@ void ACWaitStrikeProjectile::ApplyWaitStrikePhase()
 
 	case EWaitStrikePhase::Hovering:
 		ProjectileMovement->Velocity = FVector::ZeroVector;
+		// 各端本地转向最近可伤目标（"锁人"预兆演出）并激活悬停粒子
+		FaceNearestViableTarget();
+		if (HoverNiagaraComponent && HoverNiagaraComponent->GetAsset())
+		{
+			HoverNiagaraComponent->Activate(true);
+		}
 		break;
 
 	case EWaitStrikePhase::Striking:
+		if (HoverNiagaraComponent && HoverNiagaraComponent->IsActive())
+		{
+			HoverNiagaraComponent->Deactivate();
+		}
 		// MaxSpeed 同步抬升，防止组件把随机抽中的突击速度钳回初速
 		ProjectileMovement->MaxSpeed = FMath::Max(ProjectileMovement->MaxSpeed, StrikeVelocity.Size());
 		ProjectileMovement->Velocity = StrikeVelocity;
+		if (!StrikeVelocity.IsNearlyZero())
+		{
+			SetActorRotation(StrikeVelocity.Rotation());
+		}
+		if (StrikeLaunchVFX)
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+				GetWorld(), StrikeLaunchVFX, GetActorLocation(), GetActorRotation());
+		}
+		if (StrikeLaunchSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, StrikeLaunchSound, GetActorLocation());
+		}
 		break;
 	}
 }
@@ -153,6 +180,10 @@ void ACWaitStrikeProjectile::ApplyWaitStrikePhase()
 void ACWaitStrikeProjectile::FaceNearestViableTarget()
 {
 	AActor* SourceActor = DamageEffectParams.SourceActor.Get();
+	if (!SourceActor)
+	{
+		SourceActor = GetInstigator();
+	}
 	if (!SourceActor) return;
 
 	// 共享抽取器最近规则，零散布=精确取目标位置

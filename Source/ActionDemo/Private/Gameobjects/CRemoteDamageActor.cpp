@@ -37,6 +37,16 @@ void ACRemoteDamageActor::BeginPlay()
 		bInitialized = true;
 	}
 
+	// 发射枪口/出手表现（复制 Actor 在各端出生即执行，天然对齐动态瞄准与扇形散射初向）
+	if (MuzzleVFX)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), MuzzleVFX, GetActorLocation(), GetActorRotation());
+	}
+	if (MuzzleSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, MuzzleSound, GetActorLocation(), FRotator::ZeroRotator);
+	}
+
 	// 存活上限（超时自动销毁；<=0 不设限）
 	if (FlightLifeSpan > 0.0f)
 	{
@@ -147,7 +157,7 @@ bool ACRemoteDamageActor::SettleDamageTo(AActor* Target, const FHitResult& HitRe
 	}
 
 	// 命中表现全端广播（服务器/单机本地立即执行；联机客户端同步弹着点特效音效）
-	MulticastImpactFX(FVector(Hit.ImpactPoint), FVector(Hit.ImpactNormal));
+	MulticastImpactFX(FVector(Hit.ImpactPoint), FVector(Hit.ImpactNormal), /*bBlockedWorld=*/false);
 
 	return bApplied;
 }
@@ -181,32 +191,35 @@ void ACRemoteDamageActor::HandleBlocked(AActor* Blocker, const FHitResult& Hit)
 
 	if (bPlayFXOnBlocked)
 	{
-		MulticastImpactFX(FVector(Hit.ImpactPoint), FVector(Hit.ImpactNormal));
+		MulticastImpactFX(FVector(Hit.ImpactPoint), FVector(Hit.ImpactNormal), /*bBlockedWorld=*/true);
 	}
 
 	Destroy();
 }
 
-void ACRemoteDamageActor::PlayImpactFX(const FVector& HitPoint, const FVector& HitNormal)
+void ACRemoteDamageActor::PlayImpactFX(const FVector& HitPoint, const FVector& HitNormal, const bool bBlockedWorld)
 {
 	const FVector EffectPoint = HitPoint.IsZero() ? GetActorLocation() : FVector(HitPoint);
 	const FRotator EffectRotation = HitNormal.IsNearlyZero()
 		? (-GetActorForwardVector()).Rotation()
 		: FVector(HitNormal).Rotation();
 
-	if (HitImpactVFX)
+	UNiagaraSystem* ChosenVFX = (bBlockedWorld && BlockedImpactVFX) ? BlockedImpactVFX.Get() : HitImpactVFX.Get();
+	if (ChosenVFX)
 	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), HitImpactVFX, EffectPoint, EffectRotation);
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), ChosenVFX, EffectPoint, EffectRotation);
 	}
 
-	if (HitImpactSound)
+	USoundBase* ChosenSound = (bBlockedWorld && BlockedImpactSound) ? BlockedImpactSound.Get() : HitImpactSound.Get();
+	if (ChosenSound)
 	{
-		UGameplayStatics::PlaySoundAtLocation(this, HitImpactSound, EffectPoint, FRotator::ZeroRotator);
+		UGameplayStatics::PlaySoundAtLocation(this, ChosenSound, EffectPoint, FRotator::ZeroRotator);
 	}
 }
 
 void ACRemoteDamageActor::MulticastImpactFX_Implementation(FVector_NetQuantize HitLocation,
-                                                           FVector_NetQuantizeNormal HitNormal)
+                                                           FVector_NetQuantizeNormal HitNormal,
+                                                           bool bBlockedWorld)
 {
-	PlayImpactFX(FVector(HitLocation), FVector(HitNormal));
+	PlayImpactFX(FVector(HitLocation), FVector(HitNormal), bBlockedWorld);
 }

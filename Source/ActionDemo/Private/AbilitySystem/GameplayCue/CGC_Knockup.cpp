@@ -7,6 +7,8 @@
 #include "Character/CBaseCharacter.h"
 #include "Damage/CDamageTypes.h"
 #include "GameFramework/Character.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraFunctionLibrary.h"
 
 bool UCGC_Knockup::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
 {
@@ -20,6 +22,20 @@ bool UCGC_Knockup::OnExecute_Implementation(AActor* MyTarget, const FGameplayCue
 
 	// UE_LOG(LogTemp, Display, TEXT("[KnockupCue] OnExecute 执行: 目标=%s, cue配置击飞蒙太奇=%s, 起身蒙太奇=%s"),
 	// 	*MyTarget->GetName(), *GetNameSafe(KnockupMontage), *GetNameSafe(KnockupGetupMontage));
+
+	// 击飞瞬间粒子/音效表现
+	{
+		const FVector SpawnLoc = TargetCharacter->GetActorLocation() + KnockupVFXOffset;
+		if (KnockupVFX)
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+				TargetCharacter->GetWorld(), KnockupVFX, SpawnLoc, TargetCharacter->GetActorRotation());
+		}
+		if (KnockupSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(TargetCharacter, KnockupSound, SpawnLoc);
+		}
+	}
 
 	// 各端本地置位击飞状态（服务器值随后复制对齐；落地由 Landed/OnRep 解除并触发跳落地段，
 	// 受击表现层据此静默受击蒙太奇）。死亡目标忽略——致死一击不派发本 Cue

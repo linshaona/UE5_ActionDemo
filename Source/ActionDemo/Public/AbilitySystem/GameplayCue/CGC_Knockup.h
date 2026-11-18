@@ -8,6 +8,8 @@
 
 class UAnimMontage;
 class ACBaseCharacter;
+class UNiagaraSystem;
+class USoundBase;
 
 /**
  * 击飞表现 GameplayCue Notify（全端本地播放击飞蒙太奇；击飞位移由伤害库服务端施加）
@@ -38,6 +40,18 @@ protected:
 	/** 本类型角色的起身蒙太奇（End 段末尾由 UCNotify_PlayGetup 按运行时缓存播放，建议 BlendIn=0） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockup")
 	TObjectPtr<UAnimMontage> KnockupGetupMontage;
+
+	/** 击飞起飞瞬间生成的爆发特效（可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockup|VFX")
+	TObjectPtr<UNiagaraSystem> KnockupVFX;
+
+	/** 击飞特效相对角色位置偏移 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockup|VFX")
+	FVector KnockupVFXOffset = FVector::ZeroVector;
+
+	/** 击飞起飞音效（可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockup|SFX")
+	TObjectPtr<USoundBase> KnockupSound;
 
 	/** 解析击飞蒙太奇（默认读本资产的 KnockupMontage 配置，BP 子类可覆盖自定义） */
 	UFUNCTION(BlueprintNativeEvent, Category = "Knockup")

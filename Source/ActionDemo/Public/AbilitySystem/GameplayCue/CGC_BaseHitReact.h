@@ -9,6 +9,9 @@
 
 class UAnimMontage;
 class ACharacter;
+class UNiagaraSystem;
+class USoundBase;
+class UCameraShakeBase;
 
 enum class ECustomDirection : uint8;
 
@@ -34,6 +37,34 @@ protected:
 	/** 重受击动画蒙太奇 (Heavy / 大退硬直, 4方向 Section: F_0, B_180, F_L_90, F_R_90) */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HitReact")
 	TObjectPtr<UAnimMontage> HeavyHitMontage;
+
+	/** 轻/普通受击命中点特效（在 Parameters.Location 按法线朝向生成，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HitReact|VFX")
+	TObjectPtr<UNiagaraSystem> LightHitVFX;
+
+	/** 重受击/击飞级受击命中点特效（为空时自动回退 LightHitVFX，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HitReact|VFX")
+	TObjectPtr<UNiagaraSystem> HeavyHitVFX;
+
+	/** 受击命中特效缩放 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HitReact|VFX")
+	FVector HitVFXScale = FVector(1.0f);
+
+	/** 受击命中音效（可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HitReact|SFX")
+	TObjectPtr<USoundBase> HitSound;
+
+	/** 轻/普通受击相机震动（仅当攻击者或受击者为本机控制角色时在本机触发，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HitReact|Camera")
+	TSubclassOf<UCameraShakeBase> LightHitCameraShake;
+
+	/** 重受击/击飞级相机震动（为空时回退 LightHitCameraShake，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HitReact|Camera")
+	TSubclassOf<UCameraShakeBase> HeavyHitCameraShake;
+
+	/** 受击相机震动强度倍率 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HitReact|Camera", meta = (ClampMin = "0.0"))
+	float HitCameraShakeScale = 1.0f;
 
 	/**
 	 * 解析受击蒙太奇虚函数，支持子类/蓝图覆盖扩展

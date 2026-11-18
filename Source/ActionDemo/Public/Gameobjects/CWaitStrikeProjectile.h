@@ -7,6 +7,10 @@
 #include "Engine/NetSerialization.h"
 #include "CWaitStrikeProjectile.generated.h"
 
+class UNiagaraComponent;
+class UNiagaraSystem;
+class USoundBase;
+
 /**
  * WaitStrike 飞行阶段（服务器 Tick 推进；Phase 与 StrikeVelocity 复制到客户端镜像驱动，保证各端弹道一致）
  */
@@ -37,6 +41,8 @@ class ACTIONDEMO_API ACWaitStrikeProjectile : public ACExplosiveProjectile
 	GENERATED_BODY()
 
 public:
+	ACWaitStrikeProjectile();
+
 	virtual void Tick(float DeltaTime) override;
 
 protected:
@@ -86,6 +92,18 @@ public:
 	/** 起飞瞬间无有效目标时沿当前朝向直飞该距离后空爆（不空转不卡死） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WaitStrike")
 	float FallbackStrikeDistance = 800.0f;
+
+	/** 悬停蓄力期挂载激活的粒子组件（进入 Hovering 激活，进入 Striking 关闭；蓝图中直接赋特效资产） */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components")
+	TObjectPtr<UNiagaraComponent> HoverNiagaraComponent;
+
+	/** 悬停结束、锁定突击起飞瞬间在悬停点播放的点火爆发特效（可选） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WaitStrike|VFX")
+	TObjectPtr<UNiagaraSystem> StrikeLaunchVFX = nullptr;
+
+	/** 锁定突击起飞瞬间音效（可选） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "WaitStrike|SFX")
+	TObjectPtr<USoundBase> StrikeLaunchSound = nullptr;
 
 protected:
 	/** 当前飞行阶段（复制：客户端 OnRep 镜像速度切换） */

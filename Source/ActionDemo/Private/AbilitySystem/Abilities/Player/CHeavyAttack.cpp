@@ -11,9 +11,13 @@
 #include "AbilitySystem/CPlayerAttributeSet.h"
 #include "Character/CPlayerCharacter.h"
 #include "Components/CCombatComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameplayTags/Tags.h"
 #include "Damage/CCombatDamageLibrary.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
 #include "Utils/CGameFunctionLibrary.h"
 
 UCHeavyAttack::UCHeavyAttack()
@@ -191,9 +195,17 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		WaitHitEventTask->ReadyForActivation();
 	}
 
-	// 9. 监听满蓄力超时自动触发出招
+	// 9. 监听满蓄力超时自动触发出招，并启动蓄力聚气粒子
+	ClearChargingLoopVFX();
 	if (TimeToFullCharge > 0.0f)
 	{
+		if (ChargingLoopVFX && PlayerCharacter->GetMesh())
+		{
+			ActiveChargingFXComp = UNiagaraFunctionLibrary::SpawnSystemAttached(
+				ChargingLoopVFX, PlayerCharacter->GetMesh(), ChargeVFXSocketName,
+				FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true);
+		}
+
 		MaxChargeDelayTask = UAbilityTask_WaitDelay::WaitDelay(this, TimeToFullCharge);
 		if (MaxChargeDelayTask)
 		{
@@ -229,6 +241,15 @@ void UCHeavyAttack::RemoveStaminaCostGE()
 			ASC->RemoveActiveGameplayEffect(StaminaCostGEHandle);
 		}
 		StaminaCostGEHandle.Invalidate();
+	}
+}
+
+void UCHeavyAttack::ClearChargingLoopVFX()
+{
+	if (ActiveChargingFXComp)
+	{
+		ActiveChargingFXComp->Deactivate();
+		ActiveChargingFXComp = nullptr;
 	}
 }
 
@@ -323,9 +344,28 @@ void UCHeavyAttack::ReleaseAttack(bool bIsFullyCharged)
 	bHasReleased = true;
 	bLastAttackFullyCharged = bIsFullyCharged;
 
-	// 1. 立即移除持续充能与扣体力 GE（停止充能与消耗）
+	// 1. 立即移除持续充能与扣体力 GE，停止蓄力循环特效；若满蓄则触发闪光/音效提示
 	RemoveChargingGE();
 	RemoveStaminaCostGE();
+	ClearChargingLoopVFX();
+
+	if (bIsFullyCharged)
+	{
+		if (ACPlayerCharacter* PlayerChar = Cast<ACPlayerCharacter>(GetAvatarActorFromActorInfo()))
+		{
+			USkeletalMeshComponent* MeshComp = PlayerChar->GetMesh();
+			if (MaxChargeFlashVFX && MeshComp)
+			{
+				UNiagaraFunctionLibrary::SpawnSystemAttached(
+					MaxChargeFlashVFX, MeshComp, ChargeVFXSocketName,
+					FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true);
+			}
+			if (MaxChargeSound)
+			{
+				UGameplayStatics::PlaySoundAtLocation(PlayerChar, MaxChargeSound, PlayerChar->GetActorLocation());
+			}
+		}
+	}
 
 	if (WaitReleaseEventTask) WaitReleaseEventTask->EndTask();
 	if (MaxChargeDelayTask) MaxChargeDelayTask->EndTask();
@@ -402,9 +442,10 @@ void UCHeavyAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
                                bool bReplicateEndAbility,
                                bool bWasCancelled)
 {
-	// 确保充能与扣体力 GE 一定被清理
+	// 确保充能、扣体力 GE 与蓄力循环特效一定被清理
 	RemoveChargingGE();
 	RemoveStaminaCostGE();
+	ClearChargingLoopVFX();
 
 	// 解除体力属性监听
 	if (StaminaChangedDelegateHandle.IsValid() && ActorInfo && ActorInfo->AbilitySystemComponent.IsValid())

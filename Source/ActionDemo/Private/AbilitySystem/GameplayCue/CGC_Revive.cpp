@@ -3,6 +3,8 @@
 #include "AbilitySystem/GameplayCue/CGC_Revive.h"
 
 #include "Character/CPlayerCharacter.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraFunctionLibrary.h"
 
 bool UCGC_Revive::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
 {
@@ -15,5 +17,17 @@ bool UCGC_Revive::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueP
 	}
 
 	TargetCharacter->PresentRevive();
+
+	const FVector SpawnLoc = TargetCharacter->GetActorLocation() + ReviveVFXOffset;
+	if (ReviveVFX)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+			TargetCharacter->GetWorld(), ReviveVFX, SpawnLoc, TargetCharacter->GetActorRotation());
+	}
+	if (ReviveSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(TargetCharacter, ReviveSound, SpawnLoc);
+	}
+
 	return true;
 }

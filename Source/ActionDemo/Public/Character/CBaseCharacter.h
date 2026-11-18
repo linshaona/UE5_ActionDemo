@@ -245,6 +245,10 @@ protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UMaterialInterface> ActiveKnockdownOverlay;
 
+	/** 进入破韧轮廓前原本挂载的 Overlay 材质（如狂暴 EnrageOverlay），结束时还原避免误清 */
+	UPROPERTY(Transient)
+	TObjectPtr<UMaterialInterface> PreKnockdownOverlay;
+
 	/** 破韧起身表现定时器（各端本地：到期跳倒地蒙太奇 End 段（起身）并解除移动锁；服务器解锁/复位由 GA 定时驱动，不依赖本定时器） */
 	FTimerHandle KnockdownGetupTimerHandle;
 

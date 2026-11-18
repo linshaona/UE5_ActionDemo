@@ -135,11 +135,6 @@ void UCBaseAbility::EndAbility(const FGameplayAbilitySpecHandle Handle, const FG
 			CombatComp->ResetWeaponTraceState();
 			CombatComp->ClearPreInput();
 		}
-
-		if (UAbilitySystemComponent* ASC = ActorInfo->AbilitySystemComponent.Get())
-		{
-			ASC->RemoveGameplayCue(CTags::GameplayCue::Combat::WeaponTrail);
-		}
 	}
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);

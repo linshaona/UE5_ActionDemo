@@ -173,6 +173,10 @@ protected:
 	// -------------------------------------------------------------
 	// 特效与调试
 	// -------------------------------------------------------------
+	/** 波环特效资产（可在 BP_Shockwave 默认值配置，或由 InitializeShockwave 注入，复制驱动客户端挂载） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, ReplicatedUsing = OnRep_WaveFX, Category = "Shockwave|VFX")
+	TObjectPtr<UNiagaraSystem> WaveFX = nullptr;
+
 	/** 波环 Niagara 半径参数名（None 则不驱动；NS 内建同名 User 浮点参数控制环半径） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shockwave|VFX")
 	FName WaveRadiusParameter = FName("User.WaveRadius");
@@ -214,8 +218,4 @@ private:
 
 	/** 上一帧波前半径（环带内沿） */
 	float PrevRadius = 0.0f;
-
-	/** 波环特效资产（复制，客户端 OnRep 挂载） */
-	UPROPERTY(ReplicatedUsing = OnRep_WaveFX)
-	TObjectPtr<UNiagaraSystem> WaveFX = nullptr;
 };

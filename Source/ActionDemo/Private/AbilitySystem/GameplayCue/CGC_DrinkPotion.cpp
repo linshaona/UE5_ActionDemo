@@ -7,6 +7,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraFunctionLibrary.h"
 
 UCGC_DrinkPotion::UCGC_DrinkPotion()
 {
@@ -14,15 +16,7 @@ UCGC_DrinkPotion::UCGC_DrinkPotion()
 
 bool UCGC_DrinkPotion::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
 {
-	// 双播防护：服务器由 GA 自身的 PlayMontageAndWait 任务本地播放（保完成/打断回调），
-	// 本 cue 只负责客户端（自主代理+模拟代理）——Authority 一律跳过
-	if (!MyTarget || MyTarget->HasAuthority())
-	{
-		return false;
-	}
-
-	// MyTarget 解析兜底：正常应已是角色 avatar；异常路由时回退 EffectCauser（GA 派发时已
-	// 把角色 avatar 塞进 EffectCauser/Instigator 双字段——HitReact 同款）
+	// MyTarget 三级解析：MyTarget → EffectCauser → Instigator（防 ASC 挂 PlayerState 时路由到 PS）
 	ACharacter* TargetChar = Cast<ACharacter>(MyTarget);
 	if (!TargetChar)
 	{
@@ -33,6 +27,36 @@ bool UCGC_DrinkPotion::OnExecute_Implementation(AActor* MyTarget, const FGamepla
 		TargetChar = Cast<ACharacter>(Parameters.Instigator.Get());
 	}
 	if (!TargetChar || !TargetChar->GetMesh())
+	{
+		return false;
+	}
+
+	// 分支 A：生效帧回复光效广播（RawMagnitude >= 1.0：1=HP 药，2=BP 药）——全端（含单机/服务器/客户端）执行
+	if (Parameters.RawMagnitude >= 0.5f)
+	{
+		const bool bIsMana = FMath::RoundToInt(Parameters.RawMagnitude) == 2;
+		UNiagaraSystem* ChosenVFX = bIsMana
+			? (ManaHealVFX ? ManaHealVFX.Get() : HpHealVFX.Get())
+			: HpHealVFX.Get();
+
+		USkeletalMeshComponent* MeshComp = TargetChar->GetMesh();
+		if (ChosenVFX && MeshComp)
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAttached(
+				ChosenVFX, MeshComp, HealVFXSocketName, HealVFXOffset, FRotator::ZeroRotator,
+				EAttachLocation::KeepRelativeOffset, true);
+		}
+		if (HealSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(TargetChar, HealSound, TargetChar->GetActorLocation());
+		}
+		return true;
+	}
+
+	// 分支 B：起手喝药蒙太奇广播（RawMagnitude == 0）
+	// 双播防护：服务器由 GA 自身的 PlayMontageAndWait 任务本地播放（保完成/打断回调），
+	// 本分支只负责客户端（自主代理+模拟代理）——Authority 一律跳过
+	if (TargetChar->HasAuthority())
 	{
 		return false;
 	}

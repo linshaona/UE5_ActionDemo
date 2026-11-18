@@ -165,11 +165,17 @@ void UCDrinkPotionAbility::ApplyPotionEffect()
 		return;
 	}
 
-	// 生效帧复查库存，扣一瓶后应用回复 GE。回复量仍由 CT_Potion 配置。
+	// 生效帧复查库存，扣一瓶后应用回复 GE，并全端广播回复光效（RawMagnitude: 1=HP, 2=BP）。
 	const FGameplayEffectSpecHandle SpecHandle = MakeOutgoingGameplayEffectSpec(HealEffectClass, 1.0f);
 	if (SpecHandle.IsValid() && PlayerState->ConsumePotion(PotionType))
 	{
 		ASC->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data.Get());
+
+		FGameplayCueParameters HealCueParams;
+		HealCueParams.RawMagnitude = (PotionType == EPotionType::HP) ? 1.0f : 2.0f;
+		HealCueParams.Instigator = PlayerState;
+		HealCueParams.EffectCauser = GetAvatarActorFromActorInfo();
+		ASC->ExecuteGameplayCue(CTags::GameplayCue::Combat::DrinkPotion, HealCueParams);
 	}
 }
 

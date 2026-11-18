@@ -101,16 +101,6 @@ void UCSpawnSwordWaveNotify::Notify(USkeletalMeshComponent* MeshComp, UAnimSeque
 
 		const int32 HandledCount = ASC->HandleGameplayEvent(EventTag, &Payload);
 		bHandledByGAS = (HandledCount > 0);
-
-		// 触发剑气出招斩击瞬间的 Burst GameplayCue
-		FGameplayCueParameters CueParams;
-		CueParams.Instigator = OwnerActor;
-		CueParams.Location = PreviewSpawnLocation;
-		CueParams.Normal = PreviewSpawnRotation.Vector();
-		ASC->ExecuteGameplayCue(CTags::GameplayCue::Combat::SwordWaveBurst, CueParams);
-
-		// UE_LOG(LogTemp, Log, TEXT("[%s] UCSpawnSwordWaveNotify: Sent GameplayEvent '%s' to ASC (HandledCount: %d)."),
-			//*GetNameSafe(OwnerActor), *EventTag.ToString(), HandledCount);
 	}
 	else
 	{

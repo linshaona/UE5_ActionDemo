@@ -47,14 +47,6 @@ void UCBaseAttackTraceWindow::NotifyBegin(USkeletalMeshComponent* MeshComp, UAni
 
 	// 3. 第一帧立即执行一次检测（应对起手瞬击）
 	PerformTrace(MeshComp, CombatComp);
-
-	// 4. 触发普攻刀光拖尾 GameplayCue (持续型)
-	if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(OwnerActor))
-	{
-		FGameplayCueParameters CueParams;
-		CueParams.Instigator = OwnerActor;
-		ASC->AddGameplayCue(CTags::GameplayCue::Combat::WeaponTrail, CueParams);
-	}
 }
 
 void UCBaseAttackTraceWindow::NotifyTick(USkeletalMeshComponent* MeshComp, UAnimSequenceBase* Animation, float FrameDeltaTime, const FAnimNotifyEventReference& EventReference)
@@ -86,12 +78,6 @@ void UCBaseAttackTraceWindow::NotifyEnd(USkeletalMeshComponent* MeshComp, UAnimS
 	if (UCCombatComponent* CombatComp = OwnerActor->FindComponentByClass<UCCombatComponent>())
 	{
 		CombatComp->ResetWeaponTraceState();
-	}
-
-	// 移除刀光拖尾 GameplayCue
-	if (UAbilitySystemComponent* ASC = UAbilitySystemGlobals::GetAbilitySystemComponentFromActor(OwnerActor))
-	{
-		ASC->RemoveGameplayCue(CTags::GameplayCue::Combat::WeaponTrail);
 	}
 }
 

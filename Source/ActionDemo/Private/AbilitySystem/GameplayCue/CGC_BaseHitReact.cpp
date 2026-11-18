@@ -10,6 +10,10 @@
 #include "GameFramework/Character.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimInstance.h"
+#include "Camera/CameraShakeBase.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraFunctionLibrary.h"
 #include "TimerManager.h"
 #include "GameplayTags/Tags.h"
 #include "Notify/CHitReactWindow.h"
@@ -37,7 +41,6 @@ namespace
 
 bool UCGC_BaseHitReact::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
 {
-	//UE_LOG(LogTemp,Display,TEXT("Execute"));
 	ACharacter* TargetCharacter = Cast<ACharacter>(MyTarget);
 	if (!TargetCharacter)
 	{
@@ -49,8 +52,6 @@ bool UCGC_BaseHitReact::OnExecute_Implementation(AActor* MyTarget, const FGamepl
 	{
 		if (TargetASC->HasMatchingGameplayTag(CTags::Status::Dead))
 		{
-			// [HIT-DBG] 临时诊断
-			UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] skip: target already dead"));
 			return true;
 		}
 	}
@@ -63,10 +64,53 @@ bool UCGC_BaseHitReact::OnExecute_Implementation(AActor* MyTarget, const FGamepl
 
 	// 1. 获取受击等级 (通过 RawMagnitude 传递)
 	const EHitReactionLevel ReactionLevel = static_cast<EHitReactionLevel>(FMath::RoundToInt(Parameters.RawMagnitude));
+	const bool bHeavyImpact = ReactionLevel == EHitReactionLevel::Heavy
+		|| ReactionLevel == EHitReactionLevel::KnockDown
+		|| ReactionLevel == EHitReactionLevel::KnockUp
+		|| ReactionLevel == EHitReactionLevel::BlowAway;
 
-	// [HIT-DBG] 临时诊断
-	UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] GC OnExecute: target=%s level=%d instigator=%s"),
-		*GetNameSafe(TargetCharacter), static_cast<int32>(ReactionLevel), *GetNameSafe(InstigatorActor));
+	// 1.5 命中点粒子/音效/本机震屏（独立于受击蒙太奇跳过逻辑：霸体/浮空/倒地追击同样有真实打击火花）
+	{
+		const FVector ImpactLoc = Parameters.Location.IsZero() ? TargetCharacter->GetActorLocation() : FVector(Parameters.Location);
+		const FRotator ImpactRot = Parameters.Normal.IsNearlyZero()
+			? TargetCharacter->GetActorRotation()
+			: FVector(Parameters.Normal).Rotation();
+
+		UNiagaraSystem* ChosenVFX = (bHeavyImpact && HeavyHitVFX) ? HeavyHitVFX.Get() : LightHitVFX.Get();
+		if (ChosenVFX)
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+				TargetCharacter->GetWorld(), ChosenVFX, ImpactLoc, ImpactRot, HitVFXScale, true, true);
+		}
+
+		if (HitSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(TargetCharacter, HitSound, ImpactLoc);
+		}
+
+		TSubclassOf<UCameraShakeBase> ChosenShake = (bHeavyImpact && HeavyHitCameraShake)
+			? HeavyHitCameraShake
+			: LightHitCameraShake;
+		if (ChosenShake && HitCameraShakeScale > 0.0f)
+		{
+			auto TryPlayLocalShake = [&](const AActor* CandidateActor)
+			{
+				const APawn* CandidatePawn = Cast<APawn>(CandidateActor);
+				if (CandidatePawn && CandidatePawn->IsLocallyControlled())
+				{
+					if (APlayerController* PC = Cast<APlayerController>(CandidatePawn->GetController()))
+					{
+						PC->ClientStartCameraShake(ChosenShake, HitCameraShakeScale);
+					}
+				}
+			};
+			TryPlayLocalShake(TargetCharacter);
+			if (InstigatorActor != TargetCharacter)
+			{
+				TryPlayLocalShake(InstigatorActor);
+			}
+		}
+	}
 
 	// 2. 计算受击方向 (地面蒙太奇 Section 跳转与空中受击共用)
 	ECustomDirection HitDirection = ECustomDirection::F_0;
@@ -86,7 +130,7 @@ bool UCGC_BaseHitReact::OnExecute_Implementation(AActor* MyTarget, const FGamepl
 	//    - 击飞浮空中的目标同样跳过受击动画 (会顶掉击飞位移的动画表现), 但顿帧反馈保留, 维持打击感
 	//    - 破韧倒地/击飞锁内 (Abilities.State.Knockdown) 的目标跳过受击动画:
 	//      倒地/起身蒙太奇由 UCGC_Knockdown 接管, 普通受击蒙太奇会把它们顶出蒙太奇槽位
-	//    - 滞空目标 (跳跃/下落) 走空中受击钩子: 基类不处理 (回退地面蒙太奇), 玩家子类按方向 Section 播空中蒙太奇
+	//    - 滞空目标 (跳跃/下落) 走空中受击钩子: 基类不处理 (回退地面受击蒙太奇), 玩家子类按方向 Section 播空中蒙太奇
 	//    - 其余情况播地面受击蒙太奇
 	const ACBaseCharacter* BaseTarget = Cast<ACBaseCharacter>(TargetCharacter);
 	const bool bKnockupLevel = ReactionLevel == EHitReactionLevel::KnockUp || ReactionLevel == EHitReactionLevel::BlowAway;
@@ -96,12 +140,6 @@ bool UCGC_BaseHitReact::OnExecute_Implementation(AActor* MyTarget, const FGamepl
 	const bool bTargetAirborne = !bSkipHitMontage && BaseTarget
 		&& BaseTarget->GetCharacterMovement()
 		&& BaseTarget->GetCharacterMovement()->IsFalling();
-
-	// [HIT-DBG] 临时诊断
-	UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] flags: skip=%d airborne=%d knockupLevel=%d launched=%d knockdown=%d"),
-		bSkipHitMontage ? 1 : 0, bTargetAirborne ? 1 : 0, bKnockupLevel ? 1 : 0,
-		(BaseTarget && BaseTarget->IsBeingLaunched()) ? 1 : 0,
-		(TargetASC && TargetASC->HasMatchingGameplayTag(CTags::Abilities::State::Knockdown)) ? 1 : 0);
 
 	FName DirectionSectionName = NAME_None;
 	if (InstigatorActor)
@@ -125,16 +163,7 @@ bool UCGC_BaseHitReact::OnExecute_Implementation(AActor* MyTarget, const FGamepl
 		// 目标出招保护中，随参数下发 HitReactOverlay 标记）必须绕开它——bStopAllMontages=false
 		// 播放，受击蒙太奇（UpperBody 槽位）与攻击蒙太奇（DefaultSlot）并存叠加，攻击继续打完
 		const bool bOverlayMode = Parameters.AggregatedTargetTags.HasTag(CTags::Status::HitReactOverlay);
-		const float PlayRet = PlayHitMontageWithBridge(TargetCharacter, MontageToPlay, DirectionSectionName, bOverlayMode);
-		// [HIT-DBG] 临时诊断
-		UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] play %s section=%s overlay=%d ret=%.2f"),
-			*GetNameSafe(MontageToPlay), *DirectionSectionName.ToString(), bOverlayMode ? 1 : 0, PlayRet);
-	}
-	else
-	{
-		// [HIT-DBG] 临时诊断
-		UE_LOG(LogTemp, Display, TEXT("[HIT-DBG] no montage played: skip=%d airborne=%d level=%d"),
-			bSkipHitMontage ? 1 : 0, bTargetAirborne ? 1 : 0, static_cast<int32>(ReactionLevel));
+		PlayHitMontageWithBridge(TargetCharacter, MontageToPlay, DirectionSectionName, bOverlayMode);
 	}
 
 	// 5. 消费 NormalizedMagnitude 实现局部骨骼动画顿帧 (HitStop)，避免修改 Actor/World 的 CustomTimeDilation

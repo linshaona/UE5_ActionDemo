@@ -128,6 +128,10 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Blast", meta = (ClampMin = "0.0"))
 	float CameraShakeScale = 1.0f;
 
+	/** 相机震动生效外径（cm，<=0 表示全图无衰减，>0 时仅范围内玩家受震） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Blast", meta = (ClampMin = "0.0"))
+	float CameraShakeOuterRadius = 2200.0f;
+
 private:
 	UPROPERTY()
 	TObjectPtr<UAbilityTask_PlayMontageAndWait> MontageTask;

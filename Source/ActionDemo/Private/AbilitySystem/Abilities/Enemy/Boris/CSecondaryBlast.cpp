@@ -150,15 +150,30 @@ void UCSecondaryBlast::OnBlast_Implementation(const FGameplayEventData& Payload)
 		UCCombatDamageLibrary::ApplyDamageEffect(DamageParams);
 	}
 
-	// 3. 震屏：服务器调用 Client RPC 分发至各玩家相机本地播放
+	// 3. 震屏：服务器调用 Client RPC 分发至范围内各玩家相机本地播放
 	if (CameraShakeClass)
 	{
 		for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
 		{
-			if (APlayerController* PC = It->Get())
+			APlayerController* PC = It->Get();
+			if (!PC) continue;
+
+			float EffectiveScale = CameraShakeScale;
+			if (CameraShakeOuterRadius > 0.0f)
 			{
-				PC->ClientStartCameraShake(CameraShakeClass, CameraShakeScale);
+				if (const APawn* PlayerPawn = PC->GetPawn())
+				{
+					const float Dist = FVector::Dist(BlastCenter, PlayerPawn->GetActorLocation());
+					if (Dist >= CameraShakeOuterRadius)
+					{
+						continue;
+					}
+					EffectiveScale *= FMath::GetMappedRangeValueClamped(
+						FVector2D(InnerRadius, CameraShakeOuterRadius), FVector2D(1.0f, 0.2f), Dist);
+				}
 			}
+
+			PC->ClientStartCameraShake(CameraShakeClass, EffectiveScale);
 		}
 	}
 }

@@ -8,6 +8,9 @@
 
 class UAnimMontage;
 class UMaterialInterface;
+class UNiagaraSystem;
+class USoundBase;
+class UCameraShakeBase;
 
 /**
  * 破韧倒地表现 GameplayCue Notify（全端本地：移动锁 + 倒地蒙太奇 + 定时跳 End 段起身）
@@ -44,4 +47,32 @@ protected:
 	/** 倒地时长兜底（仅 cue 参数缺失时使用；正常流程服务器 GA 随参数下发权威值） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown", meta = (ForceUnits = "s"))
 	float FallbackDuration = 2.5f;
+
+	/** 破韧倒地瞬间生成的爆发特效（可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown|VFX")
+	TObjectPtr<UNiagaraSystem> KnockdownVFX;
+
+	/** 破韧特效挂载骨骼/插槽名（为空则取角色世界位置） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown|VFX")
+	FName KnockdownVFXSocket = NAME_None;
+
+	/** 破韧特效世界偏移 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown|VFX")
+	FVector KnockdownVFXOffset = FVector::ZeroVector;
+
+	/** 破韧特效缩放 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown|VFX")
+	FVector KnockdownVFXScale = FVector(1.0f);
+
+	/** 破韧倒地音效（可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown|SFX")
+	TObjectPtr<USoundBase> KnockdownSound;
+
+	/** 破韧瞬间相机震动（按距离向世界内玩家广播，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown|Camera")
+	TSubclassOf<UCameraShakeBase> KnockdownCameraShake;
+
+	/** 破韧相机震动外半径 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Knockdown|Camera", meta = (ClampMin = "0.0"))
+	float KnockdownShakeOuterRadius = 1500.0f;
 };

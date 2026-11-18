@@ -8,13 +8,11 @@
 #include "GameplayTags/Tags.h"
 #include "Animation/AnimInstance.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraFunctionLibrary.h"
 
 UCGC_Death::UCGC_Death()
 {
-	// 绑定 GameplayCue 标签 (以 GameplayCue. 开头)
-	//GameplayCueTag = CTags::GameplayCue::Combat::Dead;
-
-	
 }
 
 UAnimMontage* UCGC_Death::ResolveDeathMontage(const bool bLargeDeath) const
@@ -38,19 +36,25 @@ bool UCGC_Death::OnExecute_Implementation(AActor* MyTarget, const FGameplayCuePa
 		return false;
 	}
 
-	/* [DEATH-DBG] 临时诊断：确认各端是否执行、目标角色与网络角色
-	UE_LOG(LogTemp, Display, TEXT("[DEATH-DBG] OnExecute world=%s target=%s NetMode=%d LocalRole=%d Raw=%.1f Norm=%.1f"),
-		MyTarget && MyTarget->GetWorld() ? *MyTarget->GetWorld()->GetName() : TEXT("NoWorld"),
-		*GetNameSafe(MyTarget),
-		static_cast<int32>(MyTarget->GetNetMode()),
-		static_cast<int32>(MyTarget->GetLocalRole()),
-		Parameters.RawMagnitude,
-		Parameters.NormalizedMagnitude);
-	*/
+	// 0. 死亡瞬间粒子/音效表现
+	{
+		FVector SpawnLoc = TargetCharacter->GetActorLocation();
+		if (DeathVFXSocket != NAME_None && TargetCharacter->GetMesh() && TargetCharacter->GetMesh()->DoesSocketExist(DeathVFXSocket))
+		{
+			SpawnLoc = TargetCharacter->GetMesh()->GetSocketLocation(DeathVFXSocket);
+		}
+		SpawnLoc += DeathVFXOffset;
 
-	// [DEATH-DBG] 临时诊断
-	UE_LOG(LogTemp, Display, TEXT("[DEATH-DBG] GC OnExecute: target=%s Raw=%.1f Norm=%.1f destroy=%d"),
-		*GetNameSafe(MyTarget), Parameters.RawMagnitude, Parameters.NormalizedMagnitude, bDestroyAfterDeath ? 1 : 0);
+		if (DeathVFX)
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+				TargetCharacter->GetWorld(), DeathVFX, SpawnLoc, TargetCharacter->GetActorRotation());
+		}
+		if (DeathSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(TargetCharacter, DeathSound, SpawnLoc);
+		}
+	}
 
 	// 1. RawMagnitude 编码死亡类型 (0=普通, >=1=大击杀)，大击杀蒙太奇缺失时回退普通
 	const bool bLargeDeath = Parameters.RawMagnitude >= 1.0f;
@@ -65,64 +69,12 @@ bool UCGC_Death::OnExecute_Implementation(AActor* MyTarget, const FGameplayCuePa
 	float MontageDuration = 0.0f;
 	if (MontageToPlay)
 	{
-		/* [DEATH-DBG] 播放前状态采样
-		UAnimInstance* PreAnimInst = TargetCharacter->GetMesh() ? TargetCharacter->GetMesh()->GetAnimInstance() : nullptr;
-		UE_LOG(LogTemp, Display, TEXT("[DEATH-DBG] world=%s play %s | AnimInst=%s AnyMontageBefore=%d GlobalAnimRateScale=%.2f"),
-			MyTarget->GetWorld() ? *MyTarget->GetWorld()->GetName() : TEXT("NoWorld"),
-			*GetNameSafe(MontageToPlay),
-			PreAnimInst ? TEXT("Valid") : TEXT("NULL"),
-			(PreAnimInst && PreAnimInst->IsAnyMontagePlaying()) ? 1 : 0,
-			TargetCharacter->GetMesh() ? TargetCharacter->GetMesh()->GlobalAnimRateScale : -1.0f);
-		*/
-
 		MontageDuration = TargetCharacter->PlayAnimMontage(MontageToPlay, 1.0f);
-		// [DEATH-DBG] 临时诊断
-		UE_LOG(LogTemp, Display, TEXT("[DEATH-DBG] play %s dur=%.2f"), *GetNameSafe(MontageToPlay), MontageDuration);
 		if (MontageDuration < 0.0f)
 		{
 			UE_LOG(LogTemp, Warning, TEXT("[CGC_Death] %s 播放失败（AnimInstance 无效或蒙太奇不兼容当前角色）"), *GetNameSafe(MontageToPlay));
 			MontageDuration = 0.0f;
 		}
-
-		/* [DEATH-DBG] 播放后 ~3.5s 内每 0.25s 采样蒙太奇推进状态（是否被停止/冻结/顶掉）
-		if (UAnimInstance* DbgAnimInst = TargetCharacter->GetMesh()->GetAnimInstance())
-		{
-			TWeakObjectPtr<ACBaseCharacter> CharWeak(TargetCharacter);
-			TWeakObjectPtr<UAnimInstance> InstWeak(DbgAnimInst);
-			TWeakObjectPtr<UAnimMontage> MontWeak(MontageToPlay);
-			TSharedRef<int32> TickCount = MakeShared<int32>(0);
-
-			FTimerHandle DbgTimerHandle;
-			TargetCharacter->GetWorldTimerManager().SetTimer(
-				DbgTimerHandle,
-				FTimerDelegate::CreateWeakLambda(TargetCharacter, [CharWeak, InstWeak, MontWeak, TickCount]()
-				{
-					if (!CharWeak.IsValid() || !InstWeak.IsValid() || ++(*TickCount) > 14) return;
-
-					USkeletalMeshComponent* DbgMesh = CharWeak->GetMesh();
-					UAnimInstance* CurInst = DbgMesh ? DbgMesh->GetAnimInstance() : nullptr;
-					const bool bSameInst = (CurInst == InstWeak.Get());
-
-					const UAnimMontage* ActiveMontage = InstWeak->GetCurrentActiveMontage();
-					UE_LOG(LogTemp, Display, TEXT("[DEATH-DBG] t+%.2fs [%s NM=%d LR=%d] any=%d this=%d active=%s pos=%.2f rate=%.2f gars=%.2f meshTick=%d instSame=%d"),
-						(*TickCount) * 0.25f,
-						*CharWeak->GetName(),
-						static_cast<int32>(CharWeak->GetNetMode()),
-						static_cast<int32>(CharWeak->GetLocalRole()),
-						InstWeak->IsAnyMontagePlaying() ? 1 : 0,
-						(MontWeak.IsValid() && InstWeak->Montage_IsPlaying(MontWeak.Get())) ? 1 : 0,
-						*GetNameSafe(ActiveMontage),
-						MontWeak.IsValid() ? InstWeak->Montage_GetPosition(MontWeak.Get()) : -1.0f,
-						MontWeak.IsValid() ? InstWeak->Montage_GetPlayRate(MontWeak.Get()) : -1.0f,
-						DbgMesh ? DbgMesh->GlobalAnimRateScale : -1.0f,
-						DbgMesh && DbgMesh->IsComponentTickEnabled() ? 1 : 0,
-						bSameInst ? 1 : 0);
-				}),
-				0.25f,
-				true
-			);
-		}
-		*/
 	}
 	else
 	{
@@ -154,31 +106,52 @@ bool UCGC_Death::OnExecute_Implementation(AActor* MyTarget, const FGameplayCuePa
 		);
 	}
 
-	// 4. 播到 DestroyAtMontageRatio 比例即销毁角色（仅服务器执行，Destroy 经复制清理各端；敌人尸体不残留）。
-	//    默认 0.9：蒙太奇尾段常是落地回稳帧，满长播完 Mesh 会 blend 回站立 Idle（AnimBP 无死亡态），
-	//    提前销毁切掉尾段。无蒙太奇/播放失败时给兜底延迟，避免原地闪没
-	if (bDestroyAfterDeath && MyTarget->HasAuthority())
+	// 4. 播到 DestroyAtMontageRatio 比例即销毁角色（仅服务器执行 Destroy，各端本地在销毁前一瞬生成消散粒子掩护闪没）
+	if (bDestroyAfterDeath)
 	{
 		const float DestroyDelayTime = MontageDuration > 0.0f
 			? MontageDuration * DestroyAtMontageRatio + DestroyDelay
 			: FMath::Max(DestroyDelay, 0.5f);
-		// [DEATH-DBG] 临时诊断
-		UE_LOG(LogTemp, Display, TEXT("[DEATH-DBG] destroy timer %.2fs (montage=%.2f)"), DestroyDelayTime, MontageDuration);
-		FTimerHandle DestroyTimerHandle;
-		TargetCharacter->GetWorldTimerManager().SetTimer(
-			DestroyTimerHandle,
-			FTimerDelegate::CreateWeakLambda(TargetCharacter, [TargetCharacter]()
-			{
-				if (IsValid(TargetCharacter))
+
+		if (CorpseDissolveVFX)
+		{
+			const float DissolveTime = FMath::Max(DestroyDelayTime - 0.06f, 0.01f);
+			UNiagaraSystem* DissolveAsset = CorpseDissolveVFX.Get();
+			FTimerHandle DissolveTimerHandle;
+			TargetCharacter->GetWorldTimerManager().SetTimer(
+				DissolveTimerHandle,
+				FTimerDelegate::CreateWeakLambda(TargetCharacter, [TargetCharacter, DissolveAsset]()
 				{
-					// [DEATH-DBG] 临时诊断
-					UE_LOG(LogTemp, Display, TEXT("[DEATH-DBG] destroy fired: %s"), *GetNameSafe(TargetCharacter));
-					TargetCharacter->Destroy();
-				}
-			}),
-			DestroyDelayTime,
-			false
-		);
+					if (IsValid(TargetCharacter) && DissolveAsset)
+					{
+						const FVector CorpseLoc = TargetCharacter->GetMesh()
+							? TargetCharacter->GetMesh()->GetComponentLocation()
+							: TargetCharacter->GetActorLocation();
+						UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+							TargetCharacter->GetWorld(), DissolveAsset, CorpseLoc, TargetCharacter->GetActorRotation());
+					}
+				}),
+				DissolveTime,
+				false
+			);
+		}
+
+		if (MyTarget->HasAuthority())
+		{
+			FTimerHandle DestroyTimerHandle;
+			TargetCharacter->GetWorldTimerManager().SetTimer(
+				DestroyTimerHandle,
+				FTimerDelegate::CreateWeakLambda(TargetCharacter, [TargetCharacter]()
+				{
+					if (IsValid(TargetCharacter))
+					{
+						TargetCharacter->Destroy();
+					}
+				}),
+				DestroyDelayTime,
+				false
+			);
+		}
 	}
 
 	return true;

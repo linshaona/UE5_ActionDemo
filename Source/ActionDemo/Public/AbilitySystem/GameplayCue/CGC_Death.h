@@ -7,6 +7,8 @@
 #include "CGC_Death.generated.h"
 
 class UAnimMontage;
+class UNiagaraSystem;
+class USoundBase;
 
 /**
  * 死亡表现 GameplayCue Notify (服务器派发一次，全端各自本地播放死亡蒙太奇并按时长进入布娃娃)
@@ -48,6 +50,26 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Death",
 		meta = (EditCondition = "bDestroyAfterDeath", ClampMin = "0.05", ClampMax = "1.0"))
 	float DestroyAtMontageRatio = 0.9f;
+
+	/** 死亡触发瞬间播放的爆发特效（可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Death|VFX")
+	TObjectPtr<UNiagaraSystem> DeathVFX;
+
+	/** 死亡爆发特效骨骼/插槽名（为空则取角色世界位置） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Death|VFX")
+	FName DeathVFXSocket = NAME_None;
+
+	/** 死亡爆发特效世界偏移 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Death|VFX")
+	FVector DeathVFXOffset = FVector::ZeroVector;
+
+	/** 尸体销毁收尾瞬间在世界空间爆散的消散特效（消除 Destroy 闪没感，仅勾选 bDestroyAfterDeath 时生效） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Death|VFX", meta = (EditCondition = "bDestroyAfterDeath"))
+	TObjectPtr<UNiagaraSystem> CorpseDissolveVFX;
+
+	/** 死亡音效（可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Death|SFX")
+	TObjectPtr<USoundBase> DeathSound;
 
 	/**
 	 * 解析死亡蒙太奇（直接读取蓝图内配置的蒙太奇属性，缺失时告警）

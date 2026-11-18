@@ -55,11 +55,18 @@ void ACShockwaveActor::BeginPlay()
 	CurrentRadius = InitialRadius;
 	CurrentSpeed = InitialSpeed;
 
-	// 类默认值携带的波环特效（BP_Shockwave 上配置，双端一致，无需依赖复制）
-	if (NiagaraComponent && WaveFX)
+	// 类默认值或组件子对象携带的波环特效（BP_Shockwave 上配置，双端一致，无需依赖复制）
+	if (NiagaraComponent)
 	{
-		NiagaraComponent->SetAsset(WaveFX);
-		NiagaraComponent->Activate(true);
+		if (WaveFX)
+		{
+			NiagaraComponent->SetAsset(WaveFX);
+			NiagaraComponent->Activate(true);
+		}
+		else if (NiagaraComponent->GetAsset())
+		{
+			NiagaraComponent->Activate(true);
+		}
 	}
 
 	// 安全兜底：按最大加速度推导的极限时间之外强制销毁（正常由半径到顶销毁）

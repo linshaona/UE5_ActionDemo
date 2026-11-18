@@ -3,8 +3,10 @@
 #include "Gameobjects/CExplosiveProjectile.h"
 
 #include "Components/CapsuleComponent.h"
+#include "Camera/CameraShakeBase.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/OverlapResult.h"
+#include "NiagaraComponent.h"
 #include "NiagaraFunctionLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Damage/CCombatDamageLibrary.h"
@@ -184,11 +186,26 @@ void ACExplosiveProjectile::PlayExplosionFX(const FVector& ExplosionCenter)
 {
 	if (ExplosionVFX)
 	{
-		UNiagaraFunctionLibrary::SpawnSystemAtLocation(GetWorld(), ExplosionVFX, ExplosionCenter, FRotator::ZeroRotator);
+		const FVector Scale = (ExplosionVFXReferenceRadius > 1.0f)
+			? FVector(FMath::Max(BlastRadius / ExplosionVFXReferenceRadius, 0.1f))
+			: FVector(1.0f);
+		UNiagaraComponent* SpawnedComp = UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+			GetWorld(), ExplosionVFX, ExplosionCenter, FRotator::ZeroRotator, Scale, true, true);
+		if (SpawnedComp && !ExplosionRadiusParameter.IsNone())
+		{
+			SpawnedComp->SetVariableFloat(ExplosionRadiusParameter, BlastRadius);
+		}
 	}
 
 	if (ExplosionSound)
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, ExplosionSound, ExplosionCenter, FRotator::ZeroRotator);
+	}
+
+	if (ExplosionCameraShake && ExplosionShakeOuterRadius > 0.0f)
+	{
+		UGameplayStatics::PlayWorldCameraShake(
+			this, ExplosionCameraShake, ExplosionCenter,
+			FMath::Min(BlastRadius, ExplosionShakeOuterRadius * 0.5f), ExplosionShakeOuterRadius, 1.0f);
 	}
 }

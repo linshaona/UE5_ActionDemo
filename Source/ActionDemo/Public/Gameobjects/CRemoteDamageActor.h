@@ -101,12 +101,12 @@ protected:
 	/** 参与判定的碰撞 primitive（登记 IgnoreActorWhenMoving 用）；无碰撞体形态返回 nullptr */
 	virtual UPrimitiveComponent* GetDamagePrimitive() const { return nullptr; }
 
-	/** 本地命中表现执行（由 MulticastImpactFX 在各端调起；特效/音效资产为本类 BP 默认值配置） */
-	virtual void PlayImpactFX(const FVector& HitPoint, const FVector& HitNormal);
+	/** 本地命中表现执行（由 MulticastImpactFX 在各端调起；bBlockedWorld 区分命中角色 vs 命中墙体） */
+	virtual void PlayImpactFX(const FVector& HitPoint, const FVector& HitNormal, bool bBlockedWorld = false);
 
 	/** 命中表现全端广播：服务器/单机本地立即执行，联机客户端经复制同步弹着点 */
 	UFUNCTION(NetMulticast, Reliable)
-	void MulticastImpactFX(FVector_NetQuantize HitLocation, FVector_NetQuantizeNormal HitNormal);
+	void MulticastImpactFX(FVector_NetQuantize HitLocation, FVector_NetQuantizeNormal HitNormal, bool bBlockedWorld = false);
 
 	/** 是否需要忽略的目标（发起者/Instigator/发起者附属 Actor） */
 	bool IsActorIgnored(AActor* Target) const;
@@ -167,13 +167,29 @@ protected:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RemoteDamage|Flight")
 	float FlightLifeSpan = 3.0f;
 
-	/** 命中时生成的粒子特效（可选） */
+	/** 发射/出生瞬间在生成点按初向播放的枪口/出手特效（全端 BeginPlay 自动触发，对齐动态瞄准朝向，可选） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RemoteDamage|VFX")
+	TObjectPtr<UNiagaraSystem> MuzzleVFX = nullptr;
+
+	/** 命中角色时生成的粒子特效（可选） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RemoteDamage|VFX")
 	TObjectPtr<UNiagaraSystem> HitImpactVFX = nullptr;
 
-	/** 命中时播放的音效（可选） */
+	/** 撞墙/场景几何体阻挡时生成的粒子特效（为空时自动回退 HitImpactVFX，可选） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RemoteDamage|VFX")
+	TObjectPtr<UNiagaraSystem> BlockedImpactVFX = nullptr;
+
+	/** 发射/出生瞬间播放的音效（可选） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RemoteDamage|SFX")
+	TObjectPtr<USoundBase> MuzzleSound = nullptr;
+
+	/** 命中角色时播放的音效（可选） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RemoteDamage|SFX")
 	TObjectPtr<USoundBase> HitImpactSound = nullptr;
+
+	/** 撞墙阻挡时播放的音效（为空时自动回退 HitImpactSound，可选） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "RemoteDamage|SFX")
+	TObjectPtr<USoundBase> BlockedImpactSound = nullptr;
 
 protected:
 	/** 伤害描述参数包（外部注入优先；未注入时 BeginPlay 按上方默认值自举） */

@@ -10,6 +10,7 @@
 
 class UNiagaraSystem;
 class USoundBase;
+class UCameraShakeBase;
 
 /**
  * 爆炸弹体 (Explosive Projectile)：命中/定距双引信 + 爆心范围结算
@@ -98,9 +99,25 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosive|VFX")
 	TObjectPtr<UNiagaraSystem> ExplosionVFX = nullptr;
 
+	/** 爆炸特效参考半径：>0 时按 (BlastRadius / ExplosionVFXReferenceRadius) 均匀缩放爆炸粒子 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosive|VFX")
+	float ExplosionVFXReferenceRadius = 0.0f;
+
+	/** 爆炸特效 Niagara 半径参数名（非 None 时向粒子系统写入 BlastRadius） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosive|VFX")
+	FName ExplosionRadiusParameter = NAME_None;
+
 	/** 爆心整体爆炸音效（可选） */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosive|SFX")
 	TObjectPtr<USoundBase> ExplosionSound = nullptr;
+
+	/** 爆炸瞬间世界空间相机震动（按距离向周边玩家衰减，可选） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosive|Camera")
+	TSubclassOf<UCameraShakeBase> ExplosionCameraShake = nullptr;
+
+	/** 爆炸震屏外半径 (cm) */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Explosive|Camera", meta = (ClampMin = "0.0"))
+	float ExplosionShakeOuterRadius = 1500.0f;
 
 	// -------------------------------------------------------------
 	// 调试可视化（PIE 核对爆风结算范围）

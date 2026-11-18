@@ -3,10 +3,13 @@
 #include "AbilitySystem/GameplayCue/CPerfectDodge.h"
 
 #include "Character/CPlayerCharacter.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimMontage.h"
 #include "GameplayTags/Tags.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraFunctionLibrary.h"
 
 UCPerfectDodge::UCPerfectDodge()
 {
@@ -65,7 +68,38 @@ bool UCPerfectDodge::OnExecute_Implementation(AActor* MyTarget, const FGameplayC
 		}
 	}
 
-	// 5. 镜头拉近表现：函数内部自带本地控制端门控，联机时只有闪避者自己推镜
+	// 5. 完美闪避闪光/残影粒子与音效（全端可见）
+	{
+		USkeletalMeshComponent* MeshComp = TargetCharacter->GetMesh();
+		FVector SpawnLoc = TargetCharacter->GetActorLocation();
+		if (VFXSocketName != NAME_None && MeshComp && MeshComp->DoesSocketExist(VFXSocketName))
+		{
+			SpawnLoc = MeshComp->GetSocketLocation(VFXSocketName);
+		}
+		SpawnLoc += VFXOffset;
+
+		if (PerfectDodgeVFX)
+		{
+			if (bAttachVFXToCharacter && MeshComp)
+			{
+				UNiagaraFunctionLibrary::SpawnSystemAttached(
+					PerfectDodgeVFX, MeshComp, VFXSocketName, VFXOffset, FRotator::ZeroRotator,
+					EAttachLocation::KeepRelativeOffset, true);
+			}
+			else
+			{
+				UNiagaraFunctionLibrary::SpawnSystemAtLocation(
+					TargetCharacter->GetWorld(), PerfectDodgeVFX, SpawnLoc, TargetCharacter->GetActorRotation());
+			}
+		}
+
+		if (PerfectDodgeSound)
+		{
+			UGameplayStatics::PlaySoundAtLocation(TargetCharacter, PerfectDodgeSound, SpawnLoc);
+		}
+	}
+
+	// 6. 镜头拉近表现：函数内部自带本地控制端门控，联机时只有闪避者自己推镜
 	if (ACPlayerCharacter* PlayerCharacter = Cast<ACPlayerCharacter>(TargetCharacter))
 	{
 		PlayerCharacter->PlayPerfectDodgeCameraZoom();

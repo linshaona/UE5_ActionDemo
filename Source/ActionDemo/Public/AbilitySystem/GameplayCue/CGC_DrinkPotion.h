@@ -7,6 +7,8 @@
 #include "CGC_DrinkPotion.generated.h"
 
 class UAnimMontage;
+class UNiagaraSystem;
+class USoundBase;
 
 /**
  * 喝药蒙太奇表现 GameplayCue Notify (静态/瞬间型)
@@ -32,4 +34,25 @@ public:
 	UCGC_DrinkPotion();
 
 	virtual bool OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const override;
+
+protected:
+	/** HP 药生效瞬间在角色身上播放的回复特效（RawMagnitude == 1 时全端触发，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Potion|VFX")
+	TObjectPtr<UNiagaraSystem> HpHealVFX;
+
+	/** BP 蓝药生效瞬间在角色身上播放的回复特效（RawMagnitude == 2 时全端触发，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Potion|VFX")
+	TObjectPtr<UNiagaraSystem> ManaHealVFX;
+
+	/** 回复特效挂载插槽名（为空则挂载到 Mesh 根点跟随角色） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Potion|VFX")
+	FName HealVFXSocketName = NAME_None;
+
+	/** 回复特效相对偏移 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Potion|VFX")
+	FVector HealVFXOffset = FVector::ZeroVector;
+
+	/** 药水生效瞬间音效（可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Potion|SFX")
+	TObjectPtr<USoundBase> HealSound;
 };

@@ -490,21 +490,21 @@ void ACBaseCharacter::BeginKnockdownPresentation(UAnimMontage* DownMontage, floa
 	}
 	else if (OutlineOverlay)
 	{
-		// 该类型暂无倒地动画时的兜底表现：彩色轮廓罩全身代替蒙太奇（起身/死亡/复活边沿清除）
-		ActiveKnockdownOverlay = OutlineOverlay;
+		// 该类型暂无倒地动画时的兜底表现：彩色轮廓罩全身代替蒙太奇（起身/死亡/复活边沿清除并还原原有 Overlay）
 		if (USkeletalMeshComponent* CharMesh = GetMesh())
 		{
+			UMaterialInterface* CurrentOverlay = CharMesh->GetOverlayMaterial();
+			if (CurrentOverlay != OutlineOverlay)
+			{
+				PreKnockdownOverlay = CurrentOverlay;
+			}
+			ActiveKnockdownOverlay = OutlineOverlay;
 			CharMesh->SetOverlayMaterial(OutlineOverlay);
 		}
 	}
 
 	// 起身表现定时器（各端本地）：服务器 GA 按同一配置时长做复位/解锁，漂移仅毫秒级
 	GetWorldTimerManager().SetTimer(KnockdownGetupTimerHandle, this, &ACBaseCharacter::OnKnockdownGetupTimer, ActiveKnockdownDuration, false);
-
-	// [POISE-DBG] 表现层落地打点：确认轮廓/蒙太奇分支走到哪条
-	UE_LOG(LogTemp, Warning, TEXT("[POISE-DBG] [%s] BeginKnockdownPresentation: montage=%s outline=%s duration=%.2f"),
-		*GetName(), DownMontage ? *DownMontage->GetName() : TEXT("None"),
-		OutlineOverlay ? *OutlineOverlay->GetName() : TEXT("None"), ActiveKnockdownDuration);
 }
 
 float ACBaseCharacter::GetKnockdownPresentationProgress() const
@@ -562,10 +562,16 @@ void ACBaseCharacter::ClearKnockdownOverlay()
 	{
 		return;
 	}
+	UMaterialInterface* ExpectedOverlay = ActiveKnockdownOverlay;
+	UMaterialInterface* RestoreOverlay = PreKnockdownOverlay;
 	ActiveKnockdownOverlay = nullptr;
+	PreKnockdownOverlay = nullptr;
 	if (USkeletalMeshComponent* CharMesh = GetMesh())
 	{
-		CharMesh->SetOverlayMaterial(nullptr);
+		if (CharMesh->GetOverlayMaterial() == ExpectedOverlay)
+		{
+			CharMesh->SetOverlayMaterial(RestoreOverlay);
+		}
 	}
 }
 
