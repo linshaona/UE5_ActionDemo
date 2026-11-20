@@ -93,6 +93,13 @@ public:
 	 */
 	bool IsRegionContentLoaded(int32 RegionIndex) const;
 
+	/**
+	 * 获取指定区域当前已加载动态子关卡对应的 StreamingWorld（供 Boss 入场 CG 的
+	 * ULevelSequencePlayer::SetSourceActorContext 解析重命名子关卡内的 Possessable）；
+	 * 未加载或无子关卡时返回 nullptr
+	 */
+	UWorld* GetRegionStreamingWorld(int32 RegionIndex) const;
+
 	/** 本玩家是否已确认重开（结果页 UI 用；跨端可用，客户端读的是复制集合） */
 	UFUNCTION(BlueprintPure, Category = "Match")
 	bool IsRematchConfirmed(APlayerState* InPlayer) const;
@@ -124,6 +131,9 @@ public:
 	 * 服务器本端直接应用流送；客户端经 OnRep_ReplicatedRegionIndex 应用
 	 */
 	void SetReplicatedRegionIndex(int32 NewIndex);
+
+	/** 登记已通关区域，由各端打开对应的出口雾门。仅服务器调用。 */
+	void MarkRegionCleared(int32 RegionIndex);
 
 	/**
 	 * 重载当前区域子关卡（仅服务器发起）：服务端立即卸载并重新加载；
@@ -160,6 +170,8 @@ protected:
 	UFUNCTION()
 	void OnRep_ReplicatedRegionIndex();
 
+	UFUNCTION()
+	void OnRep_ClearedRegionIndices();
 
 	UPROPERTY(Replicated)
 	EMatchMode MatchMode = EMatchMode::Single;
@@ -192,6 +204,10 @@ protected:
 	/** 玩家当前已进入的区域序号（GM 进圈判定时写入；客户端 OnRep 后各自流送区域内容） */
 	UPROPERTY(ReplicatedUsing = OnRep_ReplicatedRegionIndex)
 	int32 ReplicatedRegionIndex = -1;
+
+	/** 记录本局已通关的区域，供复活中的玩家及后加入的客户端同步出口。 */
+	UPROPERTY(ReplicatedUsing = OnRep_ClearedRegionIndices)
+	TArray<int32> ClearedRegionIndices;
 
 	/** 区域重载代数：仅用于生成唯一流送实例名，不复制（触发时机由 multicast 显式下发） */
 	int32 RegionReloadSerial = 0;

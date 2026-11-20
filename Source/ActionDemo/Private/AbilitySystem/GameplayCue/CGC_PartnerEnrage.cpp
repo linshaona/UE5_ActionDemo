@@ -4,6 +4,8 @@
 
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/Character.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
 
 namespace
 {
@@ -16,6 +18,29 @@ namespace
 
 bool UCGC_PartnerEnrage::OnActive_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
 {
+	bool bHandled = false;
+	if (EnrageOverlay)
+	{
+		if (USkeletalMeshComponent* TargetMesh = GetTargetMesh(MyTarget))
+		{
+			TargetMesh->SetOverlayMaterial(EnrageOverlay);
+			bHandled = true;
+		}
+	}
+
+	// 狂暴触发音仅在首次进入（OnActive）时全端本地播放，WhileActive 补挂不重播
+	if (EnrageSound && MyTarget && MyTarget->GetNetMode() != NM_DedicatedServer)
+	{
+		UGameplayStatics::PlaySoundAtLocation(MyTarget, EnrageSound, MyTarget->GetActorLocation());
+		bHandled = true;
+	}
+
+	return bHandled;
+}
+
+bool UCGC_PartnerEnrage::WhileActive_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
+{
+	// 中途加入/相关性恢复只补挂轮廓，不重放一次性触发吼叫
 	if (!EnrageOverlay)
 	{
 		return false;
@@ -27,12 +52,6 @@ bool UCGC_PartnerEnrage::OnActive_Implementation(AActor* MyTarget, const FGamepl
 		return true;
 	}
 	return false;
-}
-
-bool UCGC_PartnerEnrage::WhileActive_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
-{
-	// 中途加入/补挂同 OnActive：SetOverlayMaterial 幂等
-	return OnActive_Implementation(MyTarget, Parameters);
 }
 
 bool UCGC_PartnerEnrage::OnRemove_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const

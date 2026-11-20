@@ -6,6 +6,7 @@
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Abilities/Tasks/AbilityTask_WaitGameplayEvent.h"
 #include "BehaviorTree/BlackboardComponent.h"
+#include "BehaviorTree/Blackboard/BlackboardKeyType_Vector.h"
 #include "Character/CBaseEnemyCharacter.h"
 #include "Damage/CCombatDamageLibrary.h"
 #include "Gameobjects/CProjectile.h"
@@ -125,9 +126,11 @@ bool UCEnemyRangedAttack::ResolveAimLocation(FVector& OutAimLocation) const
 	const UBlackboardComponent* Blackboard = AIController ? AIController->GetBlackboardComponent() : nullptr;
 	if (!Blackboard) return false;
 
-	OutAimLocation = Blackboard->GetValueAsVector(AimLocationKeyName);
-	// 零向量视为键未写入（服务无目标时会清零），回退历史朝向
-	return !OutAimLocation.IsZero();
+	const FBlackboard::FKey AimKey = Blackboard->GetKeyID(AimLocationKeyName);
+	if (!Blackboard->GetLocationFromEntry(AimKey, OutAimLocation)) return false;
+
+	// Actor 键在发射帧读取位置。仅 Vector 键沿用零向量作为无目标的约定。
+	return !OutAimLocation.IsZero() || Blackboard->GetKeyType(AimKey) != UBlackboardKeyType_Vector::StaticClass();
 }
 
 ACProjectile* UCEnemyRangedAttack::SpawnSingleProjectile(const FVector& Location, const FRotator& Rotation)

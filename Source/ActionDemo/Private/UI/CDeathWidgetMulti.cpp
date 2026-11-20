@@ -4,19 +4,16 @@
 
 #include "GameFramework/PlayerController.h"
 #include "Player/CPlayerController.h"
+#include "Utils/CGameFunctionLibrary.h"
 
 void UCDeathWidgetMulti::NativeConstruct()
 {
 	Super::NativeConstruct();
 
 	// 对局出结果（胜利/失败/PvP 结算）时隐藏旁观 HUD，屏幕让给结算界面
-	if (const ACGameState* MatchGS = GetWorld() ? GetWorld()->GetGameState<ACGameState>() : nullptr)
+	if (ACGameState* GS = GetWorld() ? GetWorld()->GetGameState<ACGameState>() : nullptr)
 	{
-		const ACGameState* MutableGS = MatchGS; // OnMatchPhaseChanged 声明为非 const 广播，取非 const 指针
-		if (ACGameState* GS = const_cast<ACGameState*>(MutableGS))
-		{
-			GS->OnMatchPhaseChanged.AddDynamic(this, &UCDeathWidgetMulti::HandleMatchPhaseChanged);
-		}
+		GS->OnMatchPhaseChanged.AddDynamic(this, &UCDeathWidgetMulti::HandleMatchPhaseChanged);
 	}
 }
 
@@ -31,6 +28,20 @@ void UCDeathWidgetMulti::NativeDestruct()
 	}
 
 	Super::NativeDestruct();
+}
+
+void UCDeathWidgetMulti::HandleDeathStarted(float RespawnCountdown)
+{
+	if (UCGameFunctionLibrary::GetMatchMode(this) != EMatchMode::Coop)
+	{
+		return;
+	}
+
+	const ACGameState* GS = GetWorld() ? GetWorld()->GetGameState<ACGameState>() : nullptr;
+	if (GS && (GS->GetMatchPhase() == EMatchPhase::InProgress || GS->GetMatchPhase() == EMatchPhase::Countdown))
+	{
+		Super::HandleDeathStarted(RespawnCountdown);
+	}
 }
 
 void UCDeathWidgetMulti::EnterSpectate()
@@ -57,15 +68,15 @@ void UCDeathWidgetMulti::EnterSpectate()
 
 void UCDeathWidgetMulti::HandleMatchPhaseChanged(EMatchPhase NewPhase)
 {
-	// 出结果阶段：隐藏旁观 HUD（结算界面接手；死亡/重生广播不会再触发隐藏——多人不复活）
-	if (NewPhase == EMatchPhase::CoopVictory || NewPhase == EMatchPhase::CoopDefeat || NewPhase == EMatchPhase::PvpFinished)
+	if (UCGameFunctionLibrary::GetMatchMode(this) != EMatchMode::Coop)
 	{
-		// 输入模式不在这一侧切换：结算控件（UCMatchResultWidget）显示时会接管为 GameAndUI 并显示鼠标，
-		// 两控件抢同一广播时最终状态取决于绑定顺序（脆弱），且结算按钮会因无鼠标不可点
-		// 收口死亡 UI 的内部状态（Dead 标签不清除，重新挑战旅行后随 PlayerState 重建），
-		// 避免 ServerTravel 重开对局时 bDeathUIActive 残留导致下一轮死亡不显示
-		HandleDeathEnded();
+		return;
+	}
 
+	if (NewPhase == EMatchPhase::CoopVictory || NewPhase == EMatchPhase::CoopDefeat)
+	{
+		// 全灭页只显示倒计时。通关页接管输入，保留它的输入模式。
+		HandleDeathEnded(NewPhase == EMatchPhase::CoopDefeat);
 		BP_OnMatchResult(NewPhase);
 	}
 }

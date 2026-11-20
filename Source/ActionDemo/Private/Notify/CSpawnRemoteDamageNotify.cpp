@@ -82,8 +82,7 @@ void UCSpawnRemoteDamageNotify::Notify(USkeletalMeshComponent* MeshComp, UAnimSe
 		}
 	}
 
-	// 3. 瞄准点覆盖：激活 GA 报告了瞄准点时，初向改指 (瞄准点 - 生成点)——BT 把瞄准位置写进
-	//    黑板键、GA 开启 bAimAtBlackboardLocation 即可让任意插座/角色朝向让位于战术指向；
+	// 3. 瞄准点覆盖：激活 GA 可从黑板目标或预设位置解析瞄准点，弹体初向改指该点。
 	//    必须在调试可视化之前完成，箭头才如实反映最终弹道
 	if (bHasOverrideAim)
 	{

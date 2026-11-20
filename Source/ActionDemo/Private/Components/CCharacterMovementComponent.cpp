@@ -1,6 +1,8 @@
 // make by linshao
 
 #include "Components/CCharacterMovementComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "Character/CPlayerCharacter.h"
 #include "Character/CBaseCharacter.h"
@@ -117,6 +119,63 @@ void UCCharacterMovementComponent::TickComponent(float DeltaTime, ELevelTick Tic
                                                  FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	RestoreDodgePawnCollisionWhenClear();
+}
+
+void UCCharacterMovementComponent::BeginDodgePawnCollisionOverride()
+{
+	UCapsuleComponent* Capsule = CharacterOwner ? CharacterOwner->GetCapsuleComponent() : nullptr;
+	if (!Capsule)
+	{
+		return;
+	}
+
+	if (!SavedDodgePawnResponse.IsSet())
+	{
+		SavedDodgePawnResponse = Capsule->GetCollisionResponseToChannel(ECC_Pawn);
+	}
+	bDodgePawnCollisionOverrideActive = true;
+	Capsule->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+}
+
+void UCCharacterMovementComponent::EndDodgePawnCollisionOverride()
+{
+	bDodgePawnCollisionOverrideActive = false;
+	RestoreDodgePawnCollisionWhenClear();
+}
+
+void UCCharacterMovementComponent::RestoreDodgePawnCollisionWhenClear()
+{
+	if (bDodgePawnCollisionOverrideActive || !SavedDodgePawnResponse.IsSet())
+	{
+		return;
+	}
+
+	UCapsuleComponent* Capsule = CharacterOwner ? CharacterOwner->GetCapsuleComponent() : nullptr;
+	if (!Capsule || !Capsule->IsQueryCollisionEnabled()
+		|| Capsule->GetCollisionResponseToChannel(ECC_Pawn) != ECR_Ignore)
+	{
+		// Ragdoll or a profile change has already taken ownership of collision.
+		SavedDodgePawnResponse.Reset();
+		return;
+	}
+
+	const ECollisionResponse PreviousResponse = SavedDodgePawnResponse.GetValue();
+	if (PreviousResponse == ECR_Block)
+	{
+		// Test the would-be Pawn block without changing either capsule while they overlap.
+		FCollisionResponseContainer Responses(ECR_Ignore);
+		Responses.SetResponse(ECC_Pawn, ECR_Block);
+		const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(RestoreDodgePawnCollision), false, CharacterOwner);
+		if (GetWorld()->OverlapBlockingTestByChannel(Capsule->GetComponentLocation(), Capsule->GetComponentQuat(),
+			Capsule->GetCollisionObjectType(), Capsule->GetCollisionShape(), QueryParams, FCollisionResponseParams(Responses)))
+		{
+			return;
+		}
+	}
+
+	SavedDodgePawnResponse.Reset();
+	Capsule->SetCollisionResponseToChannel(ECC_Pawn, PreviousResponse);
 }
 
 FNetworkPredictionData_Client* UCCharacterMovementComponent::GetPredictionData_Client() const

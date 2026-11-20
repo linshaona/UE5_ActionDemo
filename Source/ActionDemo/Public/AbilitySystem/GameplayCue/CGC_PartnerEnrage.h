@@ -7,6 +7,7 @@
 #include "CGC_PartnerEnrage.generated.h"
 
 class UMaterialInterface;
+class USoundBase;
 
 /**
  * 减员狂暴表现 GameplayCue Notify（全端本地：红色轮廓罩身，GE 移除时清除）
@@ -36,4 +37,8 @@ protected:
 	/** 狂暴轮廓材质（配 MIC：父材质 M_KnockdownOutline，OutlineColor 覆盖为红色） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PartnerEnrage")
 	TObjectPtr<UMaterialInterface> EnrageOverlay;
+
+	/** 狂暴触发瞬间播放的吼叫/能量音效（仅 OnActive 全端本地播，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "PartnerEnrage|SFX")
+	TObjectPtr<USoundBase> EnrageSound;
 };

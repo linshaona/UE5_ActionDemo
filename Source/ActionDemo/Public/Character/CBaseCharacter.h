@@ -64,7 +64,9 @@ protected:
 	
 	
 private:
-	// 存活标记：出生即视为存活（死亡时由 OnHealthChanged 置 false）。
+	void HandleLifeStateChanged();
+
+	// 存活标记由服务器根据血量写入，客户端使用复制值。
 	// 输入层守卫依赖该标记，初始必须为 true，防止属性初始化前的窗口期误拦输入
 	UPROPERTY(ReplicatedUsing = OnRep_Alive)
 	bool bAlive{true};
@@ -102,7 +104,6 @@ private:
 	
 public:
 	bool GetAlive() const {return bAlive;} ;
-	void SetAlive(const bool&Value){bAlive=Value;}
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	virtual UAttributeSet* GetAttributeSet() const {return nullptr;};
 

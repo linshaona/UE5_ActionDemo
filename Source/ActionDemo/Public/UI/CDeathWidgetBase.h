@@ -66,8 +66,8 @@ protected:
 	/** 死亡开始（C++ 内部入口，子类可扩展） */
 	virtual void HandleDeathStarted(float RespawnCountdown);
 
-	/** 死亡结束/重生（C++ 内部入口，子类可扩展） */
-	virtual void HandleDeathEnded();
+	/** 收起死亡界面。接下来由结算页管理输入时，保留它的输入模式。 */
+	virtual void HandleDeathEnded(bool bRestoreGameplayInput = true);
 
 private:
 	/** 跟随拥有者 pawn 的变化重绑角色委托（联机重生会换新 pawn） */
@@ -78,6 +78,7 @@ private:
 	/** 跟随拥有者 PlayerState 变化重绑 Status.Dead 复制标签监听（联机客户端的可靠死亡信号） */
 	void RefreshDeadTagBinding();
 	void UnbindDeadTag();
+	void ShowDeathForCurrentMode();
 
 	UFUNCTION()
 	void HandlePlayerDied(float RespawnCountdown);

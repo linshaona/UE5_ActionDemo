@@ -78,6 +78,12 @@ void UCLockedTargetComponent::TickComponent(float DeltaTime, ELevelTick TickType
 	// 校验与镜头追踪只在本地控制端执行（自动解锁经由 SetLockOn 内的 RPC 同步给服务端）
 	if (!bIsLocked || !OwnerCharacter || !OwnerCharacter->IsLocallyControlled()) return;
 
+	if (const ACBaseCharacter* Character = Cast<ACBaseCharacter>(OwnerCharacter); Character && !Character->GetAlive())
+	{
+		HandleLocked(false);
+		return;
+	}
+
 	// 鼠标切换输入按帧指数衰减：离散的小抖动在累积到阈值前就被抹掉，
 	// 只挂输入事件不挂 Tick 的话，鼠标停住的瞬间累积值会冻结、下次轻碰直接越过阈值
 	PendingSwitchInput *= FMath::Exp(-SwitchInputDecayRate * DeltaTime);
@@ -278,6 +284,12 @@ void UCLockedTargetComponent::SetLockOn(const bool Value)
 
 void UCLockedTargetComponent::ServerSetLockOn_Implementation(bool bNewLocked, AActor* NewTarget)
 {
+	const ACBaseCharacter* Character = Cast<ACBaseCharacter>(OwnerCharacter);
+	if (bNewLocked && Character && !Character->GetAlive())
+	{
+		return;
+	}
+
 	AActor* OldTarget = CurLockedTarget;
 	bIsLocked = bNewLocked;
 	CurLockedTarget = bNewLocked ? NewTarget : nullptr;
@@ -305,26 +317,47 @@ void UCLockedTargetComponent::LookAtLockedTarget(float DeltaTime)
 	if (!OwnerCharacter->GetController())
 		return;
 
+	const FVector OwnerLocation = OwnerCharacter->GetActorLocation();
 	FVector TargetLocation = UCGameFunctionLibrary::GetActorCenterPoint(CurLockedTarget);
-
-	//TargetLocation += LockedTargetOffset;
-
-
-	//锁定胸部骨骼的位置 后续再完善
-	//if (USkeletalMeshComponent* Mesh = CurLockedTarget->FindComponentByClass<USkeletalMeshComponent>())
-	//{
-	//	TargetLocation = Mesh->GetSocketLocation(FName("Spine_03")); // 假设胸部骨骼名
-	//}
-
-	const FRotator LookAtRot = UKismetMathLibrary::FindLookAtRotation(OwnerCharacter->GetActorLocation(), TargetLocation);
-
-	//const FRotator CurrentRot = OwnerCharacter->GetActorRotation();
 	const FRotator CurrentRot = OwnerCharacter->GetController()->GetControlRotation();
+	const double Dist2D = FVector::Dist2D(OwnerLocation, TargetLocation);
 
-	const FRotator TargetRot = FRotator(LookAtRot.Pitch+LockedPitchOffset,LookAtRot.Yaw,0.0f);
+	// 极近距离（贴身/翻滚穿裆/Boss 跃砸落头顶）：冻结 Yaw 防止 180° 甩镜，仅把 Pitch 维持在安全俯角内不钻地
+	if (Dist2D < static_cast<double>(LockOnMinTrackingDistance))
+	{
+		const float SafePitch = FMath::Clamp(
+			static_cast<float>(FRotator::NormalizeAxis(CurrentRot.Pitch)), MinLockedPitch, MaxLockedPitch);
+		const FRotator SafeTargetRot(SafePitch, CurrentRot.Yaw, 0.0f);
+		const FRotator NewRot = FMath::RInterpTo(CurrentRot, SafeTargetRot, DeltaTime, TurnInterpSpeed);
+		OwnerCharacter->GetController()->SetControlRotation(NewRot);
+		return;
+	}
 
-	const FRotator NewRot = FMath::RInterpTo(CurrentRot,TargetRot,DeltaTime,TurnInterpSpeed);
+	// 限制目标高度相对玩家的纵向差值，且贴近时平滑衰减向上偏移，避免大型或起跳 Boss 把镜头拉成大仰角压进脚底
+	float DeltaZ = FMath::Clamp(
+		static_cast<float>(TargetLocation.Z - OwnerLocation.Z),
+		-LockOnMaxTargetDownOffset,
+		LockOnMaxTargetUpOffset);
+	if (DeltaZ > 0.0f)
+	{
+		const double FadeStart = static_cast<double>(LockOnMinTrackingDistance);
+		const double FadeEnd = FMath::Max(FadeStart + 1.0, 450.0);
+		const float CloseUpFade = static_cast<float>(FMath::GetMappedRangeValueClamped(
+			FVector2D(FadeStart, FadeEnd),
+			FVector2D(0.0, 1.0),
+			Dist2D));
+		DeltaZ *= CloseUpFade;
+	}
+	TargetLocation.Z = OwnerLocation.Z + DeltaZ;
 
+	const FRotator LookAtRot = UKismetMathLibrary::FindLookAtRotation(OwnerLocation, TargetLocation);
+	const float DesiredPitch = FMath::Clamp(
+		static_cast<float>(FRotator::NormalizeAxis(LookAtRot.Pitch)) + LockedPitchOffset,
+		MinLockedPitch,
+		MaxLockedPitch);
+
+	const FRotator TargetRot(DesiredPitch, LookAtRot.Yaw, 0.0f);
+	const FRotator NewRot = FMath::RInterpTo(CurrentRot, TargetRot, DeltaTime, TurnInterpSpeed);
 	OwnerCharacter->GetController()->SetControlRotation(NewRot);
 
 }
@@ -461,6 +494,12 @@ void UCLockedTargetComponent::OnRep_CurLockedTarget(AActor* OldTarget)
 
 void UCLockedTargetComponent::ServerSwitchTarget_Implementation(AActor* NewTarget)
 {
+	const ACBaseCharacter* Character = Cast<ACBaseCharacter>(OwnerCharacter);
+	if (!bIsLocked || (Character && !Character->GetAlive()))
+	{
+		return;
+	}
+
 	AActor* OldTarget = CurLockedTarget;
 	CurLockedTarget = NewTarget;
 	if (OldTarget != CurLockedTarget)

@@ -3,6 +3,7 @@
 #include "UI/CBossGroupHealthBarWidget.h"
 
 #include "Blueprint/WidgetTree.h"
+#include "Character/CBaseEnemyCharacter.h"
 #include "Components/PanelWidget.h"
 #include "Components/VerticalBox.h"
 #include "Network/CGameState.h"
@@ -72,10 +73,18 @@ void UCBossGroupHealthBarWidget::SyncEntriesTick()
 
 	const ACGameState* MatchGS = GetWorld() ? GetWorld()->GetGameState<ACGameState>() : nullptr;
 
-	// Coop 已登记 Boss 编队 → 一 Boss 一条（外部目标模式推送）
-	if (MatchGS && MatchGS->GetMatchMode() == EMatchMode::Coop && MatchGS->GetBossEnemies().Num() > 0)
+	// Single and Coop share the registered formation. PvP resolves its opponent separately.
+	if (MatchGS && MatchGS->GetMatchMode() != EMatchMode::PvP && !MatchGS->GetBossEnemies().IsEmpty())
 	{
-		const TArray<TObjectPtr<ACBaseEnemyCharacter>>& Bosses = MatchGS->GetBossEnemies();
+		TArray<ACBaseEnemyCharacter*, TInlineAllocator<4>> Bosses;
+		for (ACBaseEnemyCharacter* Boss : MatchGS->GetBossEnemies())
+		{
+			if (IsValid(Boss))
+			{
+				Bosses.Add(Boss);
+			}
+		}
+
 		EnsureEntryCount(Bosses.Num());
 		for (int32 Index = 0; Index < Entries.Num(); ++Index)
 		{
@@ -87,7 +96,7 @@ void UCBossGroupHealthBarWidget::SyncEntriesTick()
 		return;
 	}
 
-	// 回落单条：PvP 对手 / Coop 等待阶段 / 单机扫场由条目自带解析负责（与旧单血条行为一致）
+	// PvP 对手和未登记 Boss 的旧关卡仍由单条血条自行解析目标。
 	EnsureEntryCount(1);
 	if (Entries.Num() > 0)
 	{
@@ -105,7 +114,11 @@ void UCBossGroupHealthBarWidget::EnsureEntryCount(int32 Count)
 			UE_LOG(LogTemp, Error, TEXT("[CBossGroupHealthBar] 条目创建失败：%s"), *GetNameSafe(EntryWidgetClass));
 			break;
 		}
-		EntriesBox->AddChild(Entry);
+		if (!EntriesBox->AddChild(Entry))
+		{
+			UE_LOG(LogTemp, Error, TEXT("[CBossGroupHealthBar] 无法将血条加入面板：%s"), *GetNameSafe(EntriesBox));
+			break;
+		}
 		Entries.Add(Entry);
 	}
 
@@ -116,6 +129,6 @@ void UCBossGroupHealthBarWidget::EnsureEntryCount(int32 Count)
 		{
 			Entry->RemoveFromParent();
 		}
+		Entries.RemoveAt(Index, EAllowShrinking::No);
 	}
-	Entries.SetNum(Count);
 }

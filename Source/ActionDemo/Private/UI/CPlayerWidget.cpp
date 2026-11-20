@@ -15,11 +15,11 @@
 #include "Player/CPlayerState.h"
 #include "TimerManager.h"
 
-void UCPlayerWidget::NativeConstruct()
+void UCPlayerWidget::NativeOnInitialized()
 {
-	Super::NativeConstruct();
+	Super::NativeOnInitialized();
 
-	// Boss 血条容器化：WBP_PlayerHUD 里仍摆着旧的单条自驱动血条，构造时原位换成编队容器
+	// Replace the legacy bar before Slate builds the HUD from the widget tree.
 	SwapBossBarForGroupContainer();
 }
 
@@ -61,23 +61,12 @@ void UCPlayerWidget::SwapBossBarForGroupContainer()
 		return;
 	}
 
-	// 原位替换：同槽位索引插入；同类型槽位则复制布局属性（锚点/对齐/尺寸等）
 	Parent->RemoveChild(OldBar);
-	Parent->InsertChildAt(OldIndex, GroupBar);
-	if (GroupBar->Slot && GroupBar->Slot->GetClass() == OldSlot->GetClass())
+	if (!Parent->InsertChildAt(OldIndex, GroupBar, OldSlot))
 	{
-		for (TFieldIterator<FProperty> PropIt(OldSlot->GetClass()); PropIt; ++PropIt)
-		{
-			// Parent/Content 是 Instanced 指针，绝不能随布局复制带过去
-			if (PropIt->HasAnyPropertyFlags(CPF_Transient | CPF_DuplicateTransient | CPF_SaveGame | CPF_PersistentInstance | CPF_InstancedReference))
-			{
-				continue;
-			}
-			PropIt->CopyCompleteValue_InContainer(GroupBar->Slot, PropIt->ContainerPtrToValuePtr<void>(OldSlot));
-		}
+		Parent->InsertChildAt(OldIndex, OldBar, OldSlot);
+		UE_LOG(LogTemp, Error, TEXT("[CPlayerWidget] 无法将编队血条插入 HUD 面板：%s"), *GetNameSafe(Parent));
 	}
-
-	// 旧单条移除后自驱动轮询随 NativeDestruct 停止；单机/PvP 下容器自身回落单条，行为不变
 }
 
 void UCPlayerWidget::NativeDestruct()

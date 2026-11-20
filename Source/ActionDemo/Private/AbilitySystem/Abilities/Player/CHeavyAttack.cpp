@@ -15,9 +15,6 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameplayTags/Tags.h"
 #include "Damage/CCombatDamageLibrary.h"
-#include "Kismet/GameplayStatics.h"
-#include "NiagaraComponent.h"
-#include "NiagaraFunctionLibrary.h"
 #include "Utils/CGameFunctionLibrary.h"
 
 UCHeavyAttack::UCHeavyAttack()
@@ -42,6 +39,7 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
                                     const FGameplayAbilityActivationInfo ActivationInfo,
                                     const FGameplayEventData* TriggerEventData)
 {
+	bCancelledByDodge = false;
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
 
 	UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr;
@@ -93,7 +91,7 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		);
 	}
 
-	bHasReleased = false;
+	bIsCharging = true;
 	bLastAttackFullyCharged = false;
 	LastReleaseChargeRatio = 0.0f;
 	AbilityStartTime = GetWorld()->GetTimeSeconds();
@@ -195,15 +193,21 @@ void UCHeavyAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		WaitHitEventTask->ReadyForActivation();
 	}
 
-	// 9. 监听满蓄力超时自动触发出招，并启动蓄力聚气粒子
-	ClearChargingLoopVFX();
+	// 9. 监听满蓄力超时自动触发出招，并启动蓄力聚气粒子与循环音效（预测端本地即时播，权威端 Multicast 给主机与队友）
+	ClearChargingLoopVFX(ActorInfo, &ActivationInfo);
 	if (TimeToFullCharge > 0.0f)
 	{
-		if (ChargingLoopVFX && PlayerCharacter->GetMesh())
+		if (ChargingLoopVFX || ChargingLoopSound)
 		{
-			ActiveChargingFXComp = UNiagaraFunctionLibrary::SpawnSystemAttached(
-				ChargingLoopVFX, PlayerCharacter->GetMesh(), ChargeVFXSocketName,
-				FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true);
+			bHeavyChargeFXActive = true;
+			if (HasAuthority(&ActivationInfo))
+			{
+				PlayerCharacter->MulticastStartHeavyChargeFX(ChargingLoopVFX, ChargingLoopSound, ChargeVFXSocketName);
+			}
+			else
+			{
+				PlayerCharacter->PlayHeavyChargeLoopFXLocal(ChargingLoopVFX, ChargingLoopSound, ChargeVFXSocketName);
+			}
 		}
 
 		MaxChargeDelayTask = UAbilityTask_WaitDelay::WaitDelay(this, TimeToFullCharge);
@@ -244,12 +248,29 @@ void UCHeavyAttack::RemoveStaminaCostGE()
 	}
 }
 
-void UCHeavyAttack::ClearChargingLoopVFX()
+void UCHeavyAttack::ClearChargingLoopVFX(const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo* ActivationInfo)
 {
-	if (ActiveChargingFXComp)
+	if (!bHeavyChargeFXActive)
 	{
-		ActiveChargingFXComp->Deactivate();
-		ActiveChargingFXComp = nullptr;
+		return;
+	}
+	bHeavyChargeFXActive = false;
+
+	const FGameplayAbilityActorInfo* ResolvedActorInfo = ActorInfo ? ActorInfo : CurrentActorInfo;
+	const FGameplayAbilityActivationInfo* ResolvedActivationInfo = ActivationInfo ? ActivationInfo : &CurrentActivationInfo;
+	ACPlayerCharacter* PlayerChar = ResolvedActorInfo ? Cast<ACPlayerCharacter>(ResolvedActorInfo->AvatarActor.Get()) : nullptr;
+	if (!PlayerChar)
+	{
+		return;
+	}
+
+	if (ResolvedActivationInfo && HasAuthority(ResolvedActivationInfo))
+	{
+		PlayerChar->MulticastStopHeavyChargeFX();
+	}
+	else
+	{
+		PlayerChar->StopHeavyChargeLoopFXLocal();
 	}
 }
 
@@ -276,8 +297,8 @@ bool UCHeavyAttack::CheckCost(const FGameplayAbilitySpecHandle Handle, const FGa
 
 void UCHeavyAttack::OnStaminaChanged(const FOnAttributeChangeData& ChangeData)
 {
-	// 蓄力期间体力耗尽：强制按未蓄满出招（bHasReleased 防止与松手/满蓄自动出招重入）
-	if (ChangeData.NewValue <= 0.0f && !bHasReleased)
+	// 蓄力期间体力耗尽：强制按未蓄满出招（bIsCharging 防止与松手/满蓄自动出招重入）
+	if (ChangeData.NewValue <= 0.0f && bIsCharging)
 	{
 		ReleaseAttack(false);
 	}
@@ -340,8 +361,8 @@ void UCHeavyAttack::OnMaxChargeReached()
 
 void UCHeavyAttack::ReleaseAttack(bool bIsFullyCharged)
 {
-	if (bHasReleased) return;
-	bHasReleased = true;
+	if (!bIsCharging) return;
+	bIsCharging = false;
 	bLastAttackFullyCharged = bIsFullyCharged;
 
 	// 1. 立即移除持续充能与扣体力 GE，停止蓄力循环特效；若满蓄则触发闪光/音效提示
@@ -349,20 +370,17 @@ void UCHeavyAttack::ReleaseAttack(bool bIsFullyCharged)
 	RemoveStaminaCostGE();
 	ClearChargingLoopVFX();
 
-	if (bIsFullyCharged)
+	if (bIsFullyCharged && (MaxChargeFlashVFX || MaxChargeSound))
 	{
 		if (ACPlayerCharacter* PlayerChar = Cast<ACPlayerCharacter>(GetAvatarActorFromActorInfo()))
 		{
-			USkeletalMeshComponent* MeshComp = PlayerChar->GetMesh();
-			if (MaxChargeFlashVFX && MeshComp)
+			if (HasAuthority(&CurrentActivationInfo))
 			{
-				UNiagaraFunctionLibrary::SpawnSystemAttached(
-					MaxChargeFlashVFX, MeshComp, ChargeVFXSocketName,
-					FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true);
+				PlayerChar->MulticastPlayHeavyMaxChargeFX(MaxChargeFlashVFX, MaxChargeSound, ChargeVFXSocketName);
 			}
-			if (MaxChargeSound)
+			else
 			{
-				UGameplayStatics::PlaySoundAtLocation(PlayerChar, MaxChargeSound, PlayerChar->GetActorLocation());
+				PlayerChar->PlayHeavyMaxChargeFXLocal(MaxChargeFlashVFX, MaxChargeSound, ChargeVFXSocketName);
 			}
 		}
 	}
@@ -436,16 +454,29 @@ void UCHeavyAttack::ApplyDamageModifier_Implementation(float CurrentEnergy, floa
 	// 预留接口：蓝图或派生类可覆写做额外效果
 }
 
+void UCHeavyAttack::CancelFromDodge()
+{
+	if (IsActive() && CanBeCanceled())
+	{
+		bCancelledByDodge = true;
+		// 翻滚在预测客户端和服务器各自执行。普通取消 RPC 不携带翻滚原因。
+		CancelAbility(CurrentSpecHandle, CurrentActorInfo, CurrentActivationInfo, false);
+	}
+}
+
 void UCHeavyAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
                                const FGameplayAbilityActorInfo* ActorInfo,
                                const FGameplayAbilityActivationInfo ActivationInfo,
                                bool bReplicateEndAbility,
                                bool bWasCancelled)
 {
+	const bool bWasCharging = bIsCharging;
+	bIsCharging = false;
+
 	// 确保充能、扣体力 GE 与蓄力循环特效一定被清理
 	RemoveChargingGE();
 	RemoveStaminaCostGE();
-	ClearChargingLoopVFX();
+	ClearChargingLoopVFX(ActorInfo, &ActivationInfo);
 
 	// 解除体力属性监听
 	if (StaminaChangedDelegateHandle.IsValid() && ActorInfo && ActorInfo->AbilitySystemComponent.IsValid())
@@ -456,8 +487,8 @@ void UCHeavyAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
 		StaminaChangedDelegateHandle.Reset();
 	}
 
-	// 如果技能在中途被打断或取消（未正常释放出招），确保清理可能累加的蓄力能量
-	if (!bHasReleased)
+	// 翻滚打断蓄力时保留已攒能量；出招时的消耗由 ReleaseAttack 结算。
+	if (bWasCharging && !bCancelledByDodge)
 	{
 		if (UAbilitySystemComponent* ASC = ActorInfo ? ActorInfo->AbilitySystemComponent.Get() : nullptr)
 		{
@@ -498,7 +529,7 @@ void UCHeavyAttack::EndAbility(const FGameplayAbilitySpecHandle Handle,
 		}
 	}
 
-	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
+	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility && !bCancelledByDodge, bWasCancelled);
 }
 
 void UCHeavyAttack::OnMontageCompleted()

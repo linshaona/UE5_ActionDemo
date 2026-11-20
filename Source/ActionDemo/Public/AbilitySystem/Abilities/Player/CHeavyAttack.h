@@ -15,7 +15,6 @@ class UAbilityTask_WaitGameplayEvent;
 class UAbilityTask_WaitDelay;
 class UGameplayEffect;
 class UNiagaraSystem;
-class UNiagaraComponent;
 class USoundBase;
 struct FOnAttributeChangeData;
 
@@ -42,6 +41,7 @@ class ACTIONDEMO_API UCHeavyAttack : public UCBaseAbility
 
 public:
 	UCHeavyAttack();
+	void CancelFromDodge();
 
 protected:
 	virtual void ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo, const FGameplayAbilityActivationInfo ActivationInfo, const FGameplayEventData* TriggerEventData) override;
@@ -136,6 +136,10 @@ protected:
 	/** 蓄力特效挂载骨骼/插槽名（如 hand_r；为空则挂在角色网格根部） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HeavyAttack|VFX")
 	FName ChargeVFXSocketName = FName("hand_r");
+
+	/** 蓄力期间挂载在角色上的循环音效（松手出招/打断/翻滚取消时自动淡出停止，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HeavyAttack|SFX")
+	TObjectPtr<USoundBase> ChargingLoopSound;
 
 	/** 满蓄力达成瞬间提示音效（可选） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "HeavyAttack|SFX")
@@ -237,17 +241,17 @@ private:
 	/** 移除蓄力扣体力 GE（与冲刺的 CostGEHandle 移除同款） */
 	void RemoveStaminaCostGE();
 
-	/** 停止并销毁蓄力聚气循环特效 */
-	void ClearChargingLoopVFX();
+	/** 停止并清理蓄力聚气循环粒子与音效（预测端本地停 + 权威端广播停） */
+	void ClearChargingLoopVFX(const FGameplayAbilityActorInfo* ActorInfo = nullptr, const FGameplayAbilityActivationInfo* ActivationInfo = nullptr);
 
-	UPROPERTY(Transient)
-	TObjectPtr<UNiagaraComponent> ActiveChargingFXComp;
+	bool bHeavyChargeFXActive = false;
 
 	float InitialEnergy = 0.0f;
 	float EffectiveMaxEnergy = 100.0f;
 	float EffectiveGainRate = 50.0f;
 	float AbilityStartTime = 0.0f;
-	bool bHasReleased = false;
+	bool bIsCharging = false;
+	bool bCancelledByDodge = false;
 	bool bLastAttackFullyCharged = false;
 
 	/** 上一次松手瞬间的蓄力完成度 [0.0 ~ 1.0]（未蓄满出招的伤害倍率按此比例连续插值） */

@@ -21,4 +21,7 @@ public:
 	/** 复活：清除死亡状态并立即重生（仅倒计时结束后有效，仅单人模式） */
 	UFUNCTION(BlueprintCallable, Category = "DeathUI")
 	void Revive();
+
+protected:
+	virtual void HandleDeathStarted(float RespawnCountdown) override;
 };

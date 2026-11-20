@@ -126,9 +126,19 @@ void ACGameMode::BeginMatch()
 
 	ACGameState* MatchGS = GetMatchState();
 	const EMatchPhase Phase = MatchGS ? MatchGS->GetMatchPhase() : EMatchPhase::WaitingForPlayers;
-	// BossIntro → Countdown 是入场 CG 播完/被跳过的正常收口路径
+	// BossIntro → 开战是入场 CG 播完/被跳过的正常收口路径
 	if (!MatchGS || (Phase != EMatchPhase::WaitingForPlayers && Phase != EMatchPhase::BossIntro))
 	{
+		return;
+	}
+
+	// 区域模式（Single / Coop）用入场 CG 替代倒计时：CG 结束或无 CG 进圈后直接开战，
+	// 避免视角已还给玩家但 Boss 仍因倒计时冻结；仅 PvP（!UsesRegionFlow()）保留倒计时
+	if (UsesRegionFlow())
+	{
+		MatchGS->SetCountdownSeconds(0);
+		GetWorld()->GetTimerManager().ClearTimer(CountdownTimerHandle);
+		StartCombat();
 		return;
 	}
 
@@ -200,9 +210,9 @@ void ACGameMode::EndBossIntro()
 	}
 
 	GetWorld()->GetTimerManager().ClearTimer(BossIntroTimerHandle);
-	UE_LOG(LogTemp, Display, TEXT("[Region] 区域 %d 入场 CG 结束，进入开战倒计时"), CurrentRegionIndex);
+	UE_LOG(LogTemp, Display, TEXT("[Region] 区域 %d 入场 CG 结束，开始战斗"), CurrentRegionIndex);
 
-	// 阶段切 Countdown 的广播让各端恢复视角与输入并停掉本地序列播放（见 ACPlayerController::HandleMatchPhaseChanged）
+	// 阶段切 InProgress 的广播让各端恢复视角与输入并停掉本地序列播放（见 ACPlayerController::HandleMatchPhaseChanged）
 	BeginMatch();
 }
 
@@ -335,8 +345,8 @@ void ACGameMode::CheckArenaEnter()
 		return;
 	}
 
-	// 首进区域且配置了入场演出：进入 BossIntro 阶段（各端锁输入/切 CG 视角），播完或被跳过后开战倒计时；
-	// 区域失败重载重打与重进不重播（IntroPlayedRegions）；未配置演出/无编队 Boss 直接开倒计时
+	// 首进区域且配置了入场演出：进入 BossIntro 阶段（各端锁输入/切 CG 视角），播完或被跳过后直接开战；
+	// 区域失败重载重打与重进不重播（IntroPlayedRegions）；未配置演出/无编队 Boss 直接开战
 	if (!IntroPlayedRegions.Contains(CurrentRegionIndex) && TryBeginBossIntro())
 	{
 		IntroPlayedRegions.Add(CurrentRegionIndex);
@@ -478,11 +488,14 @@ void ACGameMode::StartCombat()
 		return;
 	}
 
-	ReleaseRegionEnemies();
+	// 先切 InProgress 再解冻敌人：从 BossIntro 直切开战时，ReleaseRegionEnemies() 会同步
+	// 重启行为树并立即触发 UpdateKeyInfo → CanDamage()；若此时阶段仍是 BossIntro 会被双硬闸拦截，
+	// 导致黑板写空掉进 BTTask_Wait(5s) 罚站 5 秒
 	if (ACGameState* MatchGS = GetMatchState())
 	{
 		MatchGS->SetMatchPhase(EMatchPhase::InProgress);
 	}
+	ReleaseRegionEnemies();
 	UE_LOG(LogTemp, Display, TEXT("[Region] 区域 %d 战斗开始"), CurrentRegionIndex);
 }
 
@@ -539,14 +552,20 @@ void ACGameMode::BeginRegionReset(const float Delay)
 	}
 	PushRegionResetCountdown();
 
-	GetWorld()->GetTimerManager().SetTimer(
-		RegionResetTimerHandle,
-		FTimerDelegate::CreateWeakLambda(this, [this]()
-		{
-			ResetCurrentRegion();
-		}),
-		RegionResetTotalDuration,
-		false);
+	FTimerManager& TimerManager = GetWorld()->GetTimerManager();
+	const FTimerDelegate ResetRegion = FTimerDelegate::CreateWeakLambda(this, [this]()
+	{
+		ResetCurrentRegion();
+	});
+	if (RegionResetTotalDuration > 0.0f)
+	{
+		TimerManager.SetTimer(RegionResetTimerHandle, ResetRegion, RegionResetTotalDuration, false);
+	}
+	else
+	{
+		// SetTimer with a zero rate clears the timer. Single-player revival resets on the next tick.
+		RegionResetTimerHandle = TimerManager.SetTimerForNextTick(ResetRegion);
+	}
 
 	UE_LOG(LogTemp, Display, TEXT("[Region] 区域 %d 重置开始，%.1f 秒后重载"), CurrentRegionIndex, RegionResetTotalDuration);
 }
@@ -677,6 +696,12 @@ void ACGameMode::HandleRegionCleared()
 {
 	ClearRegionEnemyRegistry(false);
 
+	ACGameState* MatchGS = GetMatchState();
+	if (const FRegionInfo* Region = GetCurrentRegion(); MatchGS && Region && Region->Region.IsValid())
+	{
+		MatchGS->MarkRegionCleared(Region->Region->GetRegionIndex());
+	}
+
 	if (CurrentRegionIndex >= Regions.Num() - 1)
 	{
 		FinishMatch(GetMatchMode() == EMatchMode::Single ? EMatchPhase::SingleVictory : EMatchPhase::CoopVictory);
@@ -689,7 +714,7 @@ void ACGameMode::HandleRegionCleared()
 	}
 
 	RegionResetEndTime = 0.0;
-	if (ACGameState* MatchGS = GetMatchState())
+	if (MatchGS)
 	{
 		MatchGS->SetRegionResetCountdown(0.0f, 0.0f);
 	}
@@ -697,7 +722,7 @@ void ACGameMode::HandleRegionCleared()
 	UE_LOG(LogTemp, Display, TEXT("[Region] 区域 %d 通关，推进到区域 %d"), CurrentRegionIndex, CurrentRegionIndex + 1);
 	++CurrentRegionIndex;
 
-	if (ACGameState* MatchGS = GetMatchState())
+	if (MatchGS)
 	{
 		MatchGS->SetMatchPhase(EMatchPhase::WaitingForPlayers);
 	}

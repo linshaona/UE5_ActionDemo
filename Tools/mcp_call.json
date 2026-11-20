@@ -1,1 +1,1 @@
-{"id":807158180,"method":"tools/call","jsonrpc":"2.0","params":{"name":"call_tool","arguments":{"arguments":{"asset_paths":["/Game/ActionDemo/Gameobject/BP_BorisSlamImpact"]},"toolset_name":"editor_toolset.toolsets.asset.AssetTools","tool_name":"save_assets"}}}
+{"jsonrpc":"2.0","id":510,"method":"tools/call","params":{"name":"call_tool","arguments":{"toolset_name":"editor_toolset.toolsets.asset.AssetTools","tool_name":"get_referencers","arguments":{"asset_path":"/Game/ActionDemo/AbilitySystem/GameplayAbility/GA_PoiseBreak_Enemy"}}}}

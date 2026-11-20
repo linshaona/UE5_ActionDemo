@@ -22,6 +22,10 @@ class UAnimMontage;
 class UGameplayEffect;
 class UStaticMesh;
 class UStaticMeshComponent;
+class UNiagaraSystem;
+class UNiagaraComponent;
+class USoundBase;
+class UAudioComponent;
 
 /** 本地玩家死亡（RespawnCountdown：建议的重生倒计时秒数，仅提示用） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPlayerDied, float, RespawnCountdown);
@@ -240,6 +244,29 @@ protected:
 	float CameraBaseArmLength{400.0f};
 	FTimerHandle PerfectDodgeZoomTimerHandle;
 
+	// ---- Boss 锁定镜头构图（拉远臂长 + 抬高机位，避免近身视野被大型 Boss 填满或压进脚底）----
+	/** 锁定 ACBossEnemy 时在基础臂长上额外拉远的距离（cm） */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|BossLockOn", meta = (ClampMin = "0.0"))
+	float BossLockOnExtraArmLength{150.0f};
+
+	/** 锁定 ACBossEnemy 时弹簧臂 SocketOffset.Z 额外抬高量（cm），提升过肩视角与离地裕度 */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|BossLockOn", meta = (ClampMin = "0.0"))
+	float BossLockOnSocketZOffset{45.0f};
+
+	/** Boss 锁定 SocketOffset 过渡插值速度 */
+	UPROPERTY(EditDefaultsOnly, Category = "Camera|BossLockOn", meta = (ClampMin = "1.0"))
+	float BossLockOnCameraInterpSpeed{5.0f};
+
+	FVector CameraBaseSocketOffset{FVector::ZeroVector};
+	FVector CameraTargetSocketOffset{FVector::ZeroVector};
+	bool bLockedOnBoss{false};
+
+	/** 当前常驻目标臂长（锁定 Boss 时为基础臂长 + BossLockOnExtraArmLength，否则为基础臂长） */
+	float GetRestingCameraArmLength() const;
+
+	/** 根据当前锁定目标刷新 Boss 锁定镜头构图目标（不打断进行中的完美闪避拉近） */
+	void RefreshBossLockOnCameraFraming(AActor* LockedTarget);
+
 	void EndPerfectDodgeCameraZoom();
 
 	// 保留给动画蓝图Property Access快速访问（与CMC状态同步）
@@ -422,7 +449,28 @@ public:
 	UFUNCTION(BlueprintPure, Category = "UI")
 	class UCPlayerWidget* GetPlayerWidget() const { return PlayerWidget; }
 
+	// ---- 重击蓄力循环与满蓄音画同步（预测客户端本地即时播 + 服务器 Multicast 给主机与队友，避免双播） ----
+	void PlayHeavyChargeLoopFXLocal(UNiagaraSystem* LoopVFX, USoundBase* LoopSound, FName SocketName);
+	void StopHeavyChargeLoopFXLocal();
+	void PlayHeavyMaxChargeFXLocal(UNiagaraSystem* FlashVFX, USoundBase* FlashSound, FName SocketName);
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastStartHeavyChargeFX(UNiagaraSystem* LoopVFX, USoundBase* LoopSound, FName SocketName);
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastStopHeavyChargeFX();
+
+	UFUNCTION(NetMulticast, Unreliable)
+	void MulticastPlayHeavyMaxChargeFX(UNiagaraSystem* FlashVFX, USoundBase* FlashSound, FName SocketName);
+
 protected:
+	/** 蓄力重击当前挂载的循环粒子（各端本地管理） */
+	UPROPERTY(Transient)
+	TObjectPtr<UNiagaraComponent> ActiveHeavyChargeVFX;
+
+	/** 蓄力重击当前挂载的循环音效（各端本地管理） */
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> ActiveHeavyChargeAudio;
 	/** 玩家主 HUD UI 类（在蓝图中指定 WBP_PlayerHUD） */
 	UPROPERTY(EditDefaultsOnly, Category = "UI")
 	TSubclassOf<class UCPlayerWidget> PlayerWidgetClass;

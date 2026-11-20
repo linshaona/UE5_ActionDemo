@@ -71,6 +71,28 @@ protected:
 	//UPROPERTY(EditAnywhere)
 	//FVector LockedTargetOffset{0.0f,0.0f,30.0f};//距离物体的一个锁定点
 
+	// ---- 锁定镜头仰角/高度/贴身防钻底约束 ----
+
+	/** 锁定视角最小俯仰角（度，负值=俯视；防止贴近低处目标时垂直向下俯冲） */
+	UPROPERTY(EditAnywhere, Category = "LockOn|Camera", meta = (ClampMin = "-75.0", ClampMax = "0.0"))
+	float MinLockedPitch{-40.0f};
+
+	/** 锁定视角最大俯仰角（度，建议保持 <= 0；避免仰角为正把弹簧臂压进地面/钻到 Boss 脚底） */
+	UPROPERTY(EditAnywhere, Category = "LockOn|Camera", meta = (ClampMin = "-45.0", ClampMax = "15.0"))
+	float MaxLockedPitch{-5.0f};
+
+	/** 锁定追踪目标点相对玩家高度的最大向上偏移（cm）：限制大型/起跳 Boss 拉高仰角 */
+	UPROPERTY(EditAnywhere, Category = "LockOn|Camera", meta = (ClampMin = "0.0"))
+	float LockOnMaxTargetUpOffset{80.0f};
+
+	/** 锁定追踪目标点相对玩家高度的最大向下偏移（cm） */
+	UPROPERTY(EditAnywhere, Category = "LockOn|Camera", meta = (ClampMin = "0.0"))
+	float LockOnMaxTargetDownOffset{150.0f};
+
+	/** 极近水平距离保护阈值（cm）：贴身/钻胯/Boss 跃砸落头顶时冻结 Yaw，防止 180° 甩镜与钻底 */
+	UPROPERTY(EditAnywhere, Category = "LockOn|Camera", meta = (ClampMin = "0.0"))
+	float LockOnMinTrackingDistance{120.0f};
+
 	UPROPERTY(EditAnywhere, Category = "LockOn")
 	float SwitchTargetCooldown{0.85f};
 

@@ -7,9 +7,11 @@
 #include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
+#include "Kismet/GameplayStatics.h"
 #include "NiagaraComponent.h"
 #include "NiagaraSystem.h"
 #include "Net/UnrealNetwork.h"
+#include "Sound/SoundBase.h"
 #include "Utils/CDebugActor.h"
 #include "Utils/CGameFunctionLibrary.h"
 #include "DrawDebugHelpers.h"
@@ -67,6 +69,12 @@ void ACShockwaveActor::BeginPlay()
 		{
 			NiagaraComponent->Activate(true);
 		}
+	}
+
+	// 冲击波释放音效（复制 Actor 各端出生即本地播，零额外 RPC）
+	if (WaveSound && GetNetMode() != NM_DedicatedServer)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, WaveSound, GetActorLocation());
 	}
 
 	// 安全兜底：按最大加速度推导的极限时间之外强制销毁（正常由半径到顶销毁）

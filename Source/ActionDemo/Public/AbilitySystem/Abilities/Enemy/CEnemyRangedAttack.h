@@ -67,8 +67,7 @@ protected:
 	 *  bAimAtBlackboardLocation 开启且黑板键有效时，OutRotation 被覆盖为指向瞄准点的朝向 */
 	bool ResolveSpawnTransform(FVector& OutLocation, FRotator& OutRotation);
 
-	/** 解析本帧瞄准点：bAimAtBlackboardLocation 开启且施放者带 AIController 黑板时，
-	 *  读 AimLocationKeyName 指定的 Vector 键（零向量视为未设置返回 false） */
+	/** 解析发射帧的瞄准点：读黑板 Actor 键的当前位置，或使用 Vector 键存储的位置。 */
 	bool ResolveAimLocation(FVector& OutAimLocation) const;
 
 	/** 以指定 Transform 生成单发弹体并注入伤害参数包（OnSpawnProjectile 的执行体，多发子类复用） */
@@ -104,14 +103,13 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Projectile")
 	FVector SpawnOffset = FVector(60.0f, 0.0f, 50.0f);
 
-	/** 瞄准点覆盖开关：开启时弹体初向 = (瞄准点 - 生成点)，覆盖插座/角色朝向的历史解析。
-	 *  瞄准点从施放者 AIController 黑板的 Vector 键实时读取（BT/装饰器/任务在开火前写入，
-	 *  典型键 = UpdateTargetInfo 服务维护的 TargetLocation，键名在 AimLocationKeyName 配置）；
-	 *  键未设置/零向量时回退历史朝向 */
+	/** 瞄准点覆盖开关：发射帧用黑板键解析瞄准点，弹体初向指向该点。
+	 *  Actor 键（如 TargetActor）读取角色当前位置；Vector 键使用已写入的位置，零向量表示无目标。
+	 *  无有效瞄准点时沿插座或角色朝向发射。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Projectile", meta = (InlineEditor))
 	bool bAimAtBlackboardLocation = false;
 
-	/** 瞄准点黑板键名（bAimAtBlackboardLocation 开启时读取；须为 BB 中的 Vector 键） */
+	/** 瞄准点黑板键名（Actor 对象键或 Vector 键）。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Projectile", meta = (EditCondition = "bAimAtBlackboardLocation", EditConditionHides))
 	FName AimLocationKeyName = "TargetLocation";
 

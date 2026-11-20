@@ -3,6 +3,16 @@
 #include "UI/CDeathWidgetSingle.h"
 
 #include "Games/CGameMode.h"
+#include "Network/CGameState.h"
+#include "Utils/CGameFunctionLibrary.h"
+
+void UCDeathWidgetSingle::HandleDeathStarted(float RespawnCountdown)
+{
+	if (UCGameFunctionLibrary::GetMatchMode(this) == EMatchMode::Single)
+	{
+		Super::HandleDeathStarted(RespawnCountdown);
+	}
+}
 
 void UCDeathWidgetSingle::Revive()
 {

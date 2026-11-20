@@ -35,16 +35,14 @@ void UCDeathWidgetBase::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 	// PlayerState 复制到位/换引用时重绑 Status.Dead 标签监听
 	RefreshDeadTagBinding();
 
-	// 复活兜底（客户端）：死亡表现的隐藏路径个别端有竞态漏隐藏时，以复制过来的 bAlive 为准
-	// 强制收起死亡界面。旁观 Pawn 不是 ACPlayerCharacter（Cast 失败），不影响旁观中的死亡界面；
-	// 未复活的死者（bAlive=false）同样不受影响
+	// 复活兜底。死亡标签可能先于 Pawn 的 bAlive 到达，仍有死亡标签时保持死亡界面。
 	if (bDeathUIActive)
 	{
 		const ACPlayerCharacter* OwnerCharacter = Cast<ACPlayerCharacter>(GetOwningPlayerPawn());
-		if (OwnerCharacter && OwnerCharacter->GetAlive())
+		const ACPlayerState* PS = GetOwnerPlayerState();
+		const UAbilitySystemComponent* ASC = PS ? PS->GetAbilitySystemComponent() : nullptr;
+		if (OwnerCharacter && OwnerCharacter->GetAlive() && (!ASC || !ASC->HasMatchingGameplayTag(CTags::Status::Dead)))
 		{
-			UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] force-hide by replicated bAlive"),
-				GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
 			HandleDeathEnded();
 		}
 	}
@@ -88,6 +86,12 @@ void UCDeathWidgetBase::BindToCharacter(ACPlayerCharacter* NewCharacter)
 	BoundCharacter = NewCharacter;
 	NewCharacter->OnPlayerDied.AddDynamic(this, &UCDeathWidgetBase::HandlePlayerDied);
 	NewCharacter->OnPlayerRespawned.AddDynamic(this, &UCDeathWidgetBase::HandlePlayerRespawned);
+
+	// 控件晚于死亡状态创建时，补上已经发生的死亡边沿。
+	if (!NewCharacter->GetAlive())
+	{
+		ShowDeathForCurrentMode();
+	}
 }
 
 void UCDeathWidgetBase::UnbindFromCharacter()
@@ -144,71 +148,34 @@ void UCDeathWidgetBase::UnbindDeadTag()
 
 void UCDeathWidgetBase::HandleDeadTagChanged(const FGameplayTag Tag, int32 NewCount)
 {
-	// 各端状态机追踪：双开排查死亡界面滞留时，此处能直接看到客户端的标签边沿与收口路径
-	if (GetWorld())
-	{
-		UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] DeadTag=%d owner=%s"),
-			GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-			NewCount, *GetNameSafe(GetOwningPlayer()));
-	}
-
 	if (NewCount > 0)
 	{
-		// 联机客户端的死亡主路径：服务器 GA_Dead 加 Status.Dead（TagAndCountToAll 显式复制），
-		// 边沿可靠，不依赖 Health 属性与 UnPossess 的复制先后。
-		// 必须走 HandlePlayerDied（而非直接 HandleDeathStarted）：bDeathUIActive 标志只在
-		// HandlePlayerDied 设置——绕过它的话客户端复活/阶段收口/Tick 兜底全部被幂等守卫拦掉，
-		// 死亡界面永久滞留（多端日志实锤的根因）。倒计时取值统一问 GameMode 策略：
-		// 联机对局无本地复活（传 0），single=复活倒计时
-		if (UCGameFunctionLibrary::IsMultiplayerMatch(this))
-		{
-			HandlePlayerDied(0.0f);
-			return;
-		}
-
-		// 单机：倒计时取 GameMode 策略值（GetRespawnCountdown，single 必有本地权威 GM）
-		const ACGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ACGameMode>() : nullptr;
-		if (GM)
-		{
-			HandlePlayerDied(GM->GetRespawnCountdown(GetOwningPlayer()));
-		}
-		else
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[UCDeathWidgetBase] 无 ACGameMode，按无倒计时处理"));
-			HandlePlayerDied(0.0f);
-		}
+		ShowDeathForCurrentMode();
 	}
 	else
 	{
-		// 标签被清除 = 服务器判定复活（ResetForRespawn）：走统一收口隐藏
 		HandlePlayerRespawned();
 	}
 }
 
+void UCDeathWidgetBase::ShowDeathForCurrentMode()
+{
+	if (UCGameFunctionLibrary::IsMultiplayerMatch(this))
+	{
+		HandlePlayerDied(0.0f);
+		return;
+	}
+
+	const ACGameMode* GM = GetWorld() ? GetWorld()->GetAuthGameMode<ACGameMode>() : nullptr;
+	HandlePlayerDied(GM ? GM->GetRespawnCountdown(GetOwningPlayer()) : 0.0f);
+}
+
 void UCDeathWidgetBase::HandlePlayerDied(float RespawnCountdown)
 {
-	// PvP：死亡页不再出现（保持死亡表现与游戏输入，3 秒判负后由结算页接管），直接吞掉显示触发
-	if (UCGameFunctionLibrary::GetMatchMode(this) == EMatchMode::PvP)
+	if (bDeathUIActive || UCGameFunctionLibrary::GetMatchMode(this) == EMatchMode::PvP)
 	{
-		UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] PvP mode: death UI suppressed"),
-			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
 		return;
 	}
-
-	// 双触发路径去重（Status.Dead 复制标签 + pawn OnPlayerDied 委托）：
-	// 两者在监听服务器上同帧先后到达，先到的一次已启动表现，后到的直接忽略。
-	// 标志放在本汇总口而不是 HandleDeathStarted：后者会被多人子类整体覆写（不调 Super）
-	if (bDeathUIActive)
-	{
-		UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] HandlePlayerDied IGNORED (already active)"),
-			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
-		return;
-	}
-	bDeathUIActive = true;
-
-	UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] HandlePlayerDied (show trigger, countdown=%.1f)"),
-		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-		RespawnCountdown);
 
 	HandleDeathStarted(RespawnCountdown);
 }
@@ -220,10 +187,7 @@ void UCDeathWidgetBase::HandlePlayerRespawned()
 
 void UCDeathWidgetBase::HandleDeathStarted(float RespawnCountdown)
 {
-	UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] HandleDeathStarted (show)"),
-		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
-	// 标志在此统一置位（HandlePlayerDied 也置，双保险）：显示与隐藏必须成对，
-	// 否则幂等守卫会把复活/阶段收口/Tick 兜底的隐藏路径全部拦掉
+	// 子类确认适用模式及阶段后，才进入显示态并接管输入。
 	bDeathUIActive = true;
 	CountdownTotal = FMath::Max(RespawnCountdown, 0.0f);
 	CountdownRemaining = CountdownTotal;
@@ -234,22 +198,21 @@ void UCDeathWidgetBase::HandleDeathStarted(float RespawnCountdown)
 	BP_OnDeathShown(RespawnCountdown);
 }
 
-void UCDeathWidgetBase::HandleDeathEnded()
+void UCDeathWidgetBase::HandleDeathEnded(bool bRestoreGameplayInput)
 {
 	if (!bDeathUIActive)
 	{
-		UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] HandleDeathEnded IGNORED (not active)"),
-			GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
-		return; // 已收起：幂等
+		return;
 	}
-	UE_LOG(LogTemp, Display, TEXT("[DeathUI][%s] HandleDeathEnded (hide)"),
-		GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"));
 	bDeathUIActive = false;
 
 	bCountdownFinished = true;
 	CountdownRemaining = 0.0f;
 	CountdownTotal = 0.0f;
 
-	RestoreGameInputMode();
+	if (bRestoreGameplayInput)
+	{
+		RestoreGameInputMode();
+	}
 	BP_OnDeathHidden();
 }

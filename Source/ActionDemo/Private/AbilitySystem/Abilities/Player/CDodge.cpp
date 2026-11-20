@@ -1,6 +1,7 @@
 // make by linshao
 
 #include "AbilitySystem/Abilities/Player/CDodge.h"
+#include "AbilitySystem/Abilities/Player/CHeavyAttack.h"
 
 #include "AbilitySystemComponent.h"
 #include "MotionWarpingComponent.h"
@@ -12,7 +13,7 @@
 #include "Utils/CGameFunctionLibrary.h"
 #include "Utils/UCustomDefinition.h"
 #include "Kismet/GameplayStatics.h"
-#include "Components/CapsuleComponent.h"
+#include "Components/CCharacterMovementComponent.h"
 
 UCDodge::UCDodge()
 {
@@ -22,10 +23,9 @@ UCDodge::UCDodge()
 	// 闪避激活期间赋予角色 Dodging 状态标签
 	ActivationOwnedTags.AddTag(CTags::Action::State::Dodging);
 
-	// 闪避激活时打断当前进行中的各类攻击与冲刺
+	// 闪避激活时打断普攻、剑气与冲刺；重击由 CommitExecute 显式取消。
 	CancelAbilitiesWithTag.AddTag(CTags::Action::State::Attacking);
 	CancelAbilitiesWithTag.AddTag(CTags::Action::State::WaveAttacking);
-	CancelAbilitiesWithTag.AddTag(CTags::Action::State::HeavyAttacking);
 	CancelAbilitiesWithTag.AddTag(CTags::Action::State::Sprinting);
 }
 
@@ -41,15 +41,17 @@ void UCDodge::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGa
 	UE_LOG(LogTemp, Warning, TEXT("[CDodge::ActivateAbility][%s] Activated for Actor [%s]"), *NetRoleStr, *GetNameSafe(AvatarActor));
 
 	ACPlayerCharacter* PlayerCharacter = Cast<ACPlayerCharacter>(AvatarActor);
-	if (!PlayerCharacter || !CommitAbility(Handle, ActorInfo, ActivationInfo) || !DodgeMontage)
+	if (!PlayerCharacter || !DodgeMontage || !CommitAbility(Handle, ActorInfo, ActivationInfo))
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[CDodge::ActivateAbility][%s] Failed to commit or missing montage/character! Ending ability..."), *NetRoleStr);
 		EndAbility(Handle, ActorInfo, ActivationInfo, true, true);
 		return;
 	}
 
-	// 闪避期间忽略与其它 Pawn 的胶囊体碰撞（防止高速冲撞穿透卡死，并实现丝滑穿人/闪避手感）
-	SetPawnCollisionResponse(ECR_Ignore);
+	if (UCCharacterMovementComponent* Movement = Cast<UCCharacterMovementComponent>(PlayerCharacter->GetCharacterMovement()))
+	{
+		Movement->BeginDodgePawnCollisionOverride();
+	}
 
 	// 1. 通过获取输入与移动方向计算对应的 Section 名字
 	const float DirectionDeg = UCGameFunctionLibrary::GetForwardDirection(PlayerCharacter);
@@ -92,6 +94,28 @@ void UCDodge::ActivateAbility(const FGameplayAbilitySpecHandle Handle, const FGa
 	MontageTask->OnBlendOut.AddDynamic(this, &UCDodge::OnMontageBlendOut);
 
 	MontageTask->ReadyForActivation();
+}
+
+void UCDodge::CommitExecute(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
+	const FGameplayAbilityActivationInfo ActivationInfo)
+{
+	if (UAbilitySystemComponent* ASC = ActorInfo->AbilitySystemComponent.Get())
+	{
+		// 提交检查已通过，先结束重击蓄力，避免翻滚扣空体力时触发重击自动出招。
+		FScopedAbilityListLock AbilityListLock(*ASC);
+		for (const FGameplayAbilitySpec& Spec : ASC->GetActivatableAbilities())
+		{
+			if (Spec.IsActive())
+			{
+				if (UCHeavyAttack* HeavyAttack = Cast<UCHeavyAttack>(Spec.GetPrimaryInstance()))
+				{
+					HeavyAttack->CancelFromDodge();
+				}
+			}
+		}
+	}
+
+	Super::CommitExecute(Handle, ActorInfo, ActivationInfo);
 }
 
 void UCDodge::OnPerfectDodgeTriggered(FGameplayEventData Payload)
@@ -165,23 +189,13 @@ void UCDodge::OnMontageBlendOut()
 void UCDodge::EndAbility(const FGameplayAbilitySpecHandle Handle, const FGameplayAbilityActorInfo* ActorInfo,
 	const FGameplayAbilityActivationInfo ActivationInfo, bool bReplicateEndAbility, bool bWasCancelled)
 {
-	// 闪避结束（无论正常完成、被打断还是被取消），恢复对 Pawn 的阻挡碰撞
-	SetPawnCollisionResponse(ECR_Block);
+	ACharacter* Character = ActorInfo ? Cast<ACharacter>(ActorInfo->AvatarActor.Get()) : nullptr;
+	if (UCCharacterMovementComponent* Movement = Character
+		? Cast<UCCharacterMovementComponent>(Character->GetCharacterMovement()) : nullptr)
+	{
+		Movement->EndDodgePawnCollisionOverride();
+	}
 
 	Super::EndAbility(Handle, ActorInfo, ActivationInfo, bReplicateEndAbility, bWasCancelled);
-}
-
-void UCDodge::SetPawnCollisionResponse(ECollisionResponse NewResponse)
-{
-	if (const FGameplayAbilityActorInfo* ActorInfo = GetCurrentActorInfo())
-	{
-		if (ACharacter* Character = Cast<ACharacter>(ActorInfo->AvatarActor.Get()))
-		{
-			if (UCapsuleComponent* Capsule = Character->GetCapsuleComponent())
-			{
-				Capsule->SetCollisionResponseToChannel(ECC_Pawn, NewResponse);
-			}
-		}
-	}
 }
 

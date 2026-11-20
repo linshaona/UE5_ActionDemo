@@ -12,6 +12,8 @@
 #include "Components/CCombatComponent.h"
 #include "Components/CThreatComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PrimitiveComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "Engine/World.h"
 #include "Enemy/CBaseEnemyController.h"
@@ -77,6 +79,16 @@ ACBaseEnemyCharacter::ACBaseEnemyCharacter()
 	HealthBarWidget->SetRelativeLocation(FVector(0.0f, 0.0f, 130.0f));
 	HealthBarWidget->SetWidgetSpace(EWidgetSpace::Screen);
 	HealthBarWidget->SetDrawSize(FVector2D(120.0f, 12.0f));
+
+	// 敌人胶囊与网格体忽略相机探针通道，防止近身打大型 Boss 时弹簧臂被敌人身体挤进脚底
+	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
+	{
+		Capsule->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	}
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		MeshComp->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	}
 }
 
 UAbilitySystemComponent* ACBaseEnemyCharacter::GetAbilitySystemComponent() const
@@ -208,6 +220,17 @@ void ACBaseEnemyCharacter::GetLifetimeReplicatedProps(TArray<class FLifetimeProp
 void ACBaseEnemyCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// 兜底覆盖蓝图资产里对胶囊/网格体/武器挂载件的碰撞预设，确保所有敌人组件均不阻挡弹簧臂相机探针
+	TInlineComponentArray<UPrimitiveComponent*> PrimitiveComponents;
+	GetComponents<UPrimitiveComponent>(PrimitiveComponents);
+	for (UPrimitiveComponent* PrimComp : PrimitiveComponents)
+	{
+		if (PrimComp)
+		{
+			PrimComp->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+		}
+	}
 
 	if (IsValid(AbilitySystemComponent))
 	{

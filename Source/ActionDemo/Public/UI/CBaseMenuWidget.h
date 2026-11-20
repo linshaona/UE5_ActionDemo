@@ -6,6 +6,8 @@
 #include "Blueprint/UserWidget.h"
 #include "CBaseMenuWidget.generated.h"
 
+class USoundBase;
+
 /**
  * 菜单控件基类：统一各菜单（主菜单/多人菜单/暂停菜单/死亡界面）的公共能力
  *
@@ -52,10 +54,26 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Menu")
 	void OpenSettings();
 
+	/** 播放本地 UI 按钮点击音效（纯本地 2D 播放，未配置 ButtonClickSound 时静默跳过） */
+	UFUNCTION(BlueprintCallable, Category = "Menu|Audio")
+	void PlayButtonClickSound() const;
+
+	/** 播放本地 UI 按钮悬停音效（纯本地 2D 播放，未配置 ButtonHoverSound 时静默跳过） */
+	UFUNCTION(BlueprintCallable, Category = "Menu|Audio")
+	void PlayButtonHoverSound() const;
+
 protected:
 	/** 默认主菜单地图路径：在菜单 WBP 子类（WBP_MainMenu / WBP_PauseMenu 等）的类默认值中配置；入参未显式指定地图时使用 */
 	UPROPERTY(EditDefaultsOnly, Category = "Menu")
 	FString DefaultMainMenuMap;
+
+	/** UI 按钮点击音效（在各菜单 WBP 子类默认配置，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Menu|Audio")
+	TObjectPtr<USoundBase> ButtonClickSound;
+
+	/** UI 按钮悬停音效（在各菜单 WBP 子类默认配置，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Menu|Audio")
+	TObjectPtr<USoundBase> ButtonHoverSound;
 
 	/** 蓝图事件：点击设置 */
 	UFUNCTION(BlueprintImplementableEvent, Category = "Menu", meta = (DisplayName = "On Open Settings"))

@@ -3,6 +3,7 @@
 #include "Network/CGameState.h"
 
 #include "AbilitySystemComponent.h"
+#include "Algo/AnyOf.h"
 #include "Character/CBaseEnemyCharacter.h"
 #include "Engine/LevelStreaming.h"
 #include "Engine/LevelStreamingDynamic.h"
@@ -10,6 +11,40 @@
 #include "GameplayTags/Tags.h"
 #include "Net/UnrealNetwork.h"
 #include "Network/ACCoopRegion.h"
+
+namespace
+{
+	void UpdateRegionEntranceGates(const ACGameState& GameState)
+	{
+		UWorld* World = GameState.GetWorld();
+		if (!World)
+		{
+			return;
+		}
+
+		static const FName EntranceGateTag(TEXT("RegionEntranceGate"));
+		const int32 RegionIndex = GameState.GetReplicatedRegionIndex();
+		const FName RegionTag = RegionIndex >= 0
+			? FName(*FString::Printf(TEXT("Region_%d"), RegionIndex))
+			: NAME_None;
+		const EMatchPhase Phase = GameState.GetMatchPhase();
+		const bool bSealActiveRegion = RegionIndex >= 0 &&
+			(Phase == EMatchPhase::BossIntro || Phase == EMatchPhase::Countdown ||
+			 Phase == EMatchPhase::InProgress || Phase == EMatchPhase::CoopDefeat);
+
+		// The persistent level supplies the same actors on each peer. Apply both
+		// visibility and collision locally from the replicated match state.
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			if (It->ActorHasTag(EntranceGateTag))
+			{
+				const bool bClosed = bSealActiveRegion && It->ActorHasTag(RegionTag);
+				It->SetActorHiddenInGame(!bClosed);
+				It->SetActorEnableCollision(bClosed);
+			}
+		}
+	}
+}
 
 ACGameState::ACGameState()
 {
@@ -30,6 +65,7 @@ void ACGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 	DOREPLIFETIME(ACGameState, RegionResetCountdownTotal);
 	DOREPLIFETIME(ACGameState, RematchConfirmedPlayers);
 	DOREPLIFETIME(ACGameState, ReplicatedRegionIndex);
+	DOREPLIFETIME(ACGameState, ClearedRegionIndices);
 }
 
 void ACGameState::SetMatchMode(EMatchMode InMode)
@@ -54,11 +90,12 @@ void ACGameState::SetMatchPhase(EMatchPhase InPhase)
 		ClearRematchConfirmations();
 	}
 	// 监听服务器上房主 HUD 即时响应（客户端走 OnRep）
-	OnMatchPhaseChanged.Broadcast(MatchPhase);
+	OnRep_MatchPhase();
 }
 
 void ACGameState::OnRep_MatchPhase()
 {
+	UpdateRegionEntranceGates(*this);
 	OnMatchPhaseChanged.Broadcast(MatchPhase);
 }
 
@@ -186,12 +223,53 @@ void ACGameState::SetReplicatedRegionIndex(int32 NewIndex)
 	}
 	ReplicatedRegionIndex = NewIndex;
 	// OnRep 只在客户端触发，服务器本端立即应用流送
-	ApplyRegionStreaming(ReplicatedRegionIndex);
+	OnRep_ReplicatedRegionIndex();
 }
 
 void ACGameState::OnRep_ReplicatedRegionIndex()
 {
+	UpdateRegionEntranceGates(*this);
 	ApplyRegionStreaming(ReplicatedRegionIndex);
+}
+
+void ACGameState::MarkRegionCleared(int32 RegionIndex)
+{
+	if (!HasAuthority() || ClearedRegionIndices.Contains(RegionIndex))
+	{
+		return;
+	}
+
+	ClearedRegionIndices.Add(RegionIndex);
+	OnRep_ClearedRegionIndices();
+	ForceNetUpdate();
+}
+
+void ACGameState::OnRep_ClearedRegionIndices()
+{
+	UWorld* World = GetWorld();
+	if (!World || ClearedRegionIndices.IsEmpty())
+	{
+		return;
+	}
+
+	TSet<FName> OpenExitTags;
+	for (const int32 RegionIndex : ClearedRegionIndices)
+	{
+		OpenExitTags.Add(FName(*FString::Printf(TEXT("Region_%d"), RegionIndex)));
+	}
+
+	static const FName ExitGateTag(TEXT("RegionExitGate"));
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		if (It->ActorHasTag(ExitGateTag) && Algo::AnyOf(It->Tags, [&OpenExitTags](const FName Tag)
+		{
+			return OpenExitTags.Contains(Tag);
+		}))
+		{
+			It->SetActorHiddenInGame(true);
+			It->SetActorEnableCollision(false);
+		}
+	}
 }
 
 void ACGameState::ReloadRegion(const int32 RegionIndex)
@@ -278,6 +356,14 @@ bool ACGameState::IsRegionContentLoaded(int32 RegionIndex) const
 		return true;
 	}
 	return Entry->Get()->IsLevelLoaded();
+}
+
+UWorld* ACGameState::GetRegionStreamingWorld(const int32 RegionIndex) const
+{
+	const TWeakObjectPtr<ULevelStreamingDynamic>* Entry = LoadedRegionLevels.Find(RegionIndex);
+	const ULevelStreamingDynamic* Instance = Entry ? Entry->Get() : nullptr;
+	const ULevel* LoadedLevel = Instance ? Instance->GetLoadedLevel() : nullptr;
+	return LoadedLevel ? LoadedLevel->GetTypedOuter<UWorld>() : nullptr;
 }
 
 void ACGameState::ReloadRegionLocal(const int32 RegionIndex, const int32 Serial)

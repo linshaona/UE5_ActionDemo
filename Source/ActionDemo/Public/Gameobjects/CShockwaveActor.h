@@ -10,6 +10,7 @@
 class UNiagaraComponent;
 class UNiagaraSystem;
 class UGameplayEffect;
+class USoundBase;
 
 /**
  * 爆炸波实体（Ground Shockwave：从爆心按"初速+加速度"向外扩散的地面环形波前）
@@ -184,6 +185,10 @@ protected:
 	/** 特效参考半径：>0 时按 (当前半径/参考半径) 均匀缩放特效组件（适配按固定尺寸制作的 NS） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shockwave|VFX")
 	float VFXReferenceRadius = 0.0f;
+
+	/** 冲击波释放瞬间音效（复制 Actor 各端 BeginPlay 本地播，可选） */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Shockwave|SFX")
+	TObjectPtr<USoundBase> WaveSound = nullptr;
 
 	/** 是否绘制实时波环 Debug（自身开启 或 ACDebugActor 统一开启） */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Shockwave|Debug")

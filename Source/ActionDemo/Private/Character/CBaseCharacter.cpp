@@ -182,48 +182,38 @@ void ACBaseCharacter::ApplyInitializeAttributesEffect()
 
 void ACBaseCharacter::OnHealthChanged(const FOnAttributeChangeData& AttributeChangeData)
 {
-	// 死亡技能(GA_Dead)的激活由 UCBaseAttributeSet::PostGameplayEffectExecute 在服务端统一派发，
-	// 这里只负责在各端维护本地存活标记，供表现层(GetAlive/OnRep_Alive)使用
-	if (AttributeChangeData.NewValue <= 0.0f)
+	// bAlive 由服务器写入，客户端通过 OnRep_Alive 处理同一状态边沿。
+	if (!HasAuthority())
 	{
-		// 仅在存活→死亡的边沿触发一次
-		if (bAlive)
-		{
-			// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] HP->0 death edge, char=%s"),
-			// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-			// 	*GetNameSafe(this));
-			SetAlive(false);
-			// 死亡即解除击飞状态：浮空中被打死时状态可能永远等不到落地，
-			// 残留的 true 会让复活后的受击蒙太奇被误静默
-			SetBeingLaunched(false);
-			// 死亡顺带清击飞表现缓存与技能锁（无限时长 GE 不会定时到期，这是兜底之一）
-			ActiveKnockupMontage = nullptr;
-			ActiveKnockupGetupMontage = nullptr;
-			ClearKnockdownState();
-			// 死亡顺带清破韧倒地表现：起身定时器作废（死亡表现接管）、移动锁恢复、轮廓兜底清除
-			GetWorldTimerManager().ClearTimer(KnockdownGetupTimerHandle);
-			ActiveKnockdownMontage = nullptr;
-			ClearKnockdownOverlay();
-			EndKnockdownMovementLock();
-			OnDied();
-		}
+		return;
 	}
-	else if (AttributeChangeData.OldValue <= 0.0f)
+
+	const bool bNewAlive = AttributeChangeData.NewValue > 0.0f;
+	if (bAlive == bNewAlive)
 	{
-		// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] HP refill revive edge, char=%s"),
-		// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-		// 	*GetNameSafe(this));
-		SetAlive(true);
-		SetBeingLaunched(false);
-		// 复活顺带清可能残留的击飞技能锁与破韧倒地表现（幂等：正常死亡边沿已清过）
-		ClearKnockdownState();
-		GetWorldTimerManager().ClearTimer(KnockdownGetupTimerHandle);
-		ActiveKnockdownMontage = nullptr;
-		ClearKnockdownOverlay();
-		EndKnockdownMovementLock();
+		return;
 	}
+
+	bAlive = bNewAlive;
+	HandleLifeStateChanged();
 }
 
+void ACBaseCharacter::HandleLifeStateChanged()
+{
+	SetBeingLaunched(false);
+	ClearKnockdownState();
+	GetWorldTimerManager().ClearTimer(KnockdownGetupTimerHandle);
+	ActiveKnockdownMontage = nullptr;
+	ClearKnockdownOverlay();
+	EndKnockdownMovementLock();
+
+	if (!bAlive)
+	{
+		ActiveKnockupMontage = nullptr;
+		ActiveKnockupGetupMontage = nullptr;
+		OnDied();
+	}
+}
 
 void ACBaseCharacter::Tick(float DeltaTime)
 {
@@ -749,16 +739,11 @@ void ACBaseCharacter::FinishKnockupMontage()
 
 void ACBaseCharacter::OnRep_Alive()
 {
-	// 死亡表现（蒙太奇/布娃娃/胶囊碰撞关闭/MOVE_None）由各端本地执行，不经复制——
-	// 因此复活也必须各端本地恢复。bAlive 的 false→true 复制翻转即复活信号：
-	// 初始复制的 true 与类默认值相同不会触发 OnRep，只有死亡→复活边沿进入
+	HandleLifeStateChanged();
+
 	if (bAlive)
 	{
-		// const UCBaseAttributeSet* BaseAS = Cast<UCBaseAttributeSet>(GetAttributeSet());
-		// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] OnRep_Alive true -> RecoverFromRagdoll, char=%s HP=%.1f"),
-		// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-		// 	*GetNameSafe(this),
-		// 	BaseAS ? BaseAS->GetHealth() : -1.0f);
+		// 复活 Cue 与存活状态的到达顺序独立，复制翻转兜底恢复碰撞与移动。
 		RecoverFromRagdoll();
 	}
 }

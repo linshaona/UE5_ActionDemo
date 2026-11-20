@@ -2,18 +2,26 @@
 
 #include "Network/CGameInstance.h"
 
+#include "Components/AudioComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/NetDriver.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Network/CGameState.h"
 #include "Network/CNetCommands.h"
+#include "Settings/CGameUserSettings.h"
+#include "Sound/SoundBase.h"
+#include "Sound/SoundClass.h"
+#include "Sound/SoundMix.h"
 #include "TimerManager.h"
+#include "UObject/Package.h"
 #include "UObject/UObjectGlobals.h"
 
 namespace
 {
 	constexpr float CJoinTimeoutSeconds = 10.0f;
+	constexpr float CAudioVolumeFadeSeconds = 0.05f;
 }
 
 void UCGameInstance::Init()
@@ -23,10 +31,37 @@ void UCGameInstance::Init()
 	GEngine->OnNetworkFailure().AddUObject(this, &UCGameInstance::HandleEngineNetworkFailure);
 	GEngine->OnTravelFailure().AddUObject(this, &UCGameInstance::HandleEngineTravelFailure);
 	FCoreUObjectDelegates::PostLoadMapWithWorld.AddUObject(this, &UCGameInstance::HandlePostLoadMap);
+
+	if (UCGameUserSettings* UserSettings = UCGameUserSettings::GetActionDemoSettings())
+	{
+		UserSettings->OnSettingsApplied.AddDynamic(this, &UCGameInstance::HandleSettingsApplied);
+	}
+}
+
+void UCGameInstance::OnStart()
+{
+	Super::OnStart();
+
+	UWorld* World = GetWorld();
+	ApplyAudioVolumesForWorld(World);
+	SyncBGMForWorld(World);
 }
 
 void UCGameInstance::Shutdown()
 {
+	if (UCGameUserSettings* UserSettings = UCGameUserSettings::GetActionDemoSettings())
+	{
+		UserSettings->OnSettingsApplied.RemoveDynamic(this, &UCGameInstance::HandleSettingsApplied);
+	}
+
+	if (IsValid(BGMComponent))
+	{
+		BGMComponent->Stop();
+	}
+	BGMComponent = nullptr;
+	CurrentBGMSound = nullptr;
+	SoundMixPushedWorld.Reset();
+
 	if (GEngine)
 	{
 		GEngine->OnNetworkFailure().RemoveAll(this);
@@ -73,6 +108,13 @@ void UCGameInstance::HandlePostLoadMap(UWorld* LoadedWorld)
 {
 	// 新世界加载完成：上一轮断线兜底的"正在返回"标记复位（玩家已可开始下一轮加入）
 	bReturningToMainMenu = false;
+
+	// 旧世界销毁后音频组件随之释放，重置引用并在新世界重新推入混音器与 BGM
+	BGMComponent = nullptr;
+	CurrentBGMSound = nullptr;
+	SoundMixPushedWorld.Reset();
+	ApplyAudioVolumesForWorld(LoadedWorld);
+	SyncBGMForWorld(LoadedWorld);
 
 	// 加入成功的表现：加载完成的新世界是网络客户端世界（服务器下发的对局地图）
 	if (bWaitingJoinResult && LoadedWorld && LoadedWorld->GetNetMode() == NM_Client)
@@ -157,4 +199,193 @@ void UCGameInstance::FinishJoin(bool bSucceeded, const FString& Reason)
 		World->GetTimerManager().ClearTimer(JoinTimeoutHandle);
 	}
 	OnJoinRoomResult.Broadcast(bSucceeded, Reason);
+}
+
+void UCGameInstance::HandleSettingsApplied()
+{
+	ApplyAudioVolumes();
+}
+
+void UCGameInstance::ApplyAudioVolumes()
+{
+	ApplyAudioVolumesForWorld(GetWorld());
+}
+
+void UCGameInstance::ApplyAudioVolumesForWorld(UWorld* TargetWorld)
+{
+	if (!TargetWorld || TargetWorld->GetNetMode() == NM_DedicatedServer || !MainSoundMix)
+	{
+		return;
+	}
+
+	const UCGameUserSettings* UserSettings = UCGameUserSettings::GetActionDemoSettings();
+	const float MasterVol = UserSettings ? FMath::Clamp(UserSettings->MasterVolume, 0.0f, 1.0f) : 1.0f;
+	const float BGMVol = UserSettings ? FMath::Clamp(UserSettings->BGMVolume, 0.0f, 1.0f) : 0.8f;
+	const float SFXVol = UserSettings ? FMath::Clamp(UserSettings->SFXVolume, 0.0f, 1.0f) : 0.8f;
+
+	if (SoundMixPushedWorld.Get() != TargetWorld)
+	{
+		UGameplayStatics::PushSoundMixModifier(TargetWorld, MainSoundMix);
+		SoundMixPushedWorld = TargetWorld;
+	}
+
+	// SoundMix 在 AudioDevice::ApplySoundMixModifiers 中通过 bApplyToChildren 递归相乘：
+	// Master(bApplyToChildren=true) * BGM(bApplyToChildren=true) = MasterVol * BGMVol
+	if (MasterSoundClass)
+	{
+		UGameplayStatics::SetSoundMixClassOverride(
+			TargetWorld, MainSoundMix, MasterSoundClass, MasterVol, 1.0f, CAudioVolumeFadeSeconds, true);
+	}
+	if (BGMSoundClass)
+	{
+		UGameplayStatics::SetSoundMixClassOverride(
+			TargetWorld, MainSoundMix, BGMSoundClass, BGMVol, 1.0f, CAudioVolumeFadeSeconds, true);
+	}
+	if (SFXSoundClass)
+	{
+		UGameplayStatics::SetSoundMixClassOverride(
+			TargetWorld, MainSoundMix, SFXSoundClass, SFXVol, 1.0f, CAudioVolumeFadeSeconds, true);
+	}
+}
+
+void UCGameInstance::PlayBGM(USoundBase* NewBGM, float FadeTime)
+{
+	UWorld* World = GetWorld();
+	if (!World || World->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	if (!NewBGM)
+	{
+		StopBGM(FadeTime);
+		return;
+	}
+
+	// 正在播同一首 BGM 时直接保持，不重头播放
+	if (CurrentBGMSound == NewBGM && IsValid(BGMComponent) && BGMComponent->IsPlaying())
+	{
+		return;
+	}
+
+	const float ResolvedFade = (FadeTime >= 0.0f) ? FadeTime : BGMFadeDuration;
+
+	if (IsValid(BGMComponent))
+	{
+		if (ResolvedFade > 0.0f)
+		{
+			BGMComponent->FadeOut(ResolvedFade, 0.0f);
+		}
+		else
+		{
+			BGMComponent->Stop();
+		}
+		BGMComponent = nullptr;
+	}
+
+	CurrentBGMSound = NewBGM;
+
+	UAudioComponent* NewComp = UGameplayStatics::CreateSound2D(
+		World, NewBGM, 1.0f, 1.0f, 0.0f, nullptr, /*bPersistAcrossLevelTransition=*/false, /*bAutoDestroy=*/true);
+	if (!NewComp)
+	{
+		CurrentBGMSound = nullptr;
+		return;
+	}
+
+	// 标记为 UI 音轨，单机暂停菜单期间音乐不中断；并强制归入 SC_BGM 确保受 BGM 滑条控制
+	NewComp->bIsUISound = true;
+	if (BGMSoundClass)
+	{
+		NewComp->SoundClassOverride = BGMSoundClass;
+	}
+
+	if (ResolvedFade > 0.0f)
+	{
+		NewComp->FadeIn(ResolvedFade, 1.0f);
+	}
+	else
+	{
+		NewComp->Play();
+	}
+
+	BGMComponent = NewComp;
+}
+
+void UCGameInstance::StopBGM(float FadeTime)
+{
+	const float ResolvedFade = (FadeTime >= 0.0f) ? FadeTime : BGMFadeDuration;
+
+	if (IsValid(BGMComponent))
+	{
+		if (ResolvedFade > 0.0f)
+		{
+			BGMComponent->FadeOut(ResolvedFade, 0.0f);
+		}
+		else
+		{
+			BGMComponent->Stop();
+		}
+	}
+
+	BGMComponent = nullptr;
+	CurrentBGMSound = nullptr;
+}
+
+void UCGameInstance::UpdateBGMForMatchPhase(EMatchPhase Phase)
+{
+	switch (Phase)
+	{
+	case EMatchPhase::BossIntro:
+		// 入场 CG 期间淡出 BGM，把声音让给 LevelSequence 演出音轨
+		StopBGM();
+		break;
+
+	case EMatchPhase::WaitingForPlayers:
+	case EMatchPhase::Countdown:
+		PlayBGM(ExplorationBGM);
+		break;
+
+	case EMatchPhase::InProgress:
+		PlayBGM(CombatBGM);
+		break;
+
+	case EMatchPhase::CoopVictory:
+	case EMatchPhase::SingleVictory:
+	case EMatchPhase::PvpFinished:
+		PlayBGM(VictoryBGM);
+		break;
+
+	case EMatchPhase::CoopDefeat:
+		PlayBGM(DefeatBGM);
+		break;
+
+	default:
+		break;
+	}
+}
+
+bool UCGameInstance::IsMainMenuWorld(const UWorld* TargetWorld) const
+{
+	if (!TargetWorld || MainMenuMapPath.IsEmpty())
+	{
+		return false;
+	}
+
+	const FString CurrentMapName = UWorld::RemovePIEPrefix(TargetWorld->GetMapName());
+	const FString ConfigShortName = FPackageName::GetShortName(MainMenuMapPath);
+	return CurrentMapName.Equals(ConfigShortName, ESearchCase::IgnoreCase);
+}
+
+void UCGameInstance::SyncBGMForWorld(UWorld* TargetWorld)
+{
+	if (!TargetWorld || TargetWorld->GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	if (IsMainMenuWorld(TargetWorld))
+	{
+		PlayBGM(MainMenuBGM);
+	}
 }

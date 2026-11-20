@@ -18,6 +18,7 @@
 #include "LevelSequencePlayer.h"
 #include "MovieScene.h"
 #include "Network/ACCoopRegion.h"
+#include "Network/CGameInstance.h"
 #include "Network/CGameState.h"
 #include "UI/CMatchOverlayWidget.h"
 #include "UI/CPauseMenuWidget.h"
@@ -145,30 +146,44 @@ void ACPlayerController::ClientEnterSpectateAt_Implementation(FVector_NetQuantiz
 	}
 }
 
-// [REV-DBG] 状态机到达探针：本端 ChangeState(Spectating/Playing) 时触发，双开日志里
-// 与服务器端的 ChangeState/ClientGotoState 调用对照，即可确认状态复制是否到达客户端
 void ACPlayerController::BeginSpectatingState()
 {
 	Super::BeginSpectatingState();
-	// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] PC %s -> Spectating state"),
-	// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-	// 	*GetNameSafe(this));
+	SetSpectatorMappingContextsActive(true);
 }
 
 void ACPlayerController::EndSpectatingState()
 {
+	SetSpectatorMappingContextsActive(false);
 	Super::EndSpectatingState();
-	// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] PC %s left Spectating state"),
-	// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-	// 	*GetNameSafe(this));
 }
 
-void ACPlayerController::BeginPlayingState()
+void ACPlayerController::SetSpectatorMappingContextsActive(bool bActive)
 {
-	Super::BeginPlayingState();
-	// UE_LOG(LogTemp, Display, TEXT("[REV-DBG][%s] PC %s -> Playing state"),
-	// 	GetWorld() && GetWorld()->GetNetMode() == NM_Client ? TEXT("Client") : TEXT("Server"),
-	// 	*GetNameSafe(this));
+	UEnhancedInputLocalPlayerSubsystem* InputSubsystem = ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(GetLocalPlayer());
+	if (!InputSubsystem)
+	{
+		return;
+	}
+
+	// 旁观升降覆盖常规映射中占用同一按键的动作，普通移动/视角仍由常规映射提供。
+	constexpr int32 SpectatorMappingPriority = 1;
+	for (const UInputMappingContext* Context : SpectatorMappingContexts)
+	{
+		if (!Context)
+		{
+			continue;
+		}
+
+		if (bActive)
+		{
+			InputSubsystem->AddMappingContext(Context, SpectatorMappingPriority);
+		}
+		else
+		{
+			InputSubsystem->RemoveMappingContext(Context);
+		}
+	}
 }
 
 void ACPlayerController::Tick(float DeltaTime)
@@ -183,6 +198,11 @@ void ACPlayerController::Tick(float DeltaTime)
 
 void ACPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (IsInState(NAME_Spectating))
+	{
+		SetSpectatorMappingContextsActive(false);
+	}
+
 	// CG 序列播放 Actor 是本端临时对象：控制器销毁（断线/旅行）时兜底回收，防止残留空镜头
 	if (IsValid(BossIntroSequenceActor))
 	{
@@ -217,6 +237,11 @@ void ACPlayerController::TryBindMatchPhaseListener()
 void ACPlayerController::HandleMatchPhaseChanged(EMatchPhase NewPhase)
 {
 	SetBossIntroViewing(NewPhase == EMatchPhase::BossIntro);
+
+	if (UCGameInstance* GI = GetGameInstance<UCGameInstance>())
+	{
+		GI->UpdateBGMForMatchPhase(NewPhase);
+	}
 }
 
 void ACPlayerController::SetBossIntroViewing(const bool bActive)
@@ -282,18 +307,35 @@ void ACPlayerController::SetBossIntroViewing(const bool bActive)
 	SetIgnoreLookInput(true);
 
 	// 本端本地创建序列播放器：相机轨道的 Camera Cut 自动接管 ViewTarget（无复制负担，退出即销毁）。
-	// 序列里 Possessable 的相机/可 possesses 对象须在播放时已存在于本端——摆进区域子关卡即可，
-	// 进入开战区时子关卡已加载完成（见 ACGameState::ApplyRegionStreaming）
+	// 区域子关卡经 ULevelStreamingDynamic 按 Region_N 重命名加载，须在 Play() 前通过
+	// SetSourceActorContext 指明流送子关卡的 StreamingWorld 与原资产路径，子关卡内 Boss Possessable
+	// 才能由引擎定位器正确解析；主关卡相机因资产路径不同仍走主关卡解析，互不干扰
 	if (GetWorld())
 	{
 		FMovieSceneSequencePlaybackSettings Settings;
-		Settings.bAutoPlay = true;
+		Settings.bAutoPlay = false;
 		ALevelSequenceActor* SequenceActor = nullptr;
 		ULevelSequencePlayer* SequencePlayer = ULevelSequencePlayer::CreateLevelSequencePlayer(
 			GetWorld(), IntroSequence, Settings, /*OutLevelSequenceActor=*/SequenceActor);
 		BossIntroSequenceActor = SequenceActor;
 		if (SequencePlayer && BossIntroSequenceActor)
 		{
+			const int32 RegionIndex = MatchGS->GetReplicatedRegionIndex();
+			if (UWorld* StreamingWorld = MatchGS->GetRegionStreamingWorld(RegionIndex))
+			{
+				const FSoftObjectPath RegionLevelPath = Region->GetRegionLevel().ToSoftObjectPath();
+				const FString CleanPackageName = UWorld::RemovePIEPrefix(RegionLevelPath.GetLongPackageName());
+				const FName AssetName = RegionLevelPath.GetAssetFName();
+				if (!CleanPackageName.IsEmpty() && !AssetName.IsNone())
+				{
+					SequencePlayer->SetSourceActorContext(
+						StreamingWorld,
+						FActorContainerID::GetMainContainerID(),
+						FTopLevelAssetPath(FName(*CleanPackageName), AssetName));
+				}
+			}
+
+			SequencePlayer->Play();
 			UE_LOG(LogTemp, Display, TEXT("[BossIntro] 播放入场 CG 序列（%s）"), *IntroSequence->GetName());
 		}
 	}

@@ -7,6 +7,11 @@
 #include "CGameInstance.generated.h"
 
 class AGameModeBase;
+class UAudioComponent;
+class USoundBase;
+class USoundClass;
+class USoundMix;
+enum class EMatchPhase : uint8;
 
 /** 加入房间结果：bSucceeded=false 时 Reason 为失败原因（引擎网络错误描述或加入超时） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnJoinRoomResult, bool, bSucceeded, const FString&, Reason);
@@ -28,6 +33,7 @@ class ACTIONDEMO_API UCGameInstance : public UGameInstance
 
 public:
 	virtual void Init() override;
+	virtual void OnStart() override;
 	virtual void Shutdown() override;
 
 	/**
@@ -63,7 +69,72 @@ public:
 	UPROPERTY(BlueprintAssignable, Category = "MultiplayMenu")
 	FOnJoinRoomResult OnJoinRoomResult;
 
+	// ---- 全局音频混音与本地 BGM 配置（均在 BP_GameInstance 类默认值中配置；纯本地播放不走网络） ----
+
+	/** 主混音器（填 SM_Main） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio|Mix")
+	TObjectPtr<USoundMix> MainSoundMix;
+
+	/** 主音量类（填 SC_Master，覆盖自身及全部子 SoundClass） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio|Mix")
+	TObjectPtr<USoundClass> MasterSoundClass;
+
+	/** 背景音乐音量类（填 SC_BGM，挂在 SC_Master 下） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio|Mix")
+	TObjectPtr<USoundClass> BGMSoundClass;
+
+	/** 音效音量类（填 SC_SFX，挂在 SC_Master 下） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio|Mix")
+	TObjectPtr<USoundClass> SFXSoundClass;
+
+	/** 主菜单 BGM（进入 MainMenuMapPath 时自动播放，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio|BGM")
+	TObjectPtr<USoundBase> MainMenuBGM;
+
+	/** 关卡探索 / 等待开战 BGM（WaitingForPlayers / Countdown 阶段播放，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio|BGM")
+	TObjectPtr<USoundBase> ExplorationBGM;
+
+	/** 战斗 BGM（InProgress 阶段播放，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio|BGM")
+	TObjectPtr<USoundBase> CombatBGM;
+
+	/** 胜利结算 BGM（CoopVictory / SingleVictory / PvpFinished 播放，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio|BGM")
+	TObjectPtr<USoundBase> VictoryBGM;
+
+	/** 失败结算 BGM（CoopDefeat 播放，可选） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio|BGM")
+	TObjectPtr<USoundBase> DefeatBGM;
+
+	/** BGM 切换默认淡入淡出时长（秒） */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Audio|BGM", meta = (ClampMin = "0.0"))
+	float BGMFadeDuration = 1.0f;
+
+	/** 将 UCGameUserSettings 中的 Master/BGM/SFX 音量立即应用到当前世界的 SoundMix */
+	UFUNCTION(BlueprintCallable, Category = "Audio")
+	void ApplyAudioVolumes();
+
+	/** 切换本地播放的 BGM（同音轨不重头播；传入空资产则淡出停止；FadeTime < 0 使用 BGMFadeDuration） */
+	UFUNCTION(BlueprintCallable, Category = "Audio|BGM")
+	void PlayBGM(USoundBase* NewBGM, float FadeTime = -1.0f);
+
+	/** 淡出并停止当前 BGM（FadeTime < 0 使用 BGMFadeDuration） */
+	UFUNCTION(BlueprintCallable, Category = "Audio|BGM")
+	void StopBGM(float FadeTime = -1.0f);
+
+	/** 按对局阶段切换本地 BGM（BossIntro 淡出让位于 CG 音轨，其余阶段按槽位切换） */
+	UFUNCTION(BlueprintCallable, Category = "Audio|BGM")
+	void UpdateBGMForMatchPhase(EMatchPhase Phase);
+
 private:
+	UFUNCTION()
+	void HandleSettingsApplied();
+
+	void ApplyAudioVolumesForWorld(UWorld* TargetWorld);
+	void SyncBGMForWorld(UWorld* TargetWorld);
+	bool IsMainMenuWorld(const UWorld* TargetWorld) const;
+
 	void HandlePostLoadMap(UWorld* LoadedWorld);
 	void HandleEngineNetworkFailure(UWorld* World, UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& ErrorString);
 	void HandleEngineTravelFailure(UWorld* World, ETravelFailure::Type FailureType, const FString& FailureString);
@@ -81,4 +152,15 @@ private:
 	bool bReturningToMainMenu = false;
 
 	FTimerHandle JoinTimeoutHandle;
+
+	/** 已推入 MainSoundMix 的世界（跨图切换新世界时重新推入） */
+	TWeakObjectPtr<UWorld> SoundMixPushedWorld;
+
+	/** 当前正在播放的本地 BGM 音频组件 */
+	UPROPERTY(Transient)
+	TObjectPtr<UAudioComponent> BGMComponent;
+
+	/** 当前 BGM 对应的声音资产（同曲防重播） */
+	UPROPERTY(Transient)
+	TObjectPtr<USoundBase> CurrentBGMSound;
 };

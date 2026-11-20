@@ -22,7 +22,7 @@ class ACTIONDEMO_API UCPlayerWidget : public UUserWidget
 	GENERATED_BODY()
 
 public:
-	virtual void NativeConstruct() override;
+	virtual void NativeOnInitialized() override;
 	virtual void NativeDestruct() override;
 
 	/** 初始化主 Widget（自动为自身及所有已嵌入的 AttributeWidget 注入 ASC） */
@@ -87,7 +87,7 @@ protected:
 	/** CD 倒计时每帧/定时器 Tick 回调 */
 	void UpdateWaveAttackCooldownTimer();
 
-	/** 构造时把树内旧的单条 Boss 血条（UCBossHealthBarWidget 实例）原位替换为 BossGroupBarClass 容器 */
+	/** Slate 构建前把树内旧的单条 Boss 血条（UCBossHealthBarWidget 实例）原位替换为 BossGroupBarClass 容器 */
 	void SwapBossBarForGroupContainer();
 
 protected:

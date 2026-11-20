@@ -1,6 +1,7 @@
 // make by linshao
 
 #include "UI/CSettingsWidget.h"
+#include "Network/CGameInstance.h"
 #include "Settings/CGameUserSettings.h"
 
 #include "Engine/GameViewportClient.h"
@@ -233,6 +234,10 @@ void UCSettingsWidget::SetMasterVolume(float InVolume)
 	if (UserSettings)
 	{
 		UserSettings->MasterVolume = FMath::Clamp(InVolume, 0.0f, 1.0f);
+		if (UCGameInstance* GI = GetGameInstance<UCGameInstance>())
+		{
+			GI->ApplyAudioVolumes();
+		}
 	}
 }
 
@@ -241,6 +246,10 @@ void UCSettingsWidget::SetBGMVolume(float InVolume)
 	if (UserSettings)
 	{
 		UserSettings->BGMVolume = FMath::Clamp(InVolume, 0.0f, 1.0f);
+		if (UCGameInstance* GI = GetGameInstance<UCGameInstance>())
+		{
+			GI->ApplyAudioVolumes();
+		}
 	}
 }
 
@@ -249,6 +258,10 @@ void UCSettingsWidget::SetSFXVolume(float InVolume)
 	if (UserSettings)
 	{
 		UserSettings->SFXVolume = FMath::Clamp(InVolume, 0.0f, 1.0f);
+		if (UCGameInstance* GI = GetGameInstance<UCGameInstance>())
+		{
+			GI->ApplyAudioVolumes();
+		}
 	}
 }
 

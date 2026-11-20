@@ -43,7 +43,7 @@ public:
 	/** Single 复活请求：进入当前区域重载；无区域流程时保留旧的出生点复活 */
 	virtual bool RequestPlayerRespawn(APlayerController* ForPC);
 
-	/** 进入当前区域开战圈并完成内容加载/敌人认领后，自动进入倒计时 */
+	/** 进入当前区域开战圈并完成内容加载/敌人认领后开局（区域模式直接开战，PvP 进倒计时） */
 	UFUNCTION(BlueprintCallable, Category = "Region")
 	virtual void BeginMatch();
 
@@ -87,7 +87,7 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "Single")
 	float SingleRespawnDelay{5.0f};
 
-	/** 区域进入倒计时时长（秒） */
+	/** 开局倒计时时长（秒；仅非区域模式如 PvP 使用，区域模式由入场 CG 替代倒计时） */
 	UPROPERTY(EditDefaultsOnly, Category = "Region")
 	float CountdownDuration = 5.0f;
 
@@ -126,7 +126,7 @@ private:
 	/** 区域首进的 Boss 入场 CG：进圈认领完成后进入 BossIntro 阶段（区域未配序列/无编队 Boss 返回 false 直开倒计时） */
 	bool TryBeginBossIntro();
 
-	/** CG 结束（播完/被跳过）：进入开战倒计时（各端经阶段广播恢复视角与输入并停掉本地序列播放） */
+	/** CG 结束（播完/被跳过）：直接开战（各端经阶段广播恢复视角与输入并停掉本地序列播放） */
 	void EndBossIntro();
 	void RegisterDeathListener(APlayerController* PC);
 	void HandleDeadTagChanged(TWeakObjectPtr<ACPlayerState> DeadPlayerPS, const FGameplayTag Tag, int32 NewCount);

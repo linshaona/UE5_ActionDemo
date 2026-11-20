@@ -62,11 +62,9 @@ protected:
 	void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	void SetupInputComponent() override;
 
-	// [REV-DBG] 状态机到达探针：ClientGotoState 复制到各端后 ChangeState 会触发这些钩子，
-	// 用于验证客户端是否真的进入/退出旁观状态（StateName 本身不复制，无法直接在客户端读服务器状态）
+	// 每端只在本地控制器的旁观状态边沿更新专用键位。
 	void BeginSpectatingState() override;
 	void EndSpectatingState() override;
-	void BeginPlayingState() override;
 
 	/** 暂停键（Esc）：未打开时呼出暂停菜单；已打开时再按一次恢复游戏 */
 	void HandlePauseInput();
@@ -120,4 +118,6 @@ private:
 
 	/** 本地配置了 BP 旁观类时同步给对局 GameMode/GameState 的 SpectatorClass（引擎生成旁观 Pawn 读 GameState 的那份，漏改会导致旁观 Pawn 缺 IA 配置无法移动） */
 	void ApplySpectatorPawnClass();
+
+	void SetSpectatorMappingContextsActive(bool bActive);
 };

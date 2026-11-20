@@ -2,6 +2,7 @@
 
 #include "Character/CPlayerCharacter.h"
 
+#include "Character/CBossEnemy.h"
 #include "EnhancedInputComponent.h"
 #include "AbilitySystem/CPlayerAttributeSet.h"
 #include "GameplayTags/Tags.h"
@@ -29,6 +30,11 @@
 #include "Blueprint/UserWidget.h"
 #include "Perception/AIPerceptionSystem.h"
 #include "Perception/AISense_Sight.h"
+#include "Components/AudioComponent.h"
+#include "Kismet/GameplayStatics.h"
+#include "NiagaraComponent.h"
+#include "NiagaraFunctionLibrary.h"
+#include "Sound/SoundBase.h"
 
 // Sets default values
 ACPlayerCharacter::ACPlayerCharacter(const FObjectInitializer& ObjectInitializer)
@@ -154,6 +160,8 @@ void ACPlayerCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Ou
 
 void ACPlayerCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	StopHeavyChargeLoopFXLocal();
+
 	Super::EndPlay(EndPlayReason);
 
 	// 联机重生会创建新 pawn：移除旧 HUD 防止叠层（新 pawn 的 BeginPlay 会重新创建并绑定）
@@ -184,7 +192,6 @@ void ACPlayerCharacter::OnRep_PlayerState()
 
 	GetAbilitySystemComponent()->InitAbilityActorInfo(GetPlayerState(),this);
 	OnASCInitialized.Broadcast(GetAbilitySystemComponent(),GetAttributeSet());
-	BindHealthChangeListener();
 
 	UCPlayerAttributeSet* CAttributeSet = Cast<UCPlayerAttributeSet>(GetAttributeSet());
 	if (!IsValid(CAttributeSet)) return;
@@ -197,6 +204,15 @@ void ACPlayerCharacter::BeginPlay()
 
 	// 注册自身为 AI 视觉感知的刺激源，使敌人 AI Perception 能够正常检测到玩家
 	UAIPerceptionSystem::RegisterPerceptionStimuliSource(this, UAISense_Sight::StaticClass(), this);
+
+	// 记录蓝图配置的弹簧臂基础臂长与机位偏移（需早于 HandleLockedTargetChanged 初始回调，供完美闪避与 Boss 锁定构图共用）
+	if (CameraBoom)
+	{
+		CameraBaseArmLength = CameraBoom->TargetArmLength;
+		CameraZoomTargetLength = CameraBaseArmLength;
+		CameraBaseSocketOffset = CameraBoom->SocketOffset;
+		CameraTargetSocketOffset = CameraBaseSocketOffset;
+	}
 
 	if (LockedComp)
 	{
@@ -224,13 +240,6 @@ void ACPlayerCharacter::BeginPlay()
 		{
 			HandleASCInitialized(GetAbilitySystemComponent(), GetAttributeSet());
 		}
-	}
-
-	// 完美闪避镜头拉近：记录蓝图配置的基础臂长作为回弹目标
-	if (CameraBoom)
-	{
-		CameraBaseArmLength = CameraBoom->TargetArmLength;
-		CameraZoomTargetLength = CameraBaseArmLength;
 	}
 
 	// 头顶名牌：UMG 无 WidgetComponent→Owner 反查 API，由宿主主动推送初始化
@@ -289,6 +298,27 @@ void ACPlayerCharacter::HandleLockedTargetChanged(AActor* NewTarget, AActor* Old
 	{
 		NewLockTarget->SetLockOnWidgetVisible(true);
 	}
+
+	RefreshBossLockOnCameraFraming(NewTarget);
+}
+
+float ACPlayerCharacter::GetRestingCameraArmLength() const
+{
+	return bLockedOnBoss ? (CameraBaseArmLength + BossLockOnExtraArmLength) : CameraBaseArmLength;
+}
+
+void ACPlayerCharacter::RefreshBossLockOnCameraFraming(AActor* LockedTarget)
+{
+	bLockedOnBoss = Cast<ACBossEnemy>(LockedTarget) != nullptr;
+	CameraTargetSocketOffset = bLockedOnBoss
+		? (CameraBaseSocketOffset + FVector(0.0f, 0.0f, BossLockOnSocketZOffset))
+		: CameraBaseSocketOffset;
+
+	// 完美闪避拉近定时器仍在期间保留拉近臂长，结束回调会再按最新的 bLockedOnBoss 回弹
+	if (!GetWorldTimerManager().IsTimerActive(PerfectDodgeZoomTimerHandle))
+	{
+		CameraZoomTargetLength = GetRestingCameraArmLength();
+	}
 }
 
 void ACPlayerCharacter::PlayPerfectDodgeCameraZoom()
@@ -306,16 +336,16 @@ void ACPlayerCharacter::PlayPerfectDodgeCameraZoom()
 
 void ACPlayerCharacter::EndPerfectDodgeCameraZoom()
 {
-	// 回弹目标恢复为基础臂长，由 Tick 插值平滑拉回
-	CameraZoomTargetLength = CameraBaseArmLength;
+	// 回弹目标恢复为当前常驻臂长（锁定 Boss 时回 Boss 构图臂长，否则回基础臂长），由 Tick 插值平滑拉回
+	CameraZoomTargetLength = GetRestingCameraArmLength();
 }
 
 void ACPlayerCharacter::OnDied()
 {
 	Super::OnDied();
 
-	// 死亡自动取消锁定：OnHealthChanged 各端都会触发，只有本地控制端处理（避免模拟代理发 RPC）
-	if (IsLocallyControlled() && LockedComp && LockedComp->GetLocked())
+	// 服务端清除复制状态，拥有者在收到死亡状态时立刻结束本地镜头追踪。
+	if ((HasAuthority() || IsLocallyControlled()) && LockedComp && LockedComp->GetLocked())
 	{
 		LockedComp->HandleLocked(false);
 	}
@@ -397,11 +427,19 @@ void ACPlayerCharacter::Tick(float DeltaTime)
 		bIsSprinting = MyMovementComponent->IsSprinting();
 	}
 
-	// 完美闪避镜头拉近/回弹：弹簧臂长向目标平滑插值
-	if (CameraBoom && !FMath::IsNearlyEqual(CameraBoom->TargetArmLength, CameraZoomTargetLength, 0.5f))
+	// 完美闪避镜头拉近/回弹 & Boss 锁定镜头构图：弹簧臂长与机位偏移平滑插值
+	if (CameraBoom)
 	{
-		CameraBoom->TargetArmLength = FMath::FInterpTo(
-			CameraBoom->TargetArmLength, CameraZoomTargetLength, DeltaTime, CameraZoomInterpSpeed);
+		if (!FMath::IsNearlyEqual(CameraBoom->TargetArmLength, CameraZoomTargetLength, 0.5f))
+		{
+			CameraBoom->TargetArmLength = FMath::FInterpTo(
+				CameraBoom->TargetArmLength, CameraZoomTargetLength, DeltaTime, CameraZoomInterpSpeed);
+		}
+		if (!CameraBoom->SocketOffset.Equals(CameraTargetSocketOffset, 0.5f))
+		{
+			CameraBoom->SocketOffset = FMath::VInterpTo(
+				CameraBoom->SocketOffset, CameraTargetSocketOffset, DeltaTime, BossLockOnCameraInterpSpeed);
+		}
 	}
 
 	// 检测运动 -> 静止的瞬间（仅在锁定状态下检测并触发延迟转身对齐目标）
@@ -1091,4 +1129,92 @@ void ACPlayerCharacter::SwitchAttackMode(int32 NewMode)
 int32 ACPlayerCharacter::GetCurAtkMode() const
 {
 	return CombatComp ? CombatComp->GetCurAtkMode() : 0;
+}
+
+void ACPlayerCharacter::PlayHeavyChargeLoopFXLocal(UNiagaraSystem* LoopVFX, USoundBase* LoopSound, FName SocketName)
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	StopHeavyChargeLoopFXLocal();
+
+	USkeletalMeshComponent* MeshComp = GetMesh();
+	if (LoopVFX && MeshComp)
+	{
+		ActiveHeavyChargeVFX = UNiagaraFunctionLibrary::SpawnSystemAttached(
+			LoopVFX, MeshComp, SocketName,
+			FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true);
+	}
+	if (LoopSound && MeshComp)
+	{
+		ActiveHeavyChargeAudio = UGameplayStatics::SpawnSoundAttached(
+			LoopSound, MeshComp, SocketName,
+			FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset,
+			/*bStopWhenAttachedToDestroyed=*/true);
+	}
+}
+
+void ACPlayerCharacter::StopHeavyChargeLoopFXLocal()
+{
+	if (IsValid(ActiveHeavyChargeVFX))
+	{
+		ActiveHeavyChargeVFX->Deactivate();
+	}
+	ActiveHeavyChargeVFX = nullptr;
+
+	if (IsValid(ActiveHeavyChargeAudio))
+	{
+		ActiveHeavyChargeAudio->FadeOut(0.15f, 0.0f);
+	}
+	ActiveHeavyChargeAudio = nullptr;
+}
+
+void ACPlayerCharacter::PlayHeavyMaxChargeFXLocal(UNiagaraSystem* FlashVFX, USoundBase* FlashSound, FName SocketName)
+{
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+
+	USkeletalMeshComponent* MeshComp = GetMesh();
+	if (FlashVFX && MeshComp)
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAttached(
+			FlashVFX, MeshComp, SocketName,
+			FVector::ZeroVector, FRotator::ZeroRotator, EAttachLocation::KeepRelativeOffset, true);
+	}
+	if (FlashSound)
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, FlashSound, GetActorLocation());
+	}
+}
+
+void ACPlayerCharacter::MulticastStartHeavyChargeFX_Implementation(UNiagaraSystem* LoopVFX, USoundBase* LoopSound, FName SocketName)
+{
+	// 预测客户端已在本地即时起播，跳过二次播放；主机与远端队友正常执行
+	if (GetNetMode() == NM_DedicatedServer || (IsLocallyControlled() && !HasAuthority()))
+	{
+		return;
+	}
+	PlayHeavyChargeLoopFXLocal(LoopVFX, LoopSound, SocketName);
+}
+
+void ACPlayerCharacter::MulticastStopHeavyChargeFX_Implementation()
+{
+	if (GetNetMode() == NM_DedicatedServer || (IsLocallyControlled() && !HasAuthority()))
+	{
+		return;
+	}
+	StopHeavyChargeLoopFXLocal();
+}
+
+void ACPlayerCharacter::MulticastPlayHeavyMaxChargeFX_Implementation(UNiagaraSystem* FlashVFX, USoundBase* FlashSound, FName SocketName)
+{
+	if (GetNetMode() == NM_DedicatedServer || (IsLocallyControlled() && !HasAuthority()))
+	{
+		return;
+	}
+	PlayHeavyMaxChargeFXLocal(FlashVFX, FlashSound, SocketName);
 }

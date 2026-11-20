@@ -108,6 +108,15 @@ public:
 
 	void UpdateRotationMode();
 
+	void BeginDodgePawnCollisionOverride();
+	void EndDodgePawnCollisionOverride();
+
+private:
+	void RestoreDodgePawnCollisionWhenClear();
+
+	TOptional<ECollisionResponse> SavedDodgePawnResponse;
+	bool bDodgePawnCollisionOverrideActive = false;
+
 protected:
 	UPROPERTY(Transient, BlueprintReadOnly, Category = "Movement")
 	uint8 bWantsToSprint : 1;

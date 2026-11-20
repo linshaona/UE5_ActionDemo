@@ -8,6 +8,7 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Sound/SoundBase.h"
 
 UCBaseMenuWidget::UCBaseMenuWidget(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -98,6 +99,22 @@ void UCBaseMenuWidget::OpenSettings()
 {
 	// 设置系统后续接入；当前转发蓝图挂点
 	BP_OnOpenSettings();
+}
+
+void UCBaseMenuWidget::PlayButtonClickSound() const
+{
+	if (ButtonClickSound)
+	{
+		UGameplayStatics::PlaySound2D(this, ButtonClickSound);
+	}
+}
+
+void UCBaseMenuWidget::PlayButtonHoverSound() const
+{
+	if (ButtonHoverSound)
+	{
+		UGameplayStatics::PlaySound2D(this, ButtonHoverSound);
+	}
 }
 
 void UCBaseMenuWidget::OpenLevelWithGameInput(const FString& MapPath, const FString& Options)
