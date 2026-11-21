@@ -52,7 +52,8 @@ struct FExtraBossSpawn
  *  - 全员倒下 → 区域失败：卸载重载本区域子关卡恢复全部预置敌人，全队回本区域复活点重打。
  *
  * 区域的收集/认领/推进/重置由 ACGameMode 负责（single 基类，coop 继承复用）。
- * BossSpawnPoint / RevivePoint / ArenaSphere / RegionLabel 是编辑器可视化子组件（仅编辑器存在），
+ * RevivePoint 为运行时组件（打包/Standalone 必须保留，供检查点复活读取真实坐标）；
+ * BossSpawnPoint / ArenaSphere / RegionLabel 是编辑器可视化子组件（仅编辑器存在），
  * 未摆子组件时回落本 Actor 位置。PIE 内可通过 bDrawDebugInGame 绘制开战区调试圈与编队附加生成点。
  */
 UCLASS()

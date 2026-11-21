@@ -17,17 +17,9 @@
 
 UCLockedTargetComponent::UCLockedTargetComponent()
 {
-
 	PrimaryComponentTick.bCanEverTick = true;
-
 	SetIsReplicatedByDefault(true);
-
-	//PlayerController = Cast<APlayerController>(OwnerCharacter->GetController());
-
-
 }
-
-
 
 void UCLockedTargetComponent::BeginPlay()
 {
@@ -80,7 +72,7 @@ void UCLockedTargetComponent::TickComponent(float DeltaTime, ELevelTick TickType
 
 	if (const ACBaseCharacter* Character = Cast<ACBaseCharacter>(OwnerCharacter); Character && !Character->GetAlive())
 	{
-		HandleLocked(false);
+		SetLockOn(false);
 		return;
 	}
 
@@ -96,30 +88,24 @@ void UCLockedTargetComponent::TickComponent(float DeltaTime, ELevelTick TickType
 		TargetValidationTimer = 0.0f;
 	}
 
-	if (bIsLocked && bEnableCameraTracking)
-	{
-		LookAtLockedTarget(DeltaTime);
-	}
+	LookAtLockedTarget(DeltaTime);
 }
 
 void UCLockedTargetComponent::ValidateLockedTarget(float DeltaTime)
 {
 	AActor* Target = CurLockedTarget;
 	bool bTargetLost = !IsValid(Target);
-	const TCHAR* LostReason = TEXT("Invalid");
 
 	if (!bTargetLost)
 	{
 		// 1. 死亡：Dead 标签或血量已归零
 		bTargetLost = IsTargetDead(Target);
-		if (bTargetLost) LostReason = TEXT("Dead");
 
 		// 2. 超出锁定搜索半径
 		if (!bTargetLost)
 		{
 			const float Dist = FVector::Dist(OwnerCharacter->GetActorLocation(), Target->GetActorLocation());
 			bTargetLost = Dist > LockedSearchRadius;
-			if (bTargetLost) LostReason = TEXT("OutOfRange");
 		}
 
 		// 3. 被遮挡：相机到目标中心的可见性射线，判定口径与 GetValidTargetCandidates 的选目标遮挡检测一致
@@ -140,7 +126,6 @@ void UCLockedTargetComponent::ValidateLockedTarget(float DeltaTime)
 					// 打中目标本体或其附属物（武器等）仍算可见，打中其它物体才算被遮挡
 					AActor* HitActor = Hit.GetActor();
 					bTargetLost = HitActor && !HitActor->IsOwnedBy(Target);
-					if (bTargetLost) LostReason = TEXT("Occluded");
 				}
 			}
 		}
@@ -156,9 +141,6 @@ void UCLockedTargetComponent::ValidateLockedTarget(float DeltaTime)
 	LostTargetTime += DeltaTime;
 	if (LostTargetTime >= BreakLockDelay)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] Auto unlock: target=%s reason=%s"),
-			Target ? *Target->GetName() : TEXT("None"), LostReason);
-		LostTargetTime = 0.0f;
 		SetLockOn(false);
 	}
 }
@@ -187,14 +169,12 @@ AActor* UCLockedTargetComponent::FindBestScreenTarget(AActor* OwningPlayer, floa
 	TArray<FTargetCandidate> Candidates = UCGameFunctionLibrary::GetValidTargetCandidates(OwningPlayer, SearchRadius);
 	if (Candidates.Num() == 0)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] FindBestScreenTarget: 0 valid candidates (radius=%.0f)"), SearchRadius);
 		return nullptr;
 	}
 
 	APlayerController* PC = ResolveOwningPlayerController(OwningPlayer);
 	if (PC == nullptr)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] FindBestScreenTarget: PlayerController is NULL"));
 		return nullptr;
 	}
 
@@ -214,61 +194,23 @@ AActor* UCLockedTargetComponent::FindBestScreenTarget(AActor* OwningPlayer, floa
 	return Candidates[0].Actor;
 }
 
-void UCLockedTargetComponent::HandleLocked(const bool Value)
+void UCLockedTargetComponent::SetLockOn(const bool bLock)
 {
-	if (OwnerCharacter == nullptr) return;
+	if (!OwnerCharacter) return;
 
-
-	SetLockOn(Value);
-	SetEnableCameraTracking(Value);
-	//LookAtLockedTarget(GetWorld()->GetDeltaSeconds());
-
-}
-
-
-
-void UCLockedTargetComponent::SetLockOn(const bool Value)
-{
-	AActor* NewTarget = nullptr;
-
-	if (Value)
+	AActor* NewTarget = bLock ? FindBestScreenTarget(GetOwner(), LockedSearchRadius) : nullptr;
+	if (bLock && !NewTarget && !bIsLocked && !CurLockedTarget)
 	{
-		NewTarget = FindBestScreenTarget(
-			GetOwner(),
-			LockedSearchRadius,
-			0.6f
-		);
-
-		// 如果没有找到目标，直接返回，不进入锁定状态
-		if (!NewTarget)
-		{
-			UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] SetLockOn(true): NO candidate (radius=%.0f, owner=%s)"),
-				LockedSearchRadius, *GetNameSafe(GetOwner()));
-			bIsLocked = false;
-			AActor* OldTarget = CurLockedTarget;
-			CurLockedTarget = nullptr;
-			bEnableCameraTracking = false;
-			PendingSwitchInput = FVector2D::ZeroVector;
-			if (OldTarget != nullptr)
-			{
-				OnLockedTargetChanged.Broadcast(nullptr, OldTarget);
-			}
-			return;
-		}
-
-	//	UE_LOG(LogTemp, Display, TEXT("Found best target: %s"), *NewTarget->GetName());
+		return;
 	}
 
 	AActor* OldTarget = CurLockedTarget;
 	// 客户端与服务端均立即更新本地状态（客户端预测/本地即时生效）
-	bIsLocked = Value;
+	bIsLocked = NewTarget != nullptr;
 	CurLockedTarget = NewTarget;
 	TargetValidationTimer = 0.0f;
 	LostTargetTime = 0.0f;
 	PendingSwitchInput = FVector2D::ZeroVector;
-	bEnableCameraTracking = Value;
-	UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] SetLockOn(%d): target=%s"),
-		Value ? 1 : 0, NewTarget ? *NewTarget->GetName() : TEXT("None"));
 	OnLockStateChanged.Broadcast(bIsLocked);
 	if (OldTarget != CurLockedTarget)
 	{
@@ -278,7 +220,7 @@ void UCLockedTargetComponent::SetLockOn(const bool Value)
 	// 客户端发送RPC同步给服务端
 	if (!GetOwner()->HasAuthority())
 	{
-		ServerSetLockOn(Value, NewTarget);
+		ServerSetLockOn(bIsLocked, NewTarget);
 	}
 }
 
@@ -293,7 +235,6 @@ void UCLockedTargetComponent::ServerSetLockOn_Implementation(bool bNewLocked, AA
 	AActor* OldTarget = CurLockedTarget;
 	bIsLocked = bNewLocked;
 	CurLockedTarget = bNewLocked ? NewTarget : nullptr;
-	bEnableCameraTracking = bNewLocked;
 	OnLockStateChanged.Broadcast(bIsLocked);
 	if (OldTarget != CurLockedTarget)
 	{
@@ -303,12 +244,7 @@ void UCLockedTargetComponent::ServerSetLockOn_Implementation(bool bNewLocked, AA
 
 void UCLockedTargetComponent::LookAtLockedTarget(float DeltaTime)
 {
-	if (!bEnableCameraTracking)
-		return;
-
-	//UE_LOG(LogTemp,Display,TEXT("LookAtLockedTarget: bIsLocked=%d, CurLockedTarget=%s"), bIsLocked, CurLockedTarget ? *CurLockedTarget->GetName() : TEXT("None"));
-
-	if (!bIsLocked || !CurLockedTarget || !OwnerCharacter)
+	if (!bIsLocked || !IsValid(CurLockedTarget) || !OwnerCharacter)
 		return;
 
 	//只在本地控制端执行
@@ -419,11 +355,6 @@ void UCLockedTargetComponent::AccumulateSwitchInput(const FVector2D& Delta)
 	PendingSwitchInput = FVector2D::ZeroVector; // 消费掉本次甩动，下一次切换需重新累积
 }
 
-void UCLockedTargetComponent::SetEnableCameraTracking(bool bEnable)
-{
-	bEnableCameraTracking = bEnable;
-}
-
 AActor* UCLockedTargetComponent::GetBestSwitchTarget(FVector2D StickInput, float SearchRadius)
 {
 	if (!CurLockedTarget || !OwnerCharacter)
@@ -483,7 +414,6 @@ AActor* UCLockedTargetComponent::GetBestSwitchTarget(FVector2D StickInput, float
 }
 void UCLockedTargetComponent::OnRep_IsLocked()
 {
-	bEnableCameraTracking = bIsLocked;
 	OnLockStateChanged.Broadcast(bIsLocked);
 }
 

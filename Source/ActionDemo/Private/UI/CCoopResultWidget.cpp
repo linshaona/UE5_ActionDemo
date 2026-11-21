@@ -74,11 +74,13 @@ void UCCoopResultWidget::HandleResultPhase(EMatchPhase NewPhase)
 		return;
 	}
 
-	// 通关结算：全员显示（按钮可见性由蓝图按 IsHost 决定）；接管纯 UI 输入——
-	// 房主要在结算页点重开/返回按钮，需要鼠标；此时死亡页已被阶段收口收起
+	// 通关结算：全员显示（按钮可见性由蓝图按 IsHost 决定）。
+	// 仅当蓝图实际摆了可交互按钮时才接管纯 UI 输入；无按钮的纯提示面板不锁死游戏输入，
+	// 避免玩家通关后既不能移动也按不出暂停菜单
 	if (NewPhase == EMatchPhase::CoopVictory)
 	{
-		ShowResultPage(true);
+		const bool bHasInteractiveButtons = (RestartButton != nullptr || ExitButton != nullptr || TitleButton != nullptr);
+		ShowResultPage(bHasInteractiveButtons);
 		BP_OnCoopVictoryShown(IsHost());
 		return;
 	}

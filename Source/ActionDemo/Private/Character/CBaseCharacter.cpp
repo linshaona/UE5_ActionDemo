@@ -8,6 +8,7 @@
 #include "AbilitySystem/GameplayEffect/CKnockdownState.h"
 #include "Animation/AnimInstance.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/WidgetComponent.h"
 #include "GameplayAbilitySpec.h"
@@ -51,6 +52,9 @@ ACBaseCharacter::ACBaseCharacter(const FObjectInitializer& ObjectInitializer): S
 
 	//更新和刷新骨骼变化
 	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	GetMesh()->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 
 	// 锁定标记：Screen 空间，默认隐藏，由锁定者本地控制显隐
 	//（放基类：敌人与 PvP 玩家目标都能显示；标记的显示内容（WidgetClass）、位置偏移与显隐路径均由各角色蓝图配置——
@@ -96,7 +100,13 @@ void ACBaseCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 
-
+	// 覆盖蓝图碰撞预设，仅调整相机探针通道，避免贴身时角色把弹簧臂挤回。
+	TInlineComponentArray<UPrimitiveComponent*> PrimitiveComponents;
+	GetComponents<UPrimitiveComponent>(PrimitiveComponents);
+	for (UPrimitiveComponent* PrimitiveComponent : PrimitiveComponents)
+	{
+		PrimitiveComponent->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
+	}
 }
 
 void ACBaseCharacter::SetLockOnWidgetVisible(bool bVisible)
@@ -268,6 +278,7 @@ void ACBaseCharacter::EnableRagdollPhysics()
 	if (USkeletalMeshComponent* MeshComp = GetMesh())
 	{
 		MeshComp->SetCollisionProfileName(TEXT("Ragdoll"));
+		MeshComp->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 		MeshComp->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 		MeshComp->SetSimulatePhysics(true);
 		MeshComp->WakeAllRigidBodies();
@@ -285,6 +296,7 @@ void ACBaseCharacter::RecoverFromRagdoll()
 	if (UCapsuleComponent* Capsule = GetCapsuleComponent())
 	{
 		Capsule->SetCollisionProfileName(TEXT("Pawn"));
+		Capsule->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 		Capsule->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	}
 
@@ -295,6 +307,7 @@ void ACBaseCharacter::RecoverFromRagdoll()
 		MeshComp->SetSimulatePhysics(false);
 		MeshComp->bBlendPhysics = false;
 		MeshComp->SetCollisionProfileName(TEXT("CharacterMesh"));
+		MeshComp->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 		MeshComp->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::SnapToTargetNotIncludingScale);
 		MeshComp->SetRelativeTransform(MeshCanonicalRelativeTransform);
 		MeshComp->SetAnimationMode(EAnimationMode::AnimationBlueprint);

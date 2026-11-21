@@ -45,14 +45,7 @@ public:
 
 protected:
 	UPROPERTY()
-	TObjectPtr<ACharacter>OwnerCharacter;
-	//UPROPERTY()
-	//TObjectPtr<APlayerController>PlayerController;
-
-	
-
-	//UPROPERTY(VisibleAnywhere,Replicated)
-	//TObjectPtr<AActor> CurTargetActor;
+	TObjectPtr<ACharacter> OwnerCharacter;
 
 	UPROPERTY(ReplicatedUsing = OnRep_IsLocked, VisibleAnywhere, BlueprintReadOnly, Category = "LockOn")
 	bool bIsLocked{false};
@@ -114,9 +107,6 @@ protected:
 	/** 玩家设置切换灵敏度（SyncFromUserSettings 拉取；生效阈值 = SwitchInputThreshold / 该倍率，调大更容易切） */
 	float SwitchSensitivityScale{1.0f};
 
-	UPROPERTY(Replicated, BlueprintReadWrite, Category="Locked")
-	bool bEnableCameraTracking{false};
-
 	// ---- 自动解锁（目标死亡 / 超出范围 / 被遮挡）----
 
 	/** 目标持续无效超过该时长才解锁，防止瞬时遮挡、临界距离抖动导致误解锁 */
@@ -149,11 +139,7 @@ public:
 	AActor* FindBestScreenTarget(AActor* OwningPlayer, float SearchRadius, float ScreenCenterWeight = 0.6f);
 
 	UFUNCTION(BlueprintCallable, Category="Locked")
-	void HandleLocked(const bool Value);
-
-
-	UFUNCTION(BlueprintCallable, Category="Locked")
-	void SetLockOn(const bool Value);
+	void SetLockOn(const bool bLock);
 
 
 	UFUNCTION(BlueprintCallable, Category="Locked")
@@ -185,17 +171,11 @@ public:
 	UFUNCTION(BlueprintCallable, Category="LockOn")
 	float GetLockedSearchRadius() const { return LockedSearchRadius; }
 
-	UFUNCTION(BlueprintCallable, Category="Input")
-	void SetLocked(const bool Value)  { bIsLocked = Value; }
-
 	UPROPERTY(BlueprintAssignable)
 	FOnLockStateChanged OnLockStateChanged;
 
 	UPROPERTY(BlueprintAssignable, Category = "LockOn")
 	FOnLockedTargetChanged OnLockedTargetChanged;
-
-	UFUNCTION(BlueprintCallable, Category="Locked")
-	void SetEnableCameraTracking(bool bEnable);
 
 protected:
 

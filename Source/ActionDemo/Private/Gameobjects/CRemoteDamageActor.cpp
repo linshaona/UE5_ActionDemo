@@ -90,6 +90,9 @@ void ACRemoteDamageActor::InitializeRemoteDamage(const FCDamageEffectParams& InP
 
 bool ACRemoteDamageActor::IsActorIgnored(AActor* Target) const
 {
+	// 场景阻挡可能没有关联 Actor，此时仍按正常阻挡处理。
+	if (!Target) return false;
+
 	AActor* SourceActor = DamageEffectParams.SourceActor.Get();
 	if (Target == SourceActor || Target == GetInstigator()) return true;
 	if (SourceActor && Target->IsAttachedTo(SourceActor)) return true;

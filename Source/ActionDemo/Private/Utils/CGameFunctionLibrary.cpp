@@ -192,10 +192,6 @@ TArray<FTargetCandidate> UCGameFunctionLibrary::GetValidTargetCandidates(AActor*
 		}
 	}
 
-	// LOCK-DBG：候选漏斗计数——overlap 命中数 vs 最终通过（Enemy 标签 + 屏幕内 + 可见）的数量
-	UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] Candidates: overlap=%d -> valid=%d (radius=%.0f, pvp=%d)"),
-		Overlaps.Num(), Candidates.Num(), SearchRadius, bPvPLockOn ? 1 : 0);
-
 	return Candidates;
 }
 

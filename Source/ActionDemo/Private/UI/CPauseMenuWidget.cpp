@@ -4,6 +4,7 @@
 
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 
 void UCPauseMenuWidget::NativeConstruct()
@@ -16,10 +17,32 @@ void UCPauseMenuWidget::NativeConstruct()
 		UGameplayStatics::SetGamePaused(GetWorld(), true);
 	}
 
-	// 捕获输入并显示鼠标（GameAndUI：死亡/暂停时保留视角）
-	ApplyGameAndUIInputMode();
+	// 清空已按住的按键状态（防止多人模式下切 UIOnly 时角色继续按原方向奔跑或卡蓄力）
+	if (APlayerController* PC = GetOwningPlayer())
+	{
+		PC->FlushPressedKeys();
+	}
+
+	// 捕获纯 UI 输入并显示鼠标：阻断多人模式下暂停期间的移动、视角、攻击与技能输入；
+	// 再次按 Esc / P / 手柄菜单键由 NativeOnKeyDown 接管关闭
+	ApplyUIInputMode();
 
 	BindButtons();
+}
+
+FReply UCPauseMenuWidget::NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent)
+{
+	const FKey Key = InKeyEvent.GetKey();
+	if (Key == EKeys::Escape || Key == EKeys::P || Key == EKeys::Gamepad_Special_Right)
+	{
+		if (!InKeyEvent.IsRepeat())
+		{
+			ResumeGame();
+		}
+		return FReply::Handled();
+	}
+
+	return Super::NativeOnKeyDown(InGeometry, InKeyEvent);
 }
 
 void UCPauseMenuWidget::BindButtons()

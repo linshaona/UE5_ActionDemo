@@ -2,7 +2,6 @@
 
 #include "Character/CPlayerCharacter.h"
 
-#include "Character/CBossEnemy.h"
 #include "EnhancedInputComponent.h"
 #include "AbilitySystem/CPlayerAttributeSet.h"
 #include "GameplayTags/Tags.h"
@@ -20,7 +19,6 @@
 #include "Games/CGameMode.h"
 #include "AbilitySystemComponent.h"
 #include "GameplayTags/Tags.h"
-#include "Utils/CGameFunctionLibrary.h"
 #include "Net/UnrealNetwork.h"
 #include "UI/CPlayerWidget.h"
 #include "UI/CPlayerNameplateWidget.h"
@@ -205,7 +203,7 @@ void ACPlayerCharacter::BeginPlay()
 	// 注册自身为 AI 视觉感知的刺激源，使敌人 AI Perception 能够正常检测到玩家
 	UAIPerceptionSystem::RegisterPerceptionStimuliSource(this, UAISense_Sight::StaticClass(), this);
 
-	// 记录蓝图配置的弹簧臂基础臂长与机位偏移（需早于 HandleLockedTargetChanged 初始回调，供完美闪避与 Boss 锁定构图共用）
+	// 先记录蓝图配置，再处理初始锁定状态。完美闪避与锁定构图共用这组基准值。
 	if (CameraBoom)
 	{
 		CameraBaseArmLength = CameraBoom->TargetArmLength;
@@ -217,17 +215,12 @@ void ACPlayerCharacter::BeginPlay()
 	if (LockedComp)
 	{
 		LockedComp->OnLockStateChanged.AddDynamic(this, &ACPlayerCharacter::SetLockedMovement);
+		// 联机 Pawn 可能在 BeginPlay 之后才被本地控制器接管，由回调判断本地控制权。
+		LockedComp->OnLockedTargetChanged.AddDynamic(this, &ACPlayerCharacter::HandleLockedTargetChanged);
 
-		// 锁定标记只在本地控制端显示
-		if (IsLocallyControlled())
+		if (LockedComp->GetCurLockedTarget())
 		{
-			LockedComp->OnLockedTargetChanged.AddDynamic(this, &ACPlayerCharacter::HandleLockedTargetChanged);
-
-			// 处理绑定前已经处于锁定状态的情况
-			if (LockedComp->GetCurLockedTarget())
-			{
-				HandleLockedTargetChanged(LockedComp->GetCurLockedTarget(), nullptr);
-			}
+			HandleLockedTargetChanged(LockedComp->GetCurLockedTarget(), nullptr);
 		}
 	}
 
@@ -299,26 +292,22 @@ void ACPlayerCharacter::HandleLockedTargetChanged(AActor* NewTarget, AActor* Old
 		NewLockTarget->SetLockOnWidgetVisible(true);
 	}
 
-	RefreshBossLockOnCameraFraming(NewTarget);
-}
-
-float ACPlayerCharacter::GetRestingCameraArmLength() const
-{
-	return bLockedOnBoss ? (CameraBaseArmLength + BossLockOnExtraArmLength) : CameraBaseArmLength;
-}
-
-void ACPlayerCharacter::RefreshBossLockOnCameraFraming(AActor* LockedTarget)
-{
-	bLockedOnBoss = Cast<ACBossEnemy>(LockedTarget) != nullptr;
-	CameraTargetSocketOffset = bLockedOnBoss
+	CameraTargetSocketOffset = IsValid(NewTarget)
 		? (CameraBaseSocketOffset + FVector(0.0f, 0.0f, BossLockOnSocketZOffset))
 		: CameraBaseSocketOffset;
 
-	// 完美闪避拉近定时器仍在期间保留拉近臂长，结束回调会再按最新的 bLockedOnBoss 回弹
+	// 完美闪避期间保留拉近臂长，结束时回到当前锁定目标对应的臂长。
 	if (!GetWorldTimerManager().IsTimerActive(PerfectDodgeZoomTimerHandle))
 	{
 		CameraZoomTargetLength = GetRestingCameraArmLength();
 	}
+}
+
+float ACPlayerCharacter::GetRestingCameraArmLength() const
+{
+	return LockedComp && IsValid(LockedComp->GetCurLockedTarget())
+		? CameraBaseArmLength + BossLockOnExtraArmLength
+		: CameraBaseArmLength;
 }
 
 void ACPlayerCharacter::PlayPerfectDodgeCameraZoom()
@@ -336,7 +325,7 @@ void ACPlayerCharacter::PlayPerfectDodgeCameraZoom()
 
 void ACPlayerCharacter::EndPerfectDodgeCameraZoom()
 {
-	// 回弹目标恢复为当前常驻臂长（锁定 Boss 时回 Boss 构图臂长，否则回基础臂长），由 Tick 插值平滑拉回
+	// 回到当前锁定状态对应的臂长，由 Tick 平滑插值。
 	CameraZoomTargetLength = GetRestingCameraArmLength();
 }
 
@@ -347,7 +336,7 @@ void ACPlayerCharacter::OnDied()
 	// 服务端清除复制状态，拥有者在收到死亡状态时立刻结束本地镜头追踪。
 	if ((HasAuthority() || IsLocallyControlled()) && LockedComp && LockedComp->GetLocked())
 	{
-		LockedComp->HandleLocked(false);
+		LockedComp->SetLockOn(false);
 	}
 
 	// 死亡 UI 倒计时取值由 GameMode 策略决定（single=复活倒计时；联机对局=0，死亡结算由对局接管）——角色只广播不持策略
@@ -427,7 +416,7 @@ void ACPlayerCharacter::Tick(float DeltaTime)
 		bIsSprinting = MyMovementComponent->IsSprinting();
 	}
 
-	// 完美闪避镜头拉近/回弹 & Boss 锁定镜头构图：弹簧臂长与机位偏移平滑插值
+	// 平滑过渡完美闪避和锁定构图使用的臂长与机位偏移。
 	if (CameraBoom)
 	{
 		if (!FMath::IsNearlyEqual(CameraBoom->TargetArmLength, CameraZoomTargetLength, 0.5f))
@@ -692,23 +681,9 @@ void ACPlayerCharacter::DashKeyReleased(const FInputActionValue& Value)
 
 void ACPlayerCharacter::Locked()
 {
-	// 死亡后保留视角但禁止锁定交互
-	if (!GetAlive())
+	if (GetAlive() && LockedComp)
 	{
-		UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] Input Locked() fired but ALIVE=0, ignored"));
-		return;
-	}
-
-	if (LockedComp)
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] Input Locked() fired: currentLocked=%d"),
-			LockedComp->GetLocked() ? 1 : 0);
-		const bool bNewLock = !LockedComp->GetLocked();
-		DoLocked(bNewLock);
-	}
-	else
-	{
-		UE_LOG(LogTemp, Warning, TEXT("[LOCK-DBG] Input Locked() fired but LockedComp is NULL"));
+		DoLocked(!LockedComp->GetLocked());
 	}
 }
 
@@ -941,7 +916,7 @@ void ACPlayerCharacter::ToggleWalkMode()
 void ACPlayerCharacter::DoLocked(const bool Value)
 {
 	if (!LockedComp) return;
-	LockedComp->HandleLocked(Value);
+	LockedComp->SetLockOn(Value);
 }
 
 void ACPlayerCharacter::ScheduleTurnInPlace(float Delay)

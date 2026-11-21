@@ -28,7 +28,7 @@ ACCoopRegion::ACCoopRegion(const FObjectInitializer& ObjectInitializer)
 		}
 	}
 
-	RevivePoint = ObjectInitializer.CreateEditorOnlyDefaultSubobject<USceneComponent>(this, TEXT("RevivePoint"));
+	RevivePoint = CreateDefaultSubobject<USceneComponent>(TEXT("RevivePoint"));
 	if (RevivePoint)
 	{
 		RevivePoint->SetupAttachment(Root);

@@ -24,6 +24,7 @@ class ACTIONDEMO_API UCPauseMenuWidget : public UCBaseMenuWidget
 public:
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
+	virtual FReply NativeOnKeyDown(const FGeometry& InGeometry, const FKeyEvent& InKeyEvent) override;
 
 	/** 继续游戏（解除暂停、隐藏 UI 并恢复视角输入） */
 	UFUNCTION(BlueprintCallable, Category = "PauseMenu")

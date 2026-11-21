@@ -635,7 +635,10 @@ void ACGameMode::FinishRegionResetWhenLoaded()
 
 	if (const FRegionInfo* Region = GetCurrentRegion())
 	{
-		ReviveDeadPlayersAt(Region->ReviveSpawn);
+		const FTransform ReviveTransform = Region->Region.IsValid()
+			? Region->Region->GetReviveTransform()
+			: Region->ReviveSpawn;
+		ReviveDeadPlayersAt(ReviveTransform);
 	}
 
 	if (MatchGS)
@@ -704,13 +707,23 @@ void ACGameMode::HandleRegionCleared()
 
 	if (CurrentRegionIndex >= Regions.Num() - 1)
 	{
+		if (const FRegionInfo* Region = GetCurrentRegion())
+		{
+			const FTransform ReviveTransform = Region->Region.IsValid()
+				? Region->Region->GetReviveTransform()
+				: Region->ReviveSpawn;
+			ReviveDeadPlayersAt(ReviveTransform);
+		}
 		FinishMatch(GetMatchMode() == EMatchMode::Single ? EMatchPhase::SingleVictory : EMatchPhase::CoopVictory);
 		return;
 	}
 
 	if (const FRegionInfo* Region = GetCurrentRegion())
 	{
-		ReviveDeadPlayersAt(Region->ReviveSpawn);
+		const FTransform ReviveTransform = Region->Region.IsValid()
+			? Region->Region->GetReviveTransform()
+			: Region->ReviveSpawn;
+		ReviveDeadPlayersAt(ReviveTransform);
 	}
 
 	RegionResetEndTime = 0.0;

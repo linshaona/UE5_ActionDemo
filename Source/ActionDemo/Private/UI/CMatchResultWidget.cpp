@@ -137,7 +137,7 @@ void UCMatchResultWidget::HandleResultPhase(EMatchPhase /*NewPhase*/)
 void UCMatchResultWidget::ShowResultPage(bool bCaptureUIInput)
 {
 	bResultPageVisible = true;
-	SetVisibility(ESlateVisibility::Visible);
+	SetVisibility(bCaptureUIInput ? ESlateVisibility::Visible : ESlateVisibility::HitTestInvisible);
 
 	if (bCaptureUIInput)
 	{
