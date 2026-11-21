@@ -66,13 +66,15 @@ ACharacter
 
 - Enhanced Input 全套(§17);锁定(`CLockedTargetComponent`,§16);
 - **原地转向**:锁定且从运动转静止(Speed2D≤10)延迟 0.5s、偏角 >45° 时按 90°/180° 分段播转身蒙太奇,`ServerPlayTurnSection → Multicast` 同步,移动即打断;
-- 完美闪避镜头:拉镜到 ArmLength 260、Hold 0.5s、InterpSpeed 6,仅闪避者本机;
+- 完美闪避镜头:拉镜到 ArmLength 260、Hold 0.5s、InterpSpeed 6,仅闪避者本机;结束回调 `EndPerfectDodgeCameraZoom` 回弹至 `GetRestingCameraArmLength()`(与 Boss 锁定构图兼容);
+- **Boss 锁定动态镜头构图(2026-11-20)**:BeginPlay 记录蓝图弹簧臂基础 `TargetArmLength` 与 `SocketOffset`(位于初始锁定回调之前);监听 `HandleLockedTargetChanged` 检测 `ACBossEnemy`,锁定 Boss 时平滑拉远臂长(`+BossLockOnExtraArmLength=150cm`)并抬高机位(`+BossLockOnSocketZOffset=45cm`,插值速度 `BossLockOnCameraInterpSpeed=5.0`),解锁/切回小怪/死亡平滑回弹;不打断进行中的完美闪避拉近;
 - 死亡:自动取消锁定、广播 OnPlayerDied(单人复活倒计时 5s,多人 0——交给死亡 UI);
 - HUD/名牌:OnASCInitialized 创建 PlayerWidget;队友名牌 bOwnerNoSee(自己不可见)。
 
 ### 2.4 敌人角色特有
 
 - 自持 ASC(Full)+ 服务端 BeginPlay 初始化属性/技能;
+- **忽略相机探针碰撞(2026-11-20)**:构造函数对胶囊体与骨骼网格体、且 `BeginPlay` 遍历全 `UPrimitiveComponent` 强制设置 `ECC_Camera = ECR_Ignore`(自动覆盖蓝图资产的碰撞预设差异),防止近身大型 Boss 时弹簧臂被敌人身体挤进脚底;不影响 `Pawn`/`Enemy` 角色间硬碰撞,也不影响走 `ECC_Visibility` 的锁定遮挡检测;
 - 头顶血条:距离淡出(2000cm 起渐隐、最后 400cm)×0.15s 节流遮挡射线;隐藏一律 `SetRenderOpacity` 而非 SetVisibility(后者销毁 Slate 包装丢属性委托,血条冻结);
 - 死亡 5s 后销毁布娃娃尸体;ActorTag `Enemy`(队伍判定与锁定候选的依据);
 - Boss:cue 路由 tag 覆写为 `...Area1Boss` 子标签(Boris 骨骼独立,普通敌人蒙太奇无法驱动);头顶血条默认关(走 HUD 底部 Boss 血条);默认免疫击飞(§6.4)。
@@ -342,24 +344,30 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 - **GameMode 继承架构**(coop = single 完整玩法 + 联机扩展,非平行分支):`ACGameMode`(single 基类,BP_Gamemode 直接继承,统一挂 `ACGameState`、持有区域流程/预置敌人认领/死亡复活策略)→ `ACMatchGameMode`(Abstract 联机扩展层:PreLogin 限人数/PostLogin 分队/重开旅行)→ `ACCoopMatchGameMode`(人数血量缩放/减员狂暴/全灭重置延迟)/`ACPvPMatchGameMode`;角色/UI 层模式判据一律 `UCGameFunctionLibrary::GetMatchMode`(无 ACGameState 时兜底 Single),**禁止 NetMode 判据**(listen server 上拓扑≠模式);
 - Listen Server + 直连 IP,端口 7777(自定义端口须覆写 `FURL::UrlConfig.DefaultPort`——**UE 不消费 URL 的 ?port=**);
 - `CNetCommands`:控制台命令建房(`ActionDemo.HostCoop/HostPvP [地图] [端口]`、`ActionDemo.Join <IP>`、`BeginMatch/RestartMatch/StopHost`、调试 `KillBoss/KillPlayers/GotoRegion`(传送玩家到指定区域圈心,测区域流送)——KillBoss/KillPlayers 血量置 0 后**显式派发 Dead 事件**,直写属性绕过 PostGameplayEffectExecute 不会触发 GA_Dead;Single 也挂 `ACGameState`,Boss 登记路径同样可用;
-- `CGameInstance`:加入生命周期(10s 超时兜底)+ 断线自动回主菜单;`ACGameState`(NetUpdateFrequency=10):MatchMode/MatchPhase/Winner/Boss/倒计时/重开确认/ReplicatedRegionIndex,委托驱动 UI。
+- `CGameInstance`:加入生命周期(10s 超时兜底)+ 断线自动回主菜单;`ACGameState`(NetUpdateFrequency=10):MatchMode/MatchPhase/Winner/Boss/倒计时/重开确认/ReplicatedRegionIndex,委托驱动 UI;
+- **联机底层版本校验(2026-11-21)**:
+  - **校验源**:`Config/DefaultGame.ini` 的 `[/Script/EngineSettings.GeneralProjectSettings].ProjectVersion`(初始 `1.0.0`,对外发包递增)与 `CGameInstance.cpp` 的 `CNetworkProtocolVersion`(涉及 RPC/属性复制等不兼容协议改动递增,经 `FNetworkVersion::SetGameNetworkProtocolVersion` / `SetGameCompatibleNetworkProtocolVersion` 写入 `FGameNetworkCustomVersion`),同引擎 `NetCL` 一并由 `FNetworkVersion::GetLocalNetworkVersion()` 生成 CRC32 校验和(不覆写 `GetLocalNetworkVersionOverride`,保留引擎兼容性校验及 `-networkversionoverride=` 双端测试开关);
+  - **握手拦截**:引擎底层在无状态握手(`StatelessConnectHandlerComponent`)与控制通道(`NMT_Hello` → `NMT_Upgrade`)调用 `FNetworkVersion::IsNetworkCompatible`,版本不匹配在进入 `PreLogin` 和地图加载前即直接拒绝;
+  - **失败反馈**:`UCGameInstance::HandleEngineNetworkFailure` 识别 `OutdatedClient`/`OutdatedServer`/`NetChecksumMismatch`/`NetGuidMismatch`,打印含 `ProjectVersion`/`ProtocolVersion`/`LocalChecksum` 的警告日志并将中文提示透传至 `OnJoinRoomResult` → `UCMultiplayMenuWidget::OnJoinFinished`(对局中触发协议校验错位则走断线兜底返回主菜单)。
 
 ### 13.2 对局流程
 
 ```
 建房/加入 → WaitingForPlayers(加入顺序命名 Player1..N,自动分队)
   → 区域进圈门禁(Single=本地玩家,Coop=全员;先推 GS.ReplicatedRegionIndex 驱动全端流送,
-    子关卡加载完成后认领预置敌人并挂 `Status.AwaitBattle`)→ [首进区域:BossIntro 入场 CG] → BeginMatch → Countdown(5s)
-  → InProgress → CoopVictory / CoopDefeat / PvpFinished / SingleVictory
+    子关卡加载完成后认领预置敌人并挂 `Status.AwaitBattle`)→ [首进区域:BossIntro 入场 CG]
+  → BeginMatch(区域模式 Single/Coop 用 CG 替代倒计时,直接进 StartCombat;仅 PvP 走 Countdown 5s)
+  → InProgress(StartCombat 先切 InProgress 再解冻敌人,防 BT 同步触发 CanDamage 撞 BossIntro 硬闸罚站 5s)
+  → CoopVictory / CoopDefeat / PvpFinished / SingleVictory
 重开两条路:房主 RestartMatch;或结果页全员确认(AddRematchConfirmation→全员确认→自动旅行)
 ```
 
 ### 13.3 Coop(4 人,多区域检查点制)
 
-- **ACCoopRegion** 关卡 Actor:RegionIndex、开战圈半径(默认 900)、EnemyClaimRadius(默认 1800,persistent 摆放兜底)、BossSpawnPoint(+600)/RevivePoint(-600)子组件(EditorOnly 可视化)、RegionLevel(区域专属内容子关卡,敌人应预置其中);旧的 BossClassOverride/ExtraBosses 动态生成配置保留为兼容字段,新流程不再消费;
-- **区域内容按需流送**(进入才加载,离开卸载):`RegionLevel` 子关卡**按世界坐标原地搭建**(加载恒等变换,空 = 无独立内容直通)——全员进入区域 N 开战圈时 GM 推 `GS.ReplicatedRegionIndex`(服务器权威复制;GameMode 仅服务器存在,流送必须全端各自执行),各端 `ApplyRegionStreaming` 加载实例 `Region_N`/`SetIsRequestingUnloadAndRemoval` 卸载其余(任意时刻至多当前区域内容在内存);**加载完成前不开局倒计时**(`IsRegionContentLoaded` 门禁,未配置/加载失败视为就绪防卡死);中途加入客户端经 OnRep 自动补载;区域失败重置不改流送(索引没变)。区域间过渡地面/灯光/NavMeshBoundsVolume/PlayerStart/区域标记本体必须留 persistent;
-- 等待阶段**可参战玩家全在开战圈**才自动开局(Single=本地玩家,Coop=全员;倒下者被等待)。GM 只按子关卡包名/`Region_N` Actor 标签/认领半径扫描并**认领预置敌人**,不再 `SpawnActor`;认领后挂 `Status.AwaitBattle` 冻结 AI、移动、技能与伤害,StartCombat 统一解除;
-- **Boss 入场 CG(BossIntro 阶段)**:仅区域**首进**播放(GM `IntroPlayedRegions`;失败重载重打、重进不播,重开旅行重建 GM 自然清空)。`ACCoopRegion.BossIntroMontage/BossIntroDuration` 配置演出(时长≤0 取蒙太奇播放长度,蒙太奇与时长皆空=本区无 CG 直接开倒计时;服务器 `PlayAnimMontage` 复制到各端,编队 Boss 仍处待战冻结)。演出期**三重环境冻结**——技能侧 `UCBaseAbility::CanActivateAbility` 拒绝敌我非死亡技能(GA_Dead 豁免)、伤害侧 `CanDamage` 整体拒绝、各端本地 `ACPlayerController` 监听阶段广播锁移动/视角并切**本端临时 CameraActor** 回看编队 Boss(无复制负担,退出/控制器销毁即回收)。播完或被跳过 → `BeginMatch` 进开战倒计时,各端经阶段广播恢复视角与输入;跳过命令 `ActionDemo.SkipIntro`(服务器/单机直接结算,客户端经 `ServerSkipBossIntro` RPC 上报,任一玩家跳过即全端结束);
+- **ACCoopRegion** 关卡 Actor:RegionIndex、开战圈半径(默认 900)、EnemyClaimRadius(默认 1800,persistent 摆放兜底)、BossSpawnPoint(+600)/RevivePoint(-600)子组件(EditorOnly 可视化)、RegionLevel(区域专属内容子关卡,敌人应预置其中)、IntroSequence(`ULevelSequence` 入场 CG 资产引用);旧的 BossClassOverride/ExtraBosses 动态生成配置保留为兼容字段,新流程不再消费;
+- **区域内容按需流送**(进入才加载,离开卸载):`RegionLevel` 子关卡**按世界坐标原地搭建**(加载恒等变换,空 = 无独立内容直通)——全员进入区域 N 开战圈时 GM 推 `GS.ReplicatedRegionIndex`(服务器权威复制;GameMode 仅服务器存在,流送必须全端各自执行),各端 `ApplyRegionStreaming` 加载实例 `Region_N`/`SetIsRequestingUnloadAndRemoval` 卸载其余(任意时刻至多当前区域内容在内存);**加载完成前不开局**(`IsRegionContentLoaded` 门禁,未配置/加载失败视为就绪防卡死);中途加入客户端经 OnRep 自动补载;区域失败重置不改流送(索引没变)。区域间过渡地面/灯光/NavMeshBoundsVolume/PlayerStart/区域标记本体必须留 persistent;
+- 等待阶段**可参战玩家全在开战圈**才自动开局(Single=本地玩家,Coop=全员;倒下者被等待)。GM 只按子关卡包名/`Region_N` Actor 标签/认领半径扫描并**认领预置敌人**,不再 `SpawnActor`;认领后挂 `Status.AwaitBattle` 冻结 AI、移动、技能与伤害,StartCombat 先切 `EMatchPhase::InProgress` 再统一解除;
+- **Boss 入场 CG(BossIntro 阶段,2026-11-20 接线定型)**:仅区域**首进**播放(GM `IntroPlayedRegions`;失败重载重打、重进不播,重开旅行重建 GM 自然清空)。`ACCoopRegion.IntroSequence`(`ULevelSequence` 硬引用)配置演出,GM 从序列 MovieScene 播放区间自动换算时长(空序列/无 Boss 编队=本区无 CG 直接开战,服务器计时兜底)。演出期**三重环境冻结**——技能侧 `UCBaseAbility::CanActivateAbility` 拒绝敌我非死亡技能(GA_Dead 豁免)、伤害侧 `CanDamage` 整体拒绝、各端本地 `ACPlayerController::SetBossIntroViewing` 监听阶段广播锁移动/视角并以 `bAutoPlay=false` 创建本地 `ULevelSequencePlayer`(相机轨道 Camera Cut 自动接管 ViewTarget,无复制负担);在 `Play()` 前经 `ACGameState::GetRegionStreamingWorld` 与去 PIE 前缀(`UWorld::RemovePIEPrefix`)的 `RegionLevel` 原资产路径调用 `SequencePlayer->SetSourceActorContext(...)`,确保 `ULevelStreamingDynamic` 按 `Region_N` 重命名加载的子关卡内 Boss Possessable 能被引擎定位器正确解析(主关卡相机因资产路径不同仍走主关卡解析,互不干扰)。播完或跳过 → `BeginMatch` 直接开战(区域模式取消 5s 倒计时,退出时先 0.4s 混合切回玩家视角再停播销毁序列 Actor 防黑屏帧);跳过命令 `ActionDemo.SkipIntro`(服务器/单机直接结算,客户端经 `ServerSkipBossIntro` RPC 上报,任一玩家跳过即全端结束);
 - **预置敌人归档到 RegionLevel 子关卡**:Level0 的 Region0_Env/Region1_Env 各预置两只 Boris,并打 `Region_0`/`Region_1` Actor 标签;persistent 关卡不放会被认领的敌人;
 - Coop 在共享认领流程上补 Boss 策略:每只血量 = 基础 ×(1+(玩家数-1)×0.5)×Mul^(Boss只数-1),PerBossHealthScaleMul 防总血量随只数翻倍;
 - **区域敌人全灭** → 非最终区:死亡队友本区复活点归队、推进下一区;最终区:Single→SingleVictory,Coop→CoopVictory;**减员狂暴**:PartnerEnrageGE(可为空)在 Boss 减员时对存活搭档施加,表现走 GE 通用 GameplayCue 通道;
@@ -407,6 +415,10 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 - 切换目标:屏幕向量与摇杆方向点积 >0.5(约 90° 锥),切换 CD 0.85s;
 - **自动解锁**:死亡/超半径/遮挡持续 0.3s(宽限)才断;验证 15Hz;死亡判定双路:Status.Dead tag + 复制血量 ≤0 兜底(远端 loose tag 不可靠);
 - 镜头:仅本地端 RInterpTo 追转,Pitch 偏移默认 -20°(用户设置可调);锁定时禁用手动视角;
+- **锁定镜头防钻底与贴身防甩镜(2026-11-20)**:三层协同解决近身打大型 Boss 时镜头被挤进脚底/地面——
+  1. 敌人侧 `ACBaseEnemyCharacter` 构造与 `BeginPlay` 遍历全 `UPrimitiveComponent` 强制 `ECC_Camera = ECR_Ignore`(§2.4),防弹簧臂探针撞敌人身体回缩钻脚底;
+  2. `LookAtLockedTarget` 追踪约束:水平距离 `< LockOnMinTrackingDistance(120cm)`(贴身/翻滚穿裆/Boss 跃砸落头顶)时冻结 Yaw 防 180° 甩镜,仅保 Pitch 在安全俯角区间;限制目标点相对玩家纵向差值在 `[-LockOnMaxTargetDownOffset(-150cm), +LockOnMaxTargetUpOffset(+80cm)]`,且在 `120~450cm` 贴近区间内把向上偏移平滑衰减到 0;最终目标 Pitch 经 `FRotator::NormalizeAxis` 归一后硬钳位在 `[MinLockedPitch(-40°), MaxLockedPitch(-5°)]`,杜绝仰角转正将弹簧臂压入地面;
+  3. 玩家侧 `ACPlayerCharacter` 锁定 `ACBossEnemy` 时平滑拉远弹簧臂(`+150cm`)并抬高 `SocketOffset.Z`(`+45cm`),且与完美闪避拉近无缝共存(§2.3)。
 - 网络客户端预测 + Server RPC 对齐;bIsLocked/CurLockedTarget 均复制。
 - **标记锚点(小白点脱位修复,2026-10-24)**:锁定标记 `LockOnWidget` 曾挂胶囊固定偏移——属"站姿标定",快速位移 GA(冲刺前倾/俯冲团身)期间身体大幅偏离胶囊轴,体型越大越明显,表现为小白点**脱位**。现 `PostInitializeComponents` 换挂网格体 `LockOnAnchorName`(骨骼/插槽二选一填名,`DoesSocketExist` 两者都认,默认 `spine_03`;UE4 Mannequin 与 Paragon 在役骨架同名已验证)+ `SnapToTargetNotIncludingScale` 钉骨骼原点,随姿势走;骨骼缺失回退胶囊锚点打 Warning。**选型记录**:不选 head——转头/甩头高频抖动全传导给标记(实测"乱飘"),上胸骨骼是稳定与跟姿势的平衡;**坐标系陷阱**:BP 视口可拖偏移是"胶囊空间"语义,换挂后失效(KeepRelative 方案被否决回退)——当前形态=Snap 钉骨骼原点、位置不可拖,微调位置换骨骼名;改动此区域 UPROPERTY 须关编辑器全量编译(Live Coding 打不了补丁)。
 
@@ -447,14 +459,14 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 | 冲击波 | 1200 + 3000 加速封顶 3500;最大半径 900;高度窗 ±200;~250cm 外降挡;Base 25/削韧 20 |
 | 突进 | DashArcParam 0.5(0 贴地直线~1 高抛,越大弧顶越高滞空越久);MaxDashDistance 800(途中收招上限);DashMaxDuration 3s 兜底;行为树参考:门禁 350~1500、落点回收 200 |
 | 威胁 | 半衰期 5s / 切换阈值 ×1.2 / 最短锁定 3s(Boss BP 组件面板可调);Boss 伪霸体 bAttackHitArmor 默认开(普通敌人/玩家关) |
-| 锁定 | 搜索 3000cm;评分 0.6/0.4;切换 CD 0.85s;断锁宽限 0.3s;验证 15Hz;Pitch -20° |
+| 锁定 | 搜索 3000cm;评分 0.6/0.4;切换 CD 0.85s;断锁宽限 0.3s;验证 15Hz;Pitch 偏移 -20°;Pitch 硬钳位 [-40°, -5°];目标高度差 -150~+80cm(向上偏移 120~450cm 衰减);贴身保护 120cm;Boss 锁定构图 +150cm 臂长 / +45cm SocketZ / 插值速度 5.0 |
 | 完美闪避 | 慢动作 0.2 倍率 / 0.25s;镜头 260 / 0.5s |
 | Trace | 采样 5 点;球半径 15cm;通道 ECC_Enemy |
 | UI/其他 | 敌人血条淡出 2000/400cm;尸体 5s;药水默认各 2;旁观速度 3000cm/s |
 | 喝药 | 减速 DrinkSpeed=200(GetTargetMaxSpeed 最高优先级,含冲刺);回复量 CT_Potion(Hp/Mana 行);药瓶 hand_l_Drink socket 缩放 0.7(编辑器侧调) |
 | Coop | 血量缩放 +50%/额外玩家;编队单只血量 ×PerBossHealthScaleMul^(只数-1);区域半径默认 900;Boss 前移 600/编队附加点间距 500;复活间距 160cm;失败重置 2s |
 | PvP | 判负定时 3s;满 2 人自动开局 |
-| 倒计时 | 对局开局 5s;加入超时 10s |
+| 倒计时 | PvP 开局 5s(Single/Coop 区域模式由入场 CG 替代倒计时,播完或无 CG 直接开战);加入超时 10s |
 | 曲线表 | CT_InitPlayerAttribute(MaxHealth/Defense/MaxStamina/MaxMana/MaxPoise)——具体值在编辑器内配置,待补 |
 
 ---
@@ -480,6 +492,9 @@ ACPatrolZone(关卡 Volume):任意笔刷形状的巡逻区
 17. **径向击退(`ApplyRadialKnockback`)漏置位击飞态**:只 LaunchCharacter、不套 Knockdown 锁也不置 IsBeingLaunched → 被掀翻滞空被 NormalAttack 误判为可操作空中态、点攻击打出下落攻击——补 `BeginLaunchState`(正规击飞由 UCGC_Knockup 表现层置位)+ NormalAttack 滞空分支拦截(主动跳跃才有空中攻击资格)。
 18. **ExecuteGameplayCue 对未注册 tag 静默空路由**:cue 资产不存在/tag 不匹配时无警告无日志全端失效(连服务器本地都不执行)——"客户端表现黑屏"先查 cue 资产在不在、tag 精确匹配,别急着怀疑复制链;喝药 GA 排查一整轮,死因就是 GC 资产没建(首版误诊为 ASC 挂 PlayerState 通道问题)。
 19. **Instant GE 的 ModifierOp 不影响行为**:AddBase/Additive(编辑器显示 Add (Base)/Add (Final))都直接改 BaseValue,下拉框区别只对 Duration/Infinite GE 有意义;"满蓝喝药首招免蓝/满血喝药白挨一打"的根因是 Base 溢出"银行"(PreAttributeChange 只钳显示快照)——修复点在属性集 PostGameplayEffectExecute 的 BaseValue 二次钳制(§3/§10.1),改 GE op 无效。
+20. **流送重命名子关卡下 LevelSequence Possessable 解析失败**:`ULevelStreamingDynamic` 按 `Region_N` 重命名加载子关卡后,`ULevelSequencePlayer` 默认按原包名解析找不到子关卡内的 Boss 实例(表现为相机照常走轨但 Boss 站桩不动)——以 `bAutoPlay=false` 创建播放器,在 `Play()` 前通过 `ACGameState::GetRegionStreamingWorld` + 去 PIE 前缀(`UWorld::RemovePIEPrefix`)的原资产路径调用 `SetSourceActorContext(...)` 即可正确定位子关卡内 Boss,主关卡相机因资产路径不同不受影响(§13.3)。
+21. **BossIntro 直切开战后 Boss 罚站 5 秒**:`ACGameMode::StartCombat` 若先调 `ReleaseRegionEnemies()` 再切 `EMatchPhase::InProgress`,重启行为树会同步触发 `UpdateKeyInfo → CanDamage()` 撞上 `BossIntro` 硬闸,黑板写空落入 `BTTask_Wait(5s)`——必须**先切 `InProgress` 再解冻敌人**(§13.2)。
+22. **大型 Boss 近身锁定镜头钻地/怼脚底**:默认 `Pawn`/`CharacterMesh` 阻塞 `ECC_Camera` 会把弹簧臂顶回敌人脚底,叠加锁定追踪无 Pitch 上限与贴身距离保护时仰角转正直接把镜头压进地面——由敌人全组件忽略 `ECC_Camera`(BeginPlay 遍历覆盖 BP 预设)+ 锁定追踪贴身冻结 Yaw/目标高度差限幅与近距衰减/Pitch 硬钳位 `[-40°, -5°]` + 锁定 Boss 拉远抬高构图三层协同根治(§2.3/§2.4/§16)。
 
 ---
 

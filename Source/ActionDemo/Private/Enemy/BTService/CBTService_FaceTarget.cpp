@@ -80,6 +80,11 @@ void UCBTService_FaceTarget::FaceTarget(UBehaviorTreeComponent& OwnerComp, float
 		return;
 	}
 
+	if (bOnlyRotateWhenMoving && ControlledPawn->GetVelocity().Size2D() < 10.0f)
+	{
+		return;
+	}
+
 	const AActor* Target = Cast<AActor>(Blackboard->GetValueAsObject(TargetActorKey.SelectedKeyName));
 	if (!Target)
 	{

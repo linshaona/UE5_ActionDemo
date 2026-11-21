@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/GameInstance.h"
+#include "Engine/TimerHandle.h"
 #include "CGameInstance.generated.h"
 
 class AGameModeBase;
@@ -20,10 +21,12 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnJoinRoomResult, bool, bSucceeded
  * 对局网络入口（需在 DefaultEngine.ini 的 GameMapsSettings.GameInstanceClass 注册）
  *
  * 职责：
+ *  - 初始化底层网络版本校验（同步 DefaultGame.ini 的 ProjectVersion 与 C++ 网络协议版本号至 FNetworkVersion），
+ *    在握手阶段（StatelessHandshake / NMT_Hello → NMT_Upgrade）由引擎自动拦截版本不一致的客户端
  *  - 提供加入指定地址房间（JoinMatch）的接口，最终结果通过 OnJoinRoomResult 异步通知
  *  - 成功判定：地图加载完成（PostLoadMapWithWorld）且新世界是网络客户端世界，即已收到服务器下发的对局地图
- *  - 失败判定：引擎网络失败（连接拒绝/超时/版本不符等）、Travel 失败（非法地址等）、超时兜底
- *  - 对局中断线兜底：非加入阶段收到 NetworkFailure（房主返回标题/解散/房主退出、连接丢失）时自动回主菜单，
+ *  - 失败判定：引擎网络失败（连接拒绝/超时/版本或协议不符等，版本类失败转译为中文提示）、Travel 失败（非法地址等）、超时兜底
+ *  - 对局中断线兜底：非加入阶段收到 NetworkFailure（房主返回标题/解散/房主退出、连接丢失、协议校验错位）时自动回主菜单，
  *    避免客户端停在报错黑屏
  */
 UCLASS()

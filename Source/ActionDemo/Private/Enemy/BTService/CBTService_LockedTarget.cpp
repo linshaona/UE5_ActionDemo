@@ -48,7 +48,8 @@ void UCBTService_LockedTarget::OnBecomeRelevant(UBehaviorTreeComponent& OwnerCom
 		Memory->bSavedOrientToMovement = MoveComp->bOrientRotationToMovement;
 		Memory->bSavedUseControllerDesiredRotation = MoveComp->bUseControllerDesiredRotation;
 		MoveComp->bOrientRotationToMovement = false;
-		MoveComp->bUseControllerDesiredRotation = true;
+		const bool bAllowRotate = !bOnlyRotateWhenMoving || (ControlledCharacter->GetVelocity().Size2D() >= 10.0f);
+		MoveComp->bUseControllerDesiredRotation = bAllowRotate;
 	}
 }
 
@@ -83,6 +84,23 @@ void UCBTService_LockedTarget::LockedFaceTarget(UBehaviorTreeComponent& OwnerCom
 	if (!Blackboard || !ControlledPawn)
 	{
 		return;
+	}
+
+	const ACharacter* ControlledCharacter = Cast<ACharacter>(ControlledPawn);
+	UCharacterMovementComponent* MoveComp = ControlledCharacter ? ControlledCharacter->GetCharacterMovement() : nullptr;
+
+	if (bOnlyRotateWhenMoving && ControlledPawn->GetVelocity().Size2D() < 10.0f)
+	{
+		if (MoveComp)
+		{
+			MoveComp->bUseControllerDesiredRotation = false;
+		}
+		return;
+	}
+
+	if (MoveComp)
+	{
+		MoveComp->bUseControllerDesiredRotation = true;
 	}
 
 	const AActor* Target = Cast<AActor>(Blackboard->GetValueAsObject(TargetActorKey.SelectedKeyName));

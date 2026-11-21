@@ -67,4 +67,8 @@ protected:
 	/** 是否同步 ControlRotation（bUseControllerDesiredRotation=true 时 CMC 靠它定朝向，保持开启） */
 	UPROPERTY(EditAnywhere, Category = "Lock", AdvancedDisplay)
 	bool bSyncControlRotation = true;
+
+	/** 仅在角色水平移动（Velocity.Size2D() >= 10）时执行转向与控制器期望旋转，避免静止发呆时脚不动原地滑步旋转 */
+	UPROPERTY(EditAnywhere, Category = "Lock")
+	bool bOnlyRotateWhenMoving = true;
 };

@@ -57,4 +57,8 @@ protected:
 	/** 转向速率（度/秒）：yaw 逼近目标方向的恒定角速度 */
 	UPROPERTY(EditAnywhere, Category = "Face", meta = (ClampMin = "1.0", ClampMax = "1440.0", ForceUnits = "deg/s"))
 	float FaceTurnRate = 360.0f;
+
+	/** 仅在角色水平移动（Velocity.Size2D() >= 10）时执行转向，避免静止发呆时脚不动原地滑步旋转 */
+	UPROPERTY(EditAnywhere, Category = "Face")
+	bool bOnlyRotateWhenMoving = true;
 };

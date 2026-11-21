@@ -8,6 +8,9 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
+#include "Misc/ConfigCacheIni.h"
+#include "Misc/NetworkVersion.h"
+#include "Misc/PackageName.h"
 #include "Network/CGameState.h"
 #include "Network/CNetCommands.h"
 #include "Settings/CGameUserSettings.h"
@@ -22,11 +25,86 @@ namespace
 {
 	constexpr float CJoinTimeoutSeconds = 10.0f;
 	constexpr float CAudioVolumeFadeSeconds = 0.05f;
+
+	/**
+	 * 联机网络协议版本号：涉及 RPC 签名、复制属性布局或网络玩法协议等不兼容改动时递增。
+	 * 与 Config/DefaultGame.ini 中的 ProjectVersion 以及引擎 NetCL 共同参与 FNetworkVersion CRC32 校验。
+	 */
+	constexpr uint32 CNetworkProtocolVersion = 1;
+
+	void ConfigureNetworkVersion()
+	{
+		// 同步 DefaultGame.ini 的 ProjectVersion（打包与编辑器热改均保持单一事实源）
+		FString ConfiguredProjectVersion;
+		if (GConfig && GConfig->GetString(
+			TEXT("/Script/EngineSettings.GeneralProjectSettings"),
+			TEXT("ProjectVersion"),
+			ConfiguredProjectVersion,
+			GGameIni))
+		{
+			ConfiguredProjectVersion.TrimStartAndEndInline();
+			if (!ConfiguredProjectVersion.IsEmpty() && FNetworkVersion::GetProjectVersion() != ConfiguredProjectVersion)
+			{
+				FNetworkVersion::SetProjectVersion(*ConfiguredProjectVersion);
+			}
+		}
+
+		// 写入游戏网络协议版本（不覆写 GetLocalNetworkVersionOverride，保留引擎 NetCL 与 -networkversionoverride= 调试开关）
+		if (FNetworkVersion::GetNetworkProtocolVersion(FGameNetworkCustomVersion::Guid) != CNetworkProtocolVersion)
+		{
+			FNetworkVersion::SetGameNetworkProtocolVersion(CNetworkProtocolVersion);
+		}
+		if (FNetworkVersion::GetCompatibleNetworkProtocolVersion(FGameNetworkCustomVersion::Guid) != CNetworkProtocolVersion)
+		{
+			FNetworkVersion::SetGameCompatibleNetworkProtocolVersion(CNetworkProtocolVersion);
+		}
+
+		const uint32 LocalChecksum = FNetworkVersion::GetLocalNetworkVersion();
+		UE_LOG(LogTemp, Display, TEXT("[Net] 底层网络版本校验已就绪：ProjectVersion=%s | ProtocolVersion=%u | LocalChecksum=%u"),
+			*FNetworkVersion::GetProjectVersion(), CNetworkProtocolVersion, LocalChecksum);
+	}
+
+	bool IsVersionMismatchFailure(const ENetworkFailure::Type FailureType)
+	{
+		switch (FailureType)
+		{
+		case ENetworkFailure::OutdatedClient:
+		case ENetworkFailure::OutdatedServer:
+		case ENetworkFailure::NetChecksumMismatch:
+		case ENetworkFailure::NetGuidMismatch:
+			return true;
+		default:
+			return false;
+		}
+	}
+
+	FString FormatNetworkFailureReason(const ENetworkFailure::Type FailureType, const FString& ErrorString)
+	{
+		switch (FailureType)
+		{
+		case ENetworkFailure::OutdatedClient:
+		case ENetworkFailure::OutdatedServer:
+			return FString::Printf(
+				TEXT("版本不兼容：当前版本（%s）与对方不一致，请确保服务端与客户端使用相同版本"),
+				*FNetworkVersion::GetProjectVersion());
+
+		case ENetworkFailure::NetChecksumMismatch:
+		case ENetworkFailure::NetGuidMismatch:
+			return FString::Printf(
+				TEXT("网络协议校验不一致（当前版本 %s），请确保服务端与客户端版本一致"),
+				*FNetworkVersion::GetProjectVersion());
+
+		default:
+			return !ErrorString.IsEmpty() ? ErrorString : FString(ENetworkFailure::ToString(FailureType));
+		}
+	}
 }
 
 void UCGameInstance::Init()
 {
 	Super::Init();
+
+	ConfigureNetworkVersion();
 
 	GEngine->OnNetworkFailure().AddUObject(this, &UCGameInstance::HandleEngineNetworkFailure);
 	GEngine->OnTravelFailure().AddUObject(this, &UCGameInstance::HandleEngineTravelFailure);
@@ -125,14 +203,25 @@ void UCGameInstance::HandlePostLoadMap(UWorld* LoadedWorld)
 
 void UCGameInstance::HandleEngineNetworkFailure(UWorld* World, UNetDriver* NetDriver, ENetworkFailure::Type FailureType, const FString& ErrorString)
 {
+	const FString FormattedReason = FormatNetworkFailureReason(FailureType, ErrorString);
+	if (IsVersionMismatchFailure(FailureType))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Net] 检测到网络版本/协议不兼容（%s）：ProjectVersion=%s | ProtocolVersion=%u | LocalChecksum=%u | 原始错误=%s"),
+			ENetworkFailure::ToString(FailureType),
+			*FNetworkVersion::GetProjectVersion(),
+			CNetworkProtocolVersion,
+			FNetworkVersion::GetLocalNetworkVersion(),
+			*ErrorString);
+	}
+
 	// 等待加入结果期间，客户端侧的网络失败（PendingNetGame 的 NetDriver 为 NM_Client，部分失败 NetDriver 可能为空）都视为加入失败
 	if (bWaitingJoinResult && (!NetDriver || NetDriver->GetNetMode() == NM_Client))
 	{
-		FinishJoin(false, ErrorString);
+		FinishJoin(false, FormattedReason);
 		return;
 	}
 
-	// 对局中断线兜底：客户端世界在游玩阶段失去连接（房主返回标题解散/房主退出/连接超时）→ 自动回主菜单
+	// 对局中断线兜底：客户端世界在游玩阶段失去连接（房主返回标题解散/房主退出/连接超时/协议校验错位）→ 自动回主菜单
 	if (World && World->GetNetMode() == NM_Client)
 	{
 		ReturnToMainMenuAfterDisconnect();
