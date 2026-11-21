@@ -1,1 +1,0 @@
-{"jsonrpc":"2.0","id":510,"method":"tools/call","params":{"name":"call_tool","arguments":{"toolset_name":"editor_toolset.toolsets.asset.AssetTools","tool_name":"get_referencers","arguments":{"asset_path":"/Game/ActionDemo/AbilitySystem/GameplayAbility/GA_PoiseBreak_Enemy"}}}}

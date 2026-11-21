@@ -35,12 +35,16 @@
 *.xcodeproj
 *.xcworkspace
 *.sln
+*.slnx
 *.suo
 *.opensdf
 *.sdf
 *.VC.db
 *.VC.opendb
+*.pdb
+*.log
 .vsconfig
+.idea/
 
 # Precompiled Assets
 SourceArt/**/*.png
@@ -81,6 +85,21 @@ DerivedDataCache/*
 /Content/ParagonCrunch/
 /Content/ParagonWraith/
 .zcode/
-# Agent/MCP 临时工作区
+.claude/settings.local.json
+# Agent/MCP 临时工作区与抓包产物
 .dsh-tmp/
 Temp/
+.mcp_call.json
+.mcp_init.json
+.mcp_list.json
+mcp_req*.json
+Tools/mcp_session.txt
+Tools/mcp_call*.json
+Tools/mcp_tools.json
+Tools/*_raw.txt
+Tools/*_raw.json
+*_tmp.uasset
+TempSendLiveCodingEnd.*
+TempListWindows.exe
+# 离线程序化音效生成源素材（已导入 Content/ActionDemo/Audio/SFX/）
+GeneratedSFX/

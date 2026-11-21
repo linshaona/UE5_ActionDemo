@@ -45,11 +45,6 @@
 - **翻滚取消蓄力重击保留能量**（2026-11-19）：沿用 `Window.Cancel` 门控及翻滚输入缓存。`GA_Dodge` 的通用取消列表移除 `HeavyAttacking`，由 `UCDodge::CommitExecute` 在提交检查通过后、扣除翻滚体力前调用 `UCHeavyAttack::CancelFromDodge`，避免扣空体力先触发重击强制出招。结束时照常停止蓄力和持续扣体力，保留当前 `ChargeEnergy`，下次重击从该值起蓄。普通出招和受击打断仍清能量。翻滚预测端与权威端各自执行此取消入口。
 - **关联陷阱**：判定物 BP（ACExplosiveProjectile 等）若生成点在角色胶囊体积内，必须关碰撞体（`CollisionCapsule.collisionEnabled=NoCollision`，爆风本来就是 OverlapMultiByObjectType 纯查询不需要碰撞体）+ ProjectileMovement 速度归零——默认 1800 弹速从角色胶囊内部高速扫掠穿出同样触发弹飞（BP_BorisSlamImpact 踩过）。
 
-## Agent 执行环境：优先用 Git Bash，禁用 PowerShell
-
-- **规则**：执行 shell 命令一律用 Git Bash（本环境默认 shell）；不要切 PowerShell（pwsh/powershell）跑构建、路径操作或脚本。
-- **原因**：PowerShell 下路径转义、引号传递、退出码语义与 Git Bash 不一致，会出问题（用户明确要求，2026-10-07）。
-
 ## 攻击 GA 监听 Hit 事件的自伤回环 + 爆风掀翻滞空可操作（2026-10-25 定位修复）
 
 - **自伤回环（Boris M01/M02 一打即"死"的真相）**：敌人近战 GA（UCEnemyNormalAttack）与玩家三个攻击 GA（CNormalAttack/CWaveAttack/CHeavyAttack）都监听 `Event.Combat.Hit` 接收"自己打中目标"的通知；而伤害库第 5 步会给**受击者 ASC 派发同 tag 的受击事件（Target=自己）**——攻击 GA 的 OnHitEventReceived 裸转发两者通吃。历史上没炸只因受击会全停蒙太奇令攻击 GA 立即终止（监听器随 EndTask 消失）；硬直保护模式 GA 存活后，玩家打一下=种子：GA 收到自己的受击事件 → OnAttackHit(自己打自己) → 伤害库再派发受击事件 → 每帧数次循环直至血量耗尽。日志特征：连续 `lib dispatch target==instigator==BP_BorisBoss`。RemoteATK 不炸因监听的是 SpawnProjectile 事件。**修复**：四个攻击 GA 的 OnHitEventReceived 只结算 `Instigator==自己 && Target!=自己`（与 UCHitReact 的防御互为镜像——它只处理 Instigator!=自己 && Target==自己）。**今后任何监听 Hit 事件的 GA 都要带这对防御之一**。
@@ -98,32 +93,6 @@
 - **GE 持续型 tag 的 Cue 事件**：GE 施加的 cue 走 `OnActive`/`WhileActive`/`OnRemove`，**不走 `OnExecute`**（那是伤害事件用的）；UGameplayCueNotify_Static 三者都可覆盖。另：GASToolsets 的 `FindCueNotifyAssets`/`GetCueInfo` 的 notify 扫描在本项目整体失效（对全部 cue 返回空/None），判断 cue 关联要以资产注册表 `GameplayCueName` 标签和 PIE 实测为准。
 - **Editor Toolset MCP 资产操作惯例**（2026-10-13 Area2 资产批实测）：服务器是元工具结构——`tools/call` → `{"name":"call_tool","arguments":{"toolset_name":...,"tool_name":...,"arguments":{...}}}`；批量操作走 `ProgrammaticToolset.execute_tool_script`（沙箱 Python，仅工具编排）。**类 refPath 一律去掉 A/U 前缀**（`ACProjectile` → `/Script/ActionDemo.CProjectile`，`UCEnemyNormalAttack` → `/Script/ActionDemo.CEnemyNormalAttack`——Class 类型参数校验器按去前缀名解析，带前缀报 "is not valid Class"）；**属性名用首字母小写的 Python 风格**（`StartupAbilities` → `startupAbilities`，组件默认值用 UPROPERTY 原名去首字母）；资产引用格式 `包路径.资产名`（蒙太奇）/ `包路径.资产名_C`（BP 类）；**`get_properties` 请求对象上不存在的属性会硬警告**，且 execute_tool_script 内任何工具告警/异常（即使脚本 try/except 捕获）都会把整个结果标记 isError 吞掉——所有属性读写先 `list_properties` 求交集再读、写前确认属性存在；**删除资产会立即清空其他资产对它的引用**，同路径重建不恢复——删旧建新后必须重设引用（Area2 探索弹 GA 的 projectileClass 踩过）；`BlueprintTools.create` 可程序化新建任意 C++ 类的 BP、`compile_blueprint` 后 `get_default_object` 拿 CDO 配默认值、CDO 组件子对象路径为 `CDO路径:组件名`；BT 图编辑与蒙太奇 notify 轨道不在 MCP 能力内。
 
-## ZCode computer-use 操作 UE 行为树（BT）编辑器与搭建踩坑记录（2026-11-08 实测，2026-11-14 归档）
-
-- **工具前提与界面可见性**：使用 **ZCode 的 `computer-use`** 操作 Unreal Editor 时，UIA 无障碍树对 UE 图表/视口只暴露顶层窗口元素（`element_count=1`），图内所有操作均依赖**截图光栅坐标 + 剪贴板 T3D 导出验证**；`getScreenshot` 帧在跨调用后易过期，窗口尺寸变化也会使坐标失效，**观察与动作须在同一调用单元内或动作前重新截屏**。
-- **点击与策略分流**：
-  - 图内小节点、Details 面板小按钮（tag chip 的 `X`、下拉箭头 `▼`）普通点击易失效，须使用 **`strategy: "event"`**；chip 的 `X` 坐标随文本宽度浮动，不能写死。
-  - **owned popup（如 GameplayTag 下拉树弹窗）不能用 `event` 策略点击**（报 `could not be atomically raised`），弹窗内只能走纯键盘（搜索框自动聚焦后直接打字过滤 → `Down` 进树下移 → `Space` 勾选 → `Escape` 关闭）。弹窗中**蓝色高亮 ≠ 键盘焦点**，`Space` 前必须截图确认焦点行，避免误勾父级 tag。
-  - Content Browser 右键新建 BT 资产时菜单搜索框会自动聚焦，**右键后须先截一帧再打字**，否则菜单容易因抢焦关闭。
-- **视口平移、缩放与节点微调**：
-  - `app.drag` 在 BT 图面板不触发 Slate 框选或拖动；无选中时方向键不平移、水平滚动无效。
-  - 视口平移靠**缩放锚定平移**（用 `computer.scroll` 传 `{ type: "coordinate", x, y }` + `strategy: "event"`，以光标下世界点为锚点，zoom out 后在另一位置 zoom in 实现净平移；每档步进约 ×0.75）。
-  - 移动已选中节点用方向键（`computer.key` `Right/Left/Up/Down`，固定步长 16 图单位/次，与 zoom 无关）。
-  - 节点视觉包围盒受装饰芯片堆叠、注释标题条及选中态宽度变化影响，与 `NodePos` 非严格线性；Comment 框须在 `Zoom -3` 左右点标题条才点得中；`Ctrl+F` 图内查找器搜不到无连线的孤立节点。
-- **`Ctrl+C` 竞态与防误删铁律**：
-  - **ZCode `computer-use` 发送 `Ctrl+C`（`event` 策略）存在竞态**，偶发被 BT 图面板解析为**裸 `C` 键**，在选中项外生成杂散空 Comment 框并立刻进入重命名框劫持键盘焦点（若剪贴板变成 `"Comment"` 即诊断信号，按 `Escape` 退出重命名并 `Ctrl+Z` 清理）。
-  - **任何 `Delete` 前必须先 `Ctrl+C` 读剪贴板确认选中节点身份**；结构性修改或撤销恢复后立即**全选（`Ctrl+A`）→ `Ctrl+C` 全量导出 T3D 对账**，确认节点数、连线与 tag 无误后再 `Ctrl+S` 保存（弹出 Autosave 倒计时框先点 Cancel 保留手动控制）。
-  - Details 面板偶发对 BT 图节点选中持续空白（编辑器会话级故障，重启可恢复）；剪贴板亦可能被外部应用覆写，读数异常时应复测。
-- **BT T3D 粘贴与导出校验陷阱**：
-  - **活体导出防假阳性**：只有以 `Begin Object ... ExportPath=` 开头的剪贴板 T3D 才是图面板实时导出；源 T3D 不带 `ExportPath=`，若 `Ctrl+C` 时焦点未在图面板会残留源文本造成"tag 完好"假阳性。
-  - **粘贴丢失与默认 tag 假象**：T3D 粘贴**无法建立 `ROOT → 根选择器` 连线**（外部 `LinkedTo` 被剥离，须人工拖线），且**无条件丢弃 `BTT_Attack` 的 `GameplayTagContainer`**，实例静默回退到 CDO 默认值（`NormalEnemy.Normal`——瓦片上截断的 `TagName="C...` 易被误认为已配好；若 UI 手配须先删默认 chip 避免双 tag 污染）。
-  - **节点名与坐标**：粘贴后整体坐标被平移且节点重生成 GUID；常规粘贴保留节点名，但 `Delete + Undo` 后可能重编号，勿长期依赖编号猜位置；分支身份以装饰器 Cooldown/距离阈值 + 导出连线解析为准，tag 真名以 `Tags.cpp` 为准（如 `Melee.Distant.P1/P2`）。
-- **UE MCP 与 Python 控制台操作 BT 的精准边界**：
-  - **BT 图内节点/连线/Comment 无法用 MCP 编辑**：图节点（`:Behavior Tree.BehaviorTreeGraphNode_Task_N`）对 `ObjectTools.get_properties` 报 `could not be read`、`list_properties` 静默失败，`BlueprintTools.find_nodes` 不索引 BT 节点和 Comment；`ROOT` 连线也无法通过 MCP/T3D 粘贴建立。
-  - **BT 任务实例改属性的正确路径**：`BTT_Attack` 等实例的 **outer 是 BT 资产根对象**而非图节点，正确 `refPath` 为 `包路径.对象名:实例名`（如 `/Game/.../BT_CrunchBoss.BT_CrunchBoss:BTT_Attack_C_111`），可直调 `ObjectTools.set_properties` 注入 tag；其中 `GameplayTagContainer` 键须用**带空格显示名 `"gameplay Tag Container"`**（camelCase 报错），值格式 `{"gameplayTags":[{"tagName":"..."}]}`。按实例名映射写入（`UEdGraphNode::NodePosX` 非 UPROPERTY 反射恒 0，不能按 X 排序映射）。
-  - **BT 资产根配置**：根 `refPath` 为 `包路径.资产名`（非 `.Behavior Tree`），可用 `set_properties` 配 `blackboardAsset`（`values` 须为 JSON 字符串）；注意双树曾出现磁盘与 `BlackboardAsset` 属性正确、但编辑器内存 Root 瓦片缓存显示 `BB_Boris` 的现象，以实际属性值与磁盘校验为准。
-  - **其它验证经验**：UE5.8 Python 控制台缺 `GameplayTagsManager`/`BlueprintGameplayTagLibrary`/`GameplayTag.request_gameplay_tag`（只能做对象遍历、属性读写与强制保存）；**但蒙太奇 Notify 轨道可通过底部 `Cmd` 执行 `py "脚本.py"` 调用 `unreal.AnimationLibrary` 完整读写**（`get_animation_notify_events` / `remove_animation_notify_events_by_name` / `add_animation_notify_event`）；MCP 批量调用偶发受编辑器忙态影响瞬时报错，脚本须打印错误并重试；uasset 二进制查 tag 须用 `grep -a` 且用正则消歧前缀重叠（如 `Ranged\.Primary(?![A-Za-z])`）。
-
 ## 全项目特效（VFX）承载架构与资产接线约定（2026-11-18 落地）
 
 - **统一 Niagara 类型与零 ctor 硬编码**：C++ 全链路绑定 `UNiagaraSystem` / `UNiagaraComponent`，所有 VFX/SFX/CameraShake 槽位均为 `EditDefaultsOnly` / `EditAnywhere` 默认空值，在各自 `GC_*`、`BP_*`、`GA_*` 资产配置落盘（遵守 GAS Cue 蓝图配置铁律）。`ActionDemo/FX/` 下的 `*_Converted` 为 Paragon Cascade 迁移后的服役 Niagara 资产，新增招式蒙太奇一律挂 `AnimNotify_PlayNiagaraEffect` / `AnimNotifyState_TimedNiagaraEffect`，不再挂旧 `PlayParticleEffect`。
@@ -161,15 +130,7 @@
 - `UCBossGroupHealthBarWidget` 在 Single 和 Coop 都消费 `ACGameState::GetBossEnemies()`，为已解析的每只 Boss 绑定独立血条。未登记编队的旧关卡和 PvP 对手仍使用单条解析。血量归零的条目按各自的生命状态隐藏。
 - `UCPlayerWidget::NativeOnInitialized` 在 Slate 构建前把旧单条替换为编队容器，沿用原面板槽位。`UPanelWidget::InsertChildAt` 对已经构建的 Slate 树不能保证即时上屏。
 
-## 墙面教程牌资产 + UMG/SCS 自动化边界（2026-11-21 落地，同日二轮美化）
+## 墙面教程牌资产（2026-11-21 落地定稿）
 
-- **资产（二轮定稿）**：`/Game/ActionDemo/UI/Widget/WBP_WallTutorial`（控件树 SizeBox(1200×920, 双 bOverride)→FrameBorder(金框 Tint(1,0.8,0.42,0.45)+Padding4 内缩)→BgBorder(深色 A=1.0)→VerticalBox 20 行：标题"战斗操作指南"42 Bold 金 LS300+阴影、副题"键盘 · 手柄 · 旁观"、金色分隔线(SizeBox h3+Border)、三段分区头（键鼠 金/手柄 青/旁观模式 橙）+ 正文键鼠 6 行白 24、手柄 3 行白 22、旁观 2 行（上升 空格/LB 下降 左Ctrl/RB + 移动视角沿用原操作）；正文文案保留一轮定稿原样）+ `/Game/ActionDemo/Gameobject/WallTutorial/BP_WallTutorialBoard`（Actor BP，组件 `WallTutorialWidget`：Space=World / WidgetClass=WBP_WallTutorial / **DrawSize 1200×920 与 SizeBox HeightOverride 匹配**，不匹配底部会被裁 / CollisionPresets=NoCollision）。旁观按键来自 `IMC_SpectatorPawn_{Keyboard,Gamepad}` 的 `IA_FlyUp/FlyDown`（空格/左Ctrl、LB/RB），MCP 读 `defaultKeyMappings` 实测；文案中 ESC/P 等以设计器内现行文本为准，重贴时不改写。
-- **Python（含编辑器 Cmd py）构建 UMG/SCS 全线不可达**：`UWidgetTree` / `USimpleConstructionScript` / `USCS_Node` 均未导出 Python 绑定（`dir()` 只有 UObject 通用方法；`get_editor_property('root_widget'/'simple_construction_script'/'widget_tree')` 报 Failed to find property；`unreal.SimpleConstructionScript`/`unreal.SCS_Node` 类本身不存在）。给 BP 加组件、建控件树不要走 Python，别浪费轮次探测。
-- **UMG 控件树程序化搭建的正解 = T3D 剪贴板粘贴**：在任一现成 WBP 选中控件 `Ctrl+C` 取活体样本（三段式：widget `Begin Object` 含嵌套 slot 空体声明 + slot 填充体 `Parent=/Content=` + `Slots(N)` 列表 + 每控件一个 `WidgetSlotPair`），照格式写整树 → Git Bash `cat > /dev/clipboard`（UTF-8 中文自动转 CF_UNICODETEXT 无乱码）→ UMG Hierarchy 点击获取焦点 → `Ctrl+V` 一次成型（slot 属性/字号/颜色/Justification/AutoWrap 全生效；SlateBrush 内联也烧得上：`Background=(TintColor=(SpecifiedColor=(...),ColorUseRule=UseColor_Specified),DrawAs=Image,ImageType=NoImage)`）。SizeBox 覆盖属性需同时写 `bOverride_WidthOverride=True`。**粘贴目标 = 当时活动 tab 的 WBP**——切 tab 后必须截图确认再 Ctrl+V，否则贴错资产（Ctrl+Z 可整树撤销）。重贴流程：Ctrl+A 全选 → Delete → 再粘。
-- **UMG Palette 拖拽/双击在 computer-use 下全部无效**（`app.drag`、底层 `left_click_drag` 都不触发 Slate 拖放；双击不添加）。
-- **owned popup（类选择器/下拉/添加菜单）点击策略修正**：event 策略报 `could not be atomically raised`（已知），但 **auto 策略坐标点击有效**——类选择器里键盘 Enter 即使焦点行蓝色高亮也可能提交旧值（Widget Class 首次设 None 踩过，二次用 auto 点击成功）；而 Components 的 +Add 弹菜单 Down+Enter 又是生效的——**弹窗选条目一律优先 auto 点击，键盘只用于过滤框打字**。
-- 布局细节：BP 编辑器 Components 面板 +Add 弹菜单与 Details 属性搜索框（过滤 "Widget Class"/"Draw Size"/"Collision Enabled"）是最省交互的配置路径；Space 默认就是 World 无需改。
-- **二轮实测：T3D 粘贴会静默丢三类属性（2026-11-21）**：①所有 `WidgetSlotPair` 的槽位属性（Padding/对齐）粘贴后全部还原成默认值（导出只剩空 pair）；②TextBlock 顶层 `LetterSpacing` 写了也丢（UMG 里字距本就在 `font.letterSpacing` 结构体内，顶层无此属性）；③Border 的 `Padding` 只导入 Top/Bottom、Left/Right 被砍。粘贴后必须用 MCP 补写：**对未保存的内存态控件树可直接读写**，槽位路径 `/Game/.../WBP_WallTutorial.WBP_WallTutorial:WidgetTree.LinesBox.VSlot_N`，`set_properties` values 用 JSON 字符串、FMargin 键小写 `left/top/right/bottom`，写完 `get_properties` 读回验证；字距写 `{"font":{"letterSpacing":300}}`（先 `list_properties` 探名再写）。批量走 ProgrammaticToolset.execute_tool_script（脚本内任何工具失败会把整个返回标 isError、ok 列表拿不到——失败详情在 error 文本里，逐项 try/except 也拦不住标记）。
-- **MCP 改属性后预览不自动刷新**：设计器画布和 BP 视口的 WidgetComponent 渲染都有 Slate/RT 缓存，反射写入不触发重排——判断以属性读回 + 保存编译后的渲染为准（BP 预览要点 Compile 才重建；设计器画布连切标签重开都不一定刷新）。本轮 BP 预览一度显示"浅灰面板"是旧缓存假象，磁盘资产与实际渲染（用户游戏内截图）正常，勿据此乱改颜色。
-- **BP 组件模板 MCP 路径不可达**：`Default__BPxxx_C:组件名` 与 `BPxxx.BPxxx:组件名` 都报 "not valid Object"（一轮已知，二轮再验证），DrawSize 等组件默认值只能 Details 面板手改 + Ctrl+S。
-- **剪贴板外部覆写陷阱再现**：T3D 装入剪贴板后若被其它窗口/应用覆写（本轮被改成一个文件名），Ctrl+V 静默空过。粘贴无效果时先 `cat /dev/clipboard` 核对再重装。另：UMG 设计器 `Ctrl+A` 全选**不含根链**（RootSizeBox→Border 残留），清树要点选 Hierarchy 根节点 Delete；粘贴后新树若要复验，Ctrl+C 导出比 Details 面板逐项看快得多。
+- **资产**：`/Game/ActionDemo/UI/Widget/WBP_WallTutorial`（控件树 SizeBox 1200×920 → FrameBorder 金框 → BgBorder 深色 → VerticalBox 20 行：键鼠/手柄/旁观三段操作说明）+ `/Game/ActionDemo/Gameobject/WallTutorial/BP_WallTutorialBoard`（Actor BP，组件 `WallTutorialWidget`：Space=World / WidgetClass=WBP_WallTutorial / DrawSize 1200×920 与 SizeBox HeightOverride 匹配 / CollisionPresets=NoCollision）。旁观按键来自 `IMC_SpectatorPawn_{Keyboard,Gamepad}` 的 `IA_FlyUp/FlyDown`（空格/左Ctrl、LB/RB）。
+- **自动化边界**：Python 未导出 `UWidgetTree`/`USimpleConstructionScript`/`USCS_Node`，BP 组件模板路径 MCP 不可达；修改 DrawSize 等组件默认值需在编辑器 Details 面板保存，且 MCP 反射修改 UMG 属性后需 Compile/保存以刷新预览缓存。

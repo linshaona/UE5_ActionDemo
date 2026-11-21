@@ -1,9 +1,0 @@
-/Game/ActionDemo/AbilitySystem/GameplayAbility/GA_HitReact.GA_HitReact_C
-/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area1/Boris/GA_Boris_Melee_M01.GA_Boris_Melee_M01_C
-/Game/ActionDemo/AbilitySystem/GameplayAbility/Death/GA_Dead.GA_Dead_C
-/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area1/Boris/GA_Boris_Melee_M02.GA_Boris_Melee_M02_C
-/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area1/Boris/GA_Boris_Blast.GA_Boris_Blast_C
-/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area1/Boris/GA_Boris_DistantATK_P1.GA_Boris_DistantATK_P1_C
-/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area1/Boris/GA_Boris_DistantATK_P2.GA_Boris_DistantATK_P2_C
-/Game/ActionDemo/AbilitySystem/GameplayAbility/Enemy/Area1/Boris/GA_Boris_RemoteATK.GA_Boris_RemoteATK_C
-/Game/ActionDemo/AbilitySystem/GameplayAbility/GA_PoiseBreak.GA_PoiseBreak_C
