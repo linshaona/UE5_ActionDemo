@@ -19,7 +19,7 @@ class ACTIONDEMO_API ACBossEnemy : public ACBaseEnemyCharacter
 	GENERATED_BODY()
 
 public:
-	ACBossEnemy();
+	ACBossEnemy(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 
 	/**
 	 * 按参战玩家数缩放 Boss 属性（服务端调用，在目标 InitializeAttributes 之后执行）

@@ -8,11 +8,15 @@
 #include "InputActionValue.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Character/CBaseEnemyCharacter.h"
+#include "Character/CPlayerCharacter.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/LocalPlayer.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/SpectatorPawn.h"
 #include "Games/CGameMode.h"
+#include "InputKeyEventArgs.h"
 #include "LevelSequence.h"
 #include "LevelSequenceActor.h"
 #include "LevelSequencePlayer.h"
@@ -22,11 +26,17 @@
 #include "Network/CGameState.h"
 #include "UI/CMatchOverlayWidget.h"
 #include "UI/CPauseMenuWidget.h"
+#include "UI/CPlayerWidget.h"
 #include "GameplayTags/Tags.h"
 #include "Player/CPlayerState.h"
 #include "AbilitySystemComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "EngineUtils.h"
+#include "Slate/SGameLayerManager.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SSafeZone.h"
+#include "Widgets/Text/STextBlock.h"
 
 
 class UEnhancedInputLocalPlayerSubsystem;
@@ -194,10 +204,17 @@ void ACPlayerController::Tick(float DeltaTime)
 	TryEnsureMatchOverlay();
 	// 阶段广播同理：GS 复制到位前无法绑定（Boss 入场 CG 的视角/输入锁依赖该广播）
 	TryBindMatchPhaseListener();
+	if (bBossIntroHUDHidden)
+	{
+		// 客户端的 Pawn HUD 和头顶控件层都可能在 BossIntro 阶段开始后才创建。
+		SetBossIntroHUDHidden(true);
+	}
 }
 
 void ACPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	SetBossIntroSkipHintVisible(false);
+	SetBossIntroHUDHidden(false);
 	if (IsInState(NAME_Spectating))
 	{
 		SetSpectatorMappingContextsActive(false);
@@ -236,12 +253,135 @@ void ACPlayerController::TryBindMatchPhaseListener()
 
 void ACPlayerController::HandleMatchPhaseChanged(EMatchPhase NewPhase)
 {
-	SetBossIntroViewing(NewPhase == EMatchPhase::BossIntro);
+	const bool bBossIntro = NewPhase == EMatchPhase::BossIntro;
+	bBossIntroSkipRequested = false;
+	SetBossIntroViewing(bBossIntro);
+	SetBossIntroHUDHidden(bBossIntro);
+	SetBossIntroSkipHintVisible(bBossIntro);
 
 	if (UCGameInstance* GI = GetGameInstance<UCGameInstance>())
 	{
 		GI->UpdateBGMForMatchPhase(NewPhase);
 	}
+}
+
+void ACPlayerController::SetBossIntroHUDHidden(bool bHideHUD)
+{
+	if (!bHideHUD && !bBossIntroHUDHidden)
+	{
+		return;
+	}
+	bBossIntroHUDHidden = bHideHUD;
+
+	if (!bHideHUD)
+	{
+		for (const auto& Entry : HUDVisibilityBeforeIntro)
+		{
+			if (UUserWidget* Widget = Entry.Key.Get())
+			{
+				Widget->SetVisibility(Entry.Value);
+			}
+		}
+		HUDVisibilityBeforeIntro.Reset();
+
+		if (const TSharedPtr<SWidget> Layer = BossIntroWorldHUDLayer.Pin())
+		{
+			Layer->SetVisibility(UWidget::ConvertSerializedVisibilityToRuntime(WorldHUDVisibilityBeforeIntro));
+		}
+		BossIntroWorldHUDLayer.Reset();
+		return;
+	}
+
+	const auto HideHUD = [this](UUserWidget* Widget)
+	{
+		if (IsValid(Widget) && Widget->GetVisibility() != ESlateVisibility::Hidden)
+		{
+			HUDVisibilityBeforeIntro.FindOrAdd(Widget) = Widget->GetVisibility();
+			Widget->SetVisibility(ESlateVisibility::Hidden);
+		}
+	};
+	if (const ACPlayerCharacter* PlayerCharacter = GetPawn<ACPlayerCharacter>())
+	{
+		HideHUD(PlayerCharacter->GetPlayerWidget());
+	}
+	HideHUD(MatchOverlayWidget);
+
+	// 名牌、敌人血条和锁定标记共用 UWidgetComponent 的默认屏幕层。
+	if (ULocalPlayer* LocalPlayer = GetLocalPlayer(); LocalPlayer && LocalPlayer->ViewportClient && !BossIntroWorldHUDLayer.IsValid())
+	{
+		if (const TSharedPtr<IGameLayerManager> LayerManager = LocalPlayer->ViewportClient->GetGameLayerManager())
+		{
+			static const FName ScreenLayerName(TEXT("WidgetComponentScreenLayer"));
+			if (const TSharedPtr<IGameLayer> Layer = LayerManager->FindLayerForPlayer(LocalPlayer, ScreenLayerName))
+			{
+				const TSharedRef<SWidget> LayerWidget = Layer->AsWidget();
+				WorldHUDVisibilityBeforeIntro = UWidget::ConvertRuntimeToSerializedVisibility(LayerWidget->GetVisibility());
+				LayerWidget->SetVisibility(EVisibility::Hidden);
+				BossIntroWorldHUDLayer = LayerWidget;
+			}
+		}
+	}
+}
+
+void ACPlayerController::SetBossIntroSkipHintVisible(bool bVisible)
+{
+	ULocalPlayer* LocalPlayer = GetLocalPlayer();
+	UGameViewportClient* Viewport = LocalPlayer ? LocalPlayer->ViewportClient.Get() : nullptr;
+	if (!bVisible)
+	{
+		if (Viewport && BossIntroSkipHint)
+		{
+			Viewport->RemoveViewportWidgetForPlayer(LocalPlayer, BossIntroSkipHint.ToSharedRef());
+		}
+		BossIntroSkipHint.Reset();
+		return;
+	}
+	if (!Viewport || BossIntroSkipHint)
+	{
+		return;
+	}
+
+	// A separate player layer stays available in both Single and Coop.
+	BossIntroSkipHint = SNew(SSafeZone)
+		.Visibility(EVisibility::HitTestInvisible)
+		.IsTitleSafe(true)
+		.HAlign(HAlign_Right)
+		.VAlign(VAlign_Bottom)
+		.Padding(FMargin(28.0f))
+		[
+			SNew(SBorder)
+			.BorderImage(FCoreStyle::Get().GetBrush(TEXT("WhiteBrush")))
+			.BorderBackgroundColor(FLinearColor(0.0f, 0.0f, 0.0f, 0.72f))
+			.Padding(FMargin(14.0f, 8.0f))
+			[
+				SNew(STextBlock)
+				.Text(NSLOCTEXT("BossIntro", "SkipHint", "按空格或手柄 A（×）跳过演出"))
+				.Font(FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 18))
+				.ColorAndOpacity(FSlateColor(FLinearColor::White))
+			]
+		];
+	Viewport->AddViewportWidgetForPlayer(LocalPlayer, BossIntroSkipHint.ToSharedRef(), 15);
+}
+
+bool ACPlayerController::InputKey(const FInputKeyEventArgs& Params)
+{
+	const bool bIsSkipKey = Params.Key == EKeys::SpaceBar || Params.Key == EKeys::Gamepad_FaceButton_Bottom;
+	if (bIsSkipKey && Params.Event == IE_Pressed && IsLocalController()
+		&& (!IsValid(PauseMenuWidget) || !PauseMenuWidget->IsInViewport()))
+	{
+		const ACGameState* MatchGS = GetWorld() ? GetWorld()->GetGameState<ACGameState>() : nullptr;
+		if (MatchGS && MatchGS->GetMatchPhase() == EMatchPhase::BossIntro)
+		{
+			if (!bBossIntroSkipRequested)
+			{
+				bBossIntroSkipRequested = true;
+				SetBossIntroSkipHintVisible(false);
+				ServerSkipBossIntro();
+			}
+			return true;
+		}
+	}
+	return Super::InputKey(Params);
 }
 
 void ACPlayerController::SetBossIntroViewing(const bool bActive)

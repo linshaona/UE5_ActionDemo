@@ -17,6 +17,10 @@ struct FBTLockedTargetMemory
 	uint8 bSavedRotationMode : 1;       // 是否已保存（防重复保存/重复恢复）
 	uint8 bSavedOrientToMovement : 1;   // 进入前 bOrientRotationToMovement 的原值
 	uint8 bSavedUseControllerDesiredRotation : 1; // 进入前 bUseControllerDesiredRotation 的原值
+	uint8 bTurnTaskControlsFacing : 1;
+	uint8 bCanStepDuringTurn : 1;
+	float TurnStepSide;
+	FVector2f TurnStartLocation;
 };
 
 /**
@@ -46,6 +50,7 @@ class ACTIONDEMO_API UCBTService_LockedTarget : public UBTService
 
 public:
 	UCBTService_LockedTarget();
+	static bool IsTurnTaskControllingFacing(const UBehaviorTreeComponent& OwnerComp);
 
 protected:
 	virtual void OnBecomeRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory) override;
@@ -54,7 +59,7 @@ protected:
 	virtual uint16 GetInstanceMemorySize() const override;
 
 	/** 把自身 yaw 与 ControlRotation 朝目标方向恒速插值一步（无目标/与目标重叠时保持当前朝向） */
-	void LockedFaceTarget(UBehaviorTreeComponent& OwnerComp, float DeltaSeconds);
+	void LockedFaceTarget(UBehaviorTreeComponent& OwnerComp, FBTLockedTargetMemory& Memory, float DeltaSeconds);
 
 	/** 目标 Actor 读入的黑板键（Object；与 UpdateTargetInfo 的 TargetActorKey 指同一键） */
 	UPROPERTY(EditAnywhere, Category = "Blackboard")

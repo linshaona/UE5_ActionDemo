@@ -18,7 +18,7 @@ class ACTIONDEMO_API ACBaseEnemyCharacter : public ACBaseCharacter
 
 public:
 
-	ACBaseEnemyCharacter();
+	ACBaseEnemyCharacter(const FObjectInitializer& ObjectInitializer = FObjectInitializer::Get());
 	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 	virtual UAttributeSet* GetAttributeSet() const override;
 

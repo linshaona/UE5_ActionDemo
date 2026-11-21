@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Components/SlateWrapperTypes.h"
 #include "InputActionValue.h"
 #include "GameFramework/PlayerController.h"
 #include "CPlayerController.generated.h"
@@ -11,10 +12,12 @@ class UInputAction;
 class UInputMappingContext;
 class UCMatchOverlayWidget;
 class UCPauseMenuWidget;
+class UUserWidget;
 class ASpectatorPawn;
 class ALevelSequenceActor;
 class ULevelSequencePlayer;
 class ACGameState;
+class SWidget;
 /**
  *
  */
@@ -61,6 +64,7 @@ protected:
 	void Tick(float DeltaTime) override;
 	void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	void SetupInputComponent() override;
+	bool InputKey(const FInputKeyEventArgs& Params) override;
 
 	// 每端只在本地控制器的旁观状态边沿更新专用键位。
 	void BeginSpectatingState() override;
@@ -79,7 +83,7 @@ public:
 	UFUNCTION(Server, Reliable)
 	void ServerRequestRematch();
 
-	/** 跳过 Boss 入场 CG：客户端上报服务器结算（任一玩家跳过即全端结束演出进入倒计时；见 ACGameMode::SkipBossIntro） */
+	/** 跳过 Boss 入场 CG：任一玩家发起，服务器结束演出并开始战斗。 */
 	UFUNCTION(Server, Reliable)
 	void ServerSkipBossIntro();
 
@@ -101,6 +105,16 @@ private:
 
 	/** Boss 入场 CG 的进入/退出（幂等：本端本地关卡序列播放（相机轨道接管视角）+ 移动/视角输入锁） */
 	void SetBossIntroViewing(bool bActive);
+	void SetBossIntroHUDHidden(bool bHideHUD);
+	void SetBossIntroSkipHintVisible(bool bVisible);
+
+	TMap<TWeakObjectPtr<UUserWidget>, ESlateVisibility> HUDVisibilityBeforeIntro;
+	TWeakPtr<SWidget> BossIntroWorldHUDLayer;
+	ESlateVisibility WorldHUDVisibilityBeforeIntro = ESlateVisibility::Visible;
+	bool bBossIntroHUDHidden = false;
+
+	TSharedPtr<SWidget> BossIntroSkipHint;
+	bool bBossIntroSkipRequested = false;
 
 	/** CG 阶段广播绑定标志 */
 	bool bMatchPhaseListenerBound = false;

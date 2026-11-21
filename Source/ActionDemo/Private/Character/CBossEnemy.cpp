@@ -4,10 +4,12 @@
 
 #include "AbilitySystem/CBaseAttributeSet.h"
 #include "AbilitySystemComponent.h"
+#include "Components/CBossMovementComponent.h"
 #include "Components/CThreatComponent.h"
 #include "GameplayTags/Tags.h"
 
-ACBossEnemy::ACBossEnemy()
+ACBossEnemy::ACBossEnemy(const FObjectInitializer& ObjectInitializer)
+	: Super(ObjectInitializer.SetDefaultSubobjectClass<UCBossMovementComponent>(ACharacter::CharacterMovementComponentName))
 {
 	// Boss 默认不显示头顶血条：血条与名字走 HUD 底部的 UCBossHealthBarWidget（三种模式通用）
 	bShowOverheadHealthBar = false;

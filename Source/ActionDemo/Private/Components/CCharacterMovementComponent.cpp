@@ -2,6 +2,7 @@
 
 #include "Components/CCharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
+#include "Engine/OverlapResult.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "Character/CPlayerCharacter.h"
@@ -144,7 +145,7 @@ void UCCharacterMovementComponent::EndDodgePawnCollisionOverride()
 	RestoreDodgePawnCollisionWhenClear();
 }
 
-void UCCharacterMovementComponent::RestoreDodgePawnCollisionWhenClear()
+void UCCharacterMovementComponent::RestoreDodgePawnCollisionWhenClear(TArray<FOverlapResult>* BlockingPawns)
 {
 	if (bDodgePawnCollisionOverrideActive || !SavedDodgePawnResponse.IsSet())
 	{
@@ -161,14 +162,23 @@ void UCCharacterMovementComponent::RestoreDodgePawnCollisionWhenClear()
 	}
 
 	const ECollisionResponse PreviousResponse = SavedDodgePawnResponse.GetValue();
-	if (PreviousResponse == ECR_Block)
+	UWorld* World = GetWorld();
+	if (PreviousResponse == ECR_Block && World)
 	{
-		// Test the would-be Pawn block without changing either capsule while they overlap.
 		FCollisionResponseContainer Responses(ECR_Ignore);
 		Responses.SetResponse(ECC_Pawn, ECR_Block);
-		const FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(RestoreDodgePawnCollision), false, CharacterOwner);
-		if (GetWorld()->OverlapBlockingTestByChannel(Capsule->GetComponentLocation(), Capsule->GetComponentQuat(),
-			Capsule->GetCollisionObjectType(), Capsule->GetCollisionShape(), QueryParams, FCollisionResponseParams(Responses)))
+		FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(RestoreDodgePawnCollision), false, CharacterOwner);
+		FCollisionResponseParams UnusedResponses;
+		Capsule->InitSweepCollisionParams(QueryParams, UnusedResponses);
+		const FVector Position = Capsule->GetComponentLocation();
+		const FQuat Rotation = Capsule->GetComponentQuat();
+		const FCollisionShape Shape = Capsule->GetCollisionShape();
+		const ECollisionChannel Channel = Capsule->GetCollisionObjectType();
+		const FCollisionResponseParams PawnResponse(Responses);
+		const bool bOverlaps = BlockingPawns
+			? World->OverlapMultiByChannel(*BlockingPawns, Position, Rotation, Channel, Shape, QueryParams, PawnResponse)
+			: World->OverlapBlockingTestByChannel(Position, Rotation, Channel, Shape, QueryParams, PawnResponse);
+		if (bOverlaps)
 		{
 			return;
 		}
@@ -176,6 +186,70 @@ void UCCharacterMovementComponent::RestoreDodgePawnCollisionWhenClear()
 
 	SavedDodgePawnResponse.Reset();
 	Capsule->SetCollisionResponseToChannel(ECC_Pawn, PreviousResponse);
+}
+
+bool UCCharacterMovementComponent::MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& NewRotation,
+	bool bSweep, FHitResult* OutHit, ETeleportType Teleport)
+{
+	if (!bSweep || Delta.IsNearlyZero() || bDodgePawnCollisionOverrideActive || !SavedDodgePawnResponse.IsSet())
+	{
+		return Super::MoveUpdatedComponentImpl(Delta, NewRotation, bSweep, OutHit, Teleport);
+	}
+
+	TArray<FOverlapResult> BlockingPawns;
+	RestoreDodgePawnCollisionWhenClear(&BlockingPawns);
+	if (!SavedDodgePawnResponse.IsSet())
+	{
+		return Super::MoveUpdatedComponentImpl(Delta, NewRotation, bSweep, OutHit, Teleport);
+	}
+
+	UCapsuleComponent* Capsule = CharacterOwner->GetCapsuleComponent();
+	const FVector Start = Capsule->GetComponentLocation();
+	FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(DodgeExitPawnSweep), false, CharacterOwner);
+	FCollisionResponseParams UnusedResponses;
+	Capsule->InitSweepCollisionParams(QueryParams, UnusedResponses);
+
+	// A roll can end between the two capsule surfaces. Until they separate,
+	// allow retreat and tangential motion but clip displacement into the blocker.
+	FVector ExitDelta = Delta;
+	TArray<FVector, TInlineAllocator<4>> ExitNormals;
+	for (const FOverlapResult& Overlap : BlockingPawns)
+	{
+		const UPrimitiveComponent* Other = Overlap.GetComponent();
+		if (Overlap.bBlockingHit && Other)
+		{
+			QueryParams.AddIgnoredComponent(Other);
+			const FVector Away = (Start - Other->GetComponentLocation()).GetSafeNormal2D();
+			ExitNormals.Add(Away);
+			ExitDelta -= Away * FMath::Min(0.0, FVector::DotProduct(ExitDelta, Away));
+		}
+	}
+	if (ExitNormals.ContainsByPredicate([&ExitDelta](const FVector& Away)
+		{ return FVector::DotProduct(ExitDelta, Away) < -KINDA_SMALL_NUMBER; }))
+	{
+		// A later projection can reintroduce an inward component against another pawn.
+		ExitDelta.X = ExitDelta.Y = 0.0;
+	}
+
+	// The existing contacts are the only exceptions during recovery. With the
+	// capsule still ignoring Pawn at the physics level, sweep for any new contact.
+	FCollisionResponseContainer Responses(ECR_Ignore);
+	Responses.SetResponse(ECC_Pawn, ECR_Block);
+	FHitResult PawnHit;
+	const bool bHitPawn = !ExitDelta.IsNearlyZero() && GetWorld()->SweepSingleByChannel(PawnHit, Start, Start + ExitDelta,
+		NewRotation, Capsule->GetCollisionObjectType(), Capsule->GetCollisionShape(), QueryParams, FCollisionResponseParams(Responses));
+	if (bHitPawn)
+	{
+		ExitDelta *= PawnHit.Time;
+	}
+	FHitResult MoveHit;
+	const bool bMoved = Super::MoveUpdatedComponentImpl(ExitDelta, NewRotation, bSweep, OutHit ? &MoveHit : nullptr, Teleport);
+	if (OutHit)
+	{
+		*OutHit = bHitPawn && !MoveHit.bBlockingHit ? PawnHit : MoveHit;
+	}
+	RestoreDodgePawnCollisionWhenClear();
+	return bMoved;
 }
 
 FNetworkPredictionData_Client* UCCharacterMovementComponent::GetPredictionData_Client() const

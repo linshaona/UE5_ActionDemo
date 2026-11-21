@@ -134,7 +134,7 @@ FText UCMatchOverlayWidget::GetPhaseText() const
 			return LOCTEXT("MatchWaiting", "等待玩家加入…（对局机输入 ActionDemo.Join <房主IP>）");
 
 		case EMatchPhase::BossIntro:
-			return LOCTEXT("BossIntro", "Boss 登场……（ActionDemo.SkipIntro 跳过）");
+			return LOCTEXT("BossIntro", "Boss 登场……");
 
 		case EMatchPhase::Countdown:
 			return FText::Format(LOCTEXT("MatchCountdown", "开局倒计时：{0} 秒"), FText::AsNumber(MatchGS->GetCountdownSeconds()));

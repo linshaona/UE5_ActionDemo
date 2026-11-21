@@ -1,6 +1,7 @@
 // make by linshao
 
 #include "Enemy/BTService/CBTService_FaceTarget.h"
+#include "Enemy/BTService/CBTService_LockedTarget.h"
 
 #include "AIController.h"
 #include "BehaviorTree/BlackboardComponent.h"
@@ -51,7 +52,10 @@ void UCBTService_FaceTarget::OnBecomeRelevant(UBehaviorTreeComponent& OwnerComp,
 void UCBTService_FaceTarget::TickNode(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory, float DeltaSeconds)
 {
 	Super::TickNode(OwnerComp, NodeMemory, DeltaSeconds);
-	FaceTarget(OwnerComp, DeltaSeconds);
+	if (!UCBTService_LockedTarget::IsTurnTaskControllingFacing(OwnerComp))
+	{
+		FaceTarget(OwnerComp, DeltaSeconds);
+	}
 }
 
 void UCBTService_FaceTarget::OnCeaseRelevant(UBehaviorTreeComponent& OwnerComp, uint8* NodeMemory)

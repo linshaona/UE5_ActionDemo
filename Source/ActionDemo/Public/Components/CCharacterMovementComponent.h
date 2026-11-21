@@ -6,6 +6,8 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "CCharacterMovementComponent.generated.h"
 
+struct FOverlapResult;
+
 // ----------------------------------------------------------------------------------
 // 1. 自定义 SavedMove：负责每帧移动记录与压缩标志 (网络预测)
 // ----------------------------------------------------------------------------------
@@ -112,7 +114,9 @@ public:
 	void EndDodgePawnCollisionOverride();
 
 private:
-	void RestoreDodgePawnCollisionWhenClear();
+	virtual bool MoveUpdatedComponentImpl(const FVector& Delta, const FQuat& NewRotation, bool bSweep,
+		FHitResult* OutHit, ETeleportType Teleport) override;
+	void RestoreDodgePawnCollisionWhenClear(TArray<FOverlapResult>* BlockingPawns = nullptr);
 
 	TOptional<ECollisionResponse> SavedDodgePawnResponse;
 	bool bDodgePawnCollisionOverrideActive = false;
