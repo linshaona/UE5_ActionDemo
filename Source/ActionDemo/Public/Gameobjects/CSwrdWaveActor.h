@@ -69,6 +69,7 @@ public:
 protected:
 	virtual void BeginPlay() override;
 	virtual UPrimitiveComponent* GetDamagePrimitive() const override;
+	virtual void ModifyTargetParams(FCDamageEffectParams& Params, AActor* Target) override;
 
 	/** 结算成功后的命中回能收益（能量回复 GE / 属性兜底）与命中点 Debug */
 	virtual void OnDamageSettled(AActor* TargetActor, const FHitResult& HitResult) override;

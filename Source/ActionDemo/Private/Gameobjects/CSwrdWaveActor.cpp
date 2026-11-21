@@ -12,6 +12,19 @@
 #include "Utils/CDebugActor.h"
 #include "DrawDebugHelpers.h"
 
+#if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
+#include "HAL/IConsoleManager.h"
+
+namespace
+{
+	TAutoConsoleVariable<float> CVarWaveBonusDamage(
+		TEXT("ActionDemo.WaveBonusDamage"),
+		0.0f,
+		TEXT("Bonus base damage per BP_Wave hit. Set to 0 to reset. Run on the authority."),
+		ECVF_Cheat);
+}
+#endif
+
 ACSwrdWaveActor::ACSwrdWaveActor()
 {
 	PrimaryActorTick.bCanEverTick = true;
@@ -123,6 +136,20 @@ void ACSwrdWaveActor::OnHitBlock(UPrimitiveComponent* HitComponent, AActor* Othe
 {
 	// 命中静态几何体 / 墙体直接销毁（bPlayFXOnBlocked=false：不播消散特效，历史行为）
 	HandleBlocked(OtherActor, Hit);
+}
+
+void ACSwrdWaveActor::ModifyTargetParams(FCDamageEffectParams& Params, AActor* Target)
+{
+	Super::ModifyTargetParams(Params, Target);
+
+#if !UE_BUILD_SHIPPING && !UE_BUILD_TEST
+	const float BonusDamage = CVarWaveBonusDamage.GetValueOnGameThread();
+	if (FMath::IsFinite(BonusDamage) && BonusDamage > 0.0f
+		&& GetClass()->GetPathName() == TEXT("/Game/ActionDemo/Gameobject/BP_Wave.BP_Wave_C"))
+	{
+		Params.BaseDamage += BonusDamage;
+	}
+#endif
 }
 
 void ACSwrdWaveActor::OnDamageSettled(AActor* TargetActor, const FHitResult& HitResult)
