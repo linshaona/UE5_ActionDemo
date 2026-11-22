@@ -82,13 +82,15 @@ void UCEnemyDashAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
                                         const FGameplayAbilityActivationInfo ActivationInfo,
                                         const FGameplayEventData* TriggerEventData)
 {
-	// 每次激活重置退出状态（InstancedPerActor 复用同一实例）
+	// 每次激活重置退出状态（InstancedPerActor 复用同一实例；锁点状态跨激活保留，不在此清）
 	bDashLaunched = false;
 	bDashExited = false;
 	bObservedAirborne = false;
 	DashStartLocation = FVector::ZeroVector;
 	DashStartTime = 0.0f;
 	LastDashTickTime = 0.0f;
+	bActiveDashTargetLocked = false;
+	ActiveDashTargetLocation = FVector::ZeroVector;
 
 	// 蒙太奇播放与命中结算沿用普攻；提交失败时父类已 EndAbility
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
@@ -98,17 +100,46 @@ void UCEnemyDashAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 	}
 
 	ACharacter* DashCharacter = Cast<ACharacter>(ActorInfo ? ActorInfo->AvatarActor.Get() : nullptr);
-	AActor* DashTarget = ResolveDashTarget(ActorInfo);
-	if (!DashCharacter || !DashTarget)
+	if (!DashCharacter)
 	{
-		// 无目标：不出位移，直接收招（避免蒙太奇空播一遍又退不出距离判定）
+		// 无 Avatar：不出位移，直接收招（避免蒙太奇空播一遍又退不出距离判定）
 		HandleDashExit(TEXT("NoTarget"));
 		return;
 	}
 
+	// 锁点窗口：窗口内再次激活直接冲首次快照的目标位置，不逐段重新瞄准最近玩家当前位置；
+	// 窗口过期（或从未锁定）时本次重新解析并刷新锁点
+	const UWorld* DashWorld = GetWorld();
+	const float Now = DashWorld ? DashWorld->GetTimeSeconds() : 0.0f;
+	const bool bUseLockedLocation = bLockDashTargetLocation && Now < DashLockExpireTime;
+
+	FVector EndLoc;
+	if (bUseLockedLocation)
+	{
+		EndLoc = DashLockLocation;
+	}
+	else
+	{
+		AActor* DashTarget = ResolveDashTarget(ActorInfo);
+		if (!DashTarget)
+		{
+			// 无目标：不出位移，直接收招（避免蒙太奇空播一遍又退不出距离判定）
+			HandleDashExit(TEXT("NoTarget"));
+			return;
+		}
+		EndLoc = DashTarget->GetActorLocation();
+		if (bLockDashTargetLocation)
+		{
+			DashLockLocation = EndLoc;
+			DashLockExpireTime = Now + DashLockWindowDuration;
+		}
+	}
+	// 锁点启用时本次必冲一个固定点（新锁或窗口内旧锁），形态子类据此做"抵达锁点"退出
+	bActiveDashTargetLocked = bLockDashTargetLocation;
+	ActiveDashTargetLocation = EndLoc;
+
 	// 突进位移形态由子类钩子决定（基类默认=弧线 Launch）；目标位置激活瞬间锁定
 	const FVector StartLoc = DashCharacter->GetActorLocation();
-	const FVector EndLoc = DashTarget->GetActorLocation();
 
 	UE_LOG(LogTemp, Display, TEXT("[%s] Dash target distance: %d"),
 		*GetNameSafe(DashCharacter), FMath::RoundToInt(FVector::Dist(StartLoc, EndLoc)));

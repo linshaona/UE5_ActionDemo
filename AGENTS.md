@@ -38,6 +38,14 @@
 - **根因**：胶囊固定偏移是"站姿标定"，快速位移 GA（冲刺前倾/俯冲团身）期间可见身体大幅偏离胶囊轴，Boss 体型越大越明显；骨骼锚点随姿势走，但不选 head——转头/甩头高频抖动全传导给标记（实测"乱飘"），上胸骨骼是稳定与跟姿势的平衡点。
 - **取舍记录**：试过 KeepRelative/KeepWorld 让 BP 视口可拖拽——BP 侧拖的是"胶囊空间"偏移、换挂后坐标系含义变了，视口显示与游戏位置不一致（用户否决回退）；**当前形态 = Snap 钉骨骼原点、位置不可拖**，要微调位置换骨骼名或加新属性前先想清楚 BP 拖拽值的坐标系语义。加 UPROPERTY 的改动 Live Coding 打不了补丁，必须关编辑器全量编译。
 
+## 敌人突进锁点窗口（2026-11-22 代码落地，用户裁决方案 C）
+
+- **背景与语义**：Crunch 连续 Dashing 每段激活都重新 `ResolveDashTarget`（最近玩家当前位置），多段连发视觉上是"追踪"。突进 GA 内**单段轨迹本来就是激活瞬间锁定的**（方向成员中途无人改写；AM_Dashing 无 Root Motion/转向 Notify；BB 的 TargetLocationKey 持续刷新是 UpdateKeyInfo 服务正常行为且 Crunch 树无消费方，与轨迹无关）——真正要修的是跨段重瞄。方案 C（GA 内锁点窗口，不碰行为树）：`UCEnemyDashAttack` 新增 `bLockDashTargetLocation`（基类默认 false，存量资产零影响）/ `DashLockWindowDuration`（默认 8s）；启用后首次激活快照最近玩家位置（`DashLockLocation`+`DashLockExpireTime`，**跨激活保留**，EndAbility 不清），窗口内再次激活直接冲同一点、跳过目标解析；窗口过期后下次激活重新解析并刷新锁点。窗口时长必须大于树上突进分支重触发间隔（BTDecorator_Cooldown，Crunch Dashing 分支 5s）才能跨段生效。
+- **抵达锁点退出**：锁点启用时 `bActiveDashTargetLocked`/`ActiveDashTargetLocation`（protected）指向本次固定点，`UCEnemyStraightDashAttack::UpdateDashMovement` 检测冲过锁定点（沿 `DashDirection` 点积 ≥0）即 `HandleDashExit("ReachedLockedLocation")` 收招，不对着"残影"滑满 MaxDashDistance；锁点关闭时不生效，弧线突进（Boris `GA_Boris_DistantATK_P1`，基类默认关）保持历史行为。
+- **启用面与边界**：`UCEnemyStraightDashAttack` ctor 默认开启（`GA_Crunch_Dashing` 资产无覆盖，全量编译后 CDO 继承 true；UPROPERTY 变更需关编辑器全量编译）；窗口内再次激活若 Boss 已在锁定点旁（方向零向量）解算失败按 SolveFailed 收招——BT 距离装饰器（>1000）+ 冷却使该场景罕见。
+
+
+
 ## 角色间碰撞：突进 GA 临时忽略玩家，禁全局穿透（2026-10-24 用户裁决）
 
 - **问题**：突进类 GA 落点锁玩家位置，Boss 高速砸进玩家胶囊被双方胶囊 Blocking 阻挡解析弹飞（不是爆炸卷进判定——Notify 生成时 Instigator=施放者，爆风过滤链本来就忽略源）。
@@ -137,3 +145,11 @@
 
 - **资产**：`/Game/ActionDemo/UI/Widget/WBP_WallTutorial`（控件树 SizeBox 1200×920 → FrameBorder 金框 → BgBorder 深色 → VerticalBox 20 行：键鼠/手柄/旁观三段操作说明）+ `/Game/ActionDemo/Gameobject/WallTutorial/BP_WallTutorialBoard`（Actor BP，组件 `WallTutorialWidget`：Space=World / WidgetClass=WBP_WallTutorial / DrawSize 1200×920 与 SizeBox HeightOverride 匹配 / CollisionPresets=NoCollision）。旁观按键来自 `IMC_SpectatorPawn_{Keyboard,Gamepad}` 的 `IA_FlyUp/FlyDown`（空格/左Ctrl、LB/RB）。
 - **自动化边界**：Python 未导出 `UWidgetTree`/`USimpleConstructionScript`/`USCS_Node`，BP 组件模板路径 MCP 不可达；修改 DrawSize 等组件默认值需在编辑器 Details 面板保存，且 MCP 反射修改 UMG 属性后需 Compile/保存以刷新预览缓存。
+
+## Boss 骑上柱子底座：球体胶囊 + NavMesh 余量失配（2026-11-22 定位并修复 A+B2）
+
+- **根因（PIE 实测定位）**：`BP_CrunchBoss` ActorScale=2 → 世界胶囊 = 半径 160 / 半高 176 的**近球体**（组件本值 80×88，读尺寸必须乘 ActorScale）；Level1 的 `RecastNavMesh-Default` `agentRadius=35`（引擎默认，从未按大角色调参），导航贴障碍只留 35cm，Boss 球体必然压上障碍。对峙横移（`CBTTask_FindLinearStrafePos` 投影 → 引擎 `BTTask_MoveTo`，默认寻路）把 Boss 带到底座旁后，球体被水平推力挤上 106cm 底座顶角——接触点在球面下侧、法线上倾，逐帧穿插解析（`ResolvePenetration` 沿最小穿透方向）把它顶起滑行，**全程 `MOVE_Walking`、与 MaxStepHeight 无关**（调步高/关 StepUp 无效）。实测抓拍：Boss z=226 时球心到 `Cover Base -1 1` 顶角 3D 距离 163.5 ≈ 球半径 160（球正骑在顶角上悬挑滑行），随后落回地面站姿 z=178.1（=2.1 贴地 + 176 半高）。Wraith（scale=1，r=34）机制上爬不上 106 台阶，不受影响。
+- **物理规则沉淀**：底球半径为 R 的球体胶囊，被水平推力顶着时可"滚"上高度 < R 的任意台沿（穿插解析驱动，非 StepUp）。防骑沿两条正路：台沿高度 ≥ 底球半径（隐形加高碰撞），或底球半径 < 台阶高度（改胶囊形状——会加剧视觉穿墙且动硬碰撞手感基准，不推荐）。
+- **修复 A（导航面）**：Level1 的 `RecastNavMesh-Default` `agentRadius` 35→110（实例值随关卡存盘；运行时 Dynamic 再生读实例配置）。引擎会告警 `Changing AgentRadius directly on RecastNavMesh instance is unsupported`（正规途径是 Project Settings > NavigationSystem > SupportedAgents）——对既有实例实例值即生效配置，但**删除重建导航或新建关卡**时要记得走 SupportedAgents。agentRadius 是 build 参数会全局侵蚀通行面：已知通道（掩体-墙 721 / 同侧双柱间 1286 / 门廊 ~2476cm）均 > 2×110，安全。
+- **修复 B2（物理兜底）**：`Level1_DuoArena` 四个 `Cover Base`（StaticMeshActor_8/11/24/27）各加子级 `BlockerBox`（BoxComponent）：继承底座旋转/缩放，占地 = 底座占地（world 425×355），高度 **z 0→180**（相对 root：location z=34.9057、extent (50,50,84.9057)——root scale (4.25,3.55,1.06) 会乘上去，别按世界尺寸直填）。碰撞 = objectType `ECC_WorldDynamic` + 仅 `Pawn=Block`（其余 Overlap）+ QueryOnly：角色胶囊被挡在 180 高隐形墙，弹体扫掠用 WorldDynamic 通道（Overlap）照常穿过，导航/攻击的 WorldStatic 查询无感——同"门楣仅阻挡 Pawn"惯例。180 > 球半径 160 → 球只产生平面接触、穿插解析水平外推，物理上无法骑上。玩家 JumpZ=500（跳高 ~127cm）原本能跳上 106 底座沿，B2 有意收掉该行为。
+- **MCP 落地陷阱**：子关卡 actor 的 MCP 写操作被封装层统一拒绝（报 `InterchangeEditorScriptLibrary` 假错误，读操作正常），须先在 Levels 面板**双击子关卡设为当前关卡**再写；`bodyInstance.collisionResponses.responseArray` 嵌套写只在**同尺寸改写**时成功（0→N 扩容报 `ArrayRemove: elements changed alongside the size change`），fresh BoxComponent 默认 `OverlapAllDynamic` 恰好自带 8 项全 Overlap 数组，直接同尺寸改写 Pawn 项即可；嵌套 `defaultResponse` 不可写，走数组通道解决。

@@ -16,6 +16,12 @@
  *   顶点拦截转下砸等；钩子内可触发 HandleDashExit（如卡墙退出）。
  * 蒙太奇本体无需 root motion。距离门禁/落点回收等战术决策由后续行为树负责，GA 内不做。
  *
+ * 锁点窗口（可选，bLockDashTargetLocation）：启用后首次激活快照最近玩家位置，
+ * 窗口时长（DashLockWindowDuration）内的再次激活直接冲同一点，不逐段重新瞄准——
+ * 连续多段突进冲"残影"，可被走位骗掉；窗口过期后下次激活重新解析并刷新锁点。
+ * 锁点启用时本次必冲一个固定点（bActiveDashTargetLocked/ActiveDashTargetLocation
+ * 供形态子类做"抵达锁点即收招"判定）。
+ *
  * 退出机制（"什么时候收招"由最先满足的一条触发）：
  * 1. 【命中退出】父类 OnAttackHit_Implementation 结算后跳到 End section（蒙太奇里需配攻击
  *    判定通知；只在 Payload.Target 有效时触发——挥空不断招）；
@@ -72,6 +78,12 @@ protected:
 	/** 是否仍在突进（已发起 + 未收招 + 能力仍激活） */
 	bool IsDashInProgress() const;
 
+	/** 本次激活实际冲向的目标位置（锁点或新解析快照；形态子类"抵达锁点"退出判定用） */
+	FVector ActiveDashTargetLocation = FVector::ZeroVector;
+
+	/** 本次激活是否冲向一个固定点（锁点启用即 true；抵达锁点退出只在此生效，锁点关闭保持历史行为） */
+	bool bActiveDashTargetLocked = false;
+
 public:
 	/** 弹道弧度参数（0=贴地直线，1=高抛；越大弧顶越高、滞空越久） */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Dash", meta = (ClampMin = "0.0", ClampMax = "1.0"))
@@ -101,6 +113,15 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Dash", meta = (ClampMin = "0.0"))
 	float DashMaxDuration = 3.0f;
 
+	/** 锁点窗口启用：窗口内再次激活不重新瞄准最近玩家，直接冲首次激活快照的目标位置 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Dash")
+	bool bLockDashTargetLocation = false;
+
+	/** 锁点窗口时长 (秒，从首次锁定起算)：过期后下次激活重新解析目标并刷新锁点。
+	 *  需大于树上突进分支的重触发间隔（BTDecorator_Cooldown，Crunch Dashing 分支默认 5s）才能跨段生效 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Combat|Dash", meta = (ClampMin = "0.0"))
+	float DashLockWindowDuration = 8.0f;
+
 private:
 	/** 距离/落地判定轮询定时器 */
 	FTimerHandle DashProgressTimerHandle;
@@ -122,4 +143,10 @@ private:
 
 	/** 轮询中是否已观察到滞空（用于识别 空中->地面 的落地跳变） */
 	bool bObservedAirborne = false;
+
+	/** 锁定的目标位置（DashLockExpireTime 未过期时有效；跨激活保留，窗口过期重新解析时刷新） */
+	FVector DashLockLocation = FVector::ZeroVector;
+
+	/** 锁点失效的世界时间（激活时与 World->GetTimeSeconds() 比较；初值 0 = 从未锁定） */
+	float DashLockExpireTime = 0.0f;
 };

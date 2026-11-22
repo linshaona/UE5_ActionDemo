@@ -5,6 +5,13 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 
+UCEnemyStraightDashAttack::UCEnemyStraightDashAttack()
+{
+	// 直线突进默认启用锁点窗口：一次决策的多段突进冲同一快照位置（冲"残影"），
+	// 不逐段重瞄最近玩家当前位置——突进从追踪变成可读、可走位躲开的威胁
+	bLockDashTargetLocation = true;
+}
+
 bool UCEnemyStraightDashAttack::LaunchDashMovement(ACharacter* DashCharacter, const FVector& StartLoc, const FVector& TargetLoc)
 {
 	UCharacterMovementComponent* Movement = DashCharacter ? DashCharacter->GetCharacterMovement() : nullptr;
@@ -61,11 +68,20 @@ void UCEnemyStraightDashAttack::UpdateDashMovement(float DeltaSeconds)
 		if (++BlockedTickCount >= 3)
 		{
 			HandleDashExit(TEXT("Blocked"));
+			return;
 		}
 	}
 	else
 	{
 		BlockedTickCount = 0;
+	}
+
+	// 抵达锁点退出：当前位置已冲过本次锁定的目标点即收招——锁点语义是冲到"残影"为止，
+	// 不对着空气滑满 MaxDashDistance。点积 >= 0 = 已到达/越过锁定点沿突进方向的投影
+	if (bActiveDashTargetLocked &&
+		FVector::DotProduct(CurrentLoc - ActiveDashTargetLocation, DashDirection) >= 0.f)
+	{
+		HandleDashExit(TEXT("ReachedLockedLocation"));
 	}
 }
 
