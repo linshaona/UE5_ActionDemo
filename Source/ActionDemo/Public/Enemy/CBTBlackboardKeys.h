@@ -37,4 +37,8 @@ namespace CBTBlackboardKeys
 
 		/** Float：Boss 自身当前血量百分比（0.0 ~ 1.0，UpdateKeyInfo 写入，血量阶段切换/招式门控用） */
 		constexpr const TCHAR* HealthPercent = TEXT("HealthPercent");
+
+		/** Vector：突进锁点快照（CBTService_DashLockLocation 写入/清零，UCEnemyDashAttack 开关开启时读——
+		 *  一次决策的多段突进冲同一点，不逐段重瞄；零向量=无锁，GA 回退最近玩家解析） */
+		constexpr const TCHAR* DashLockLocation = TEXT("DashLockLocation");
 	}

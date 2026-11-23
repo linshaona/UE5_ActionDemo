@@ -38,12 +38,10 @@
 - **根因**：胶囊固定偏移是"站姿标定"，快速位移 GA（冲刺前倾/俯冲团身）期间可见身体大幅偏离胶囊轴，Boss 体型越大越明显；骨骼锚点随姿势走，但不选 head——转头/甩头高频抖动全传导给标记（实测"乱飘"），上胸骨骼是稳定与跟姿势的平衡点。
 - **取舍记录**：试过 KeepRelative/KeepWorld 让 BP 视口可拖拽——BP 侧拖的是"胶囊空间"偏移、换挂后坐标系含义变了，视口显示与游戏位置不一致（用户否决回退）；**当前形态 = Snap 钉骨骼原点、位置不可拖**，要微调位置换骨骼名或加新属性前先想清楚 BP 拖拽值的坐标系语义。加 UPROPERTY 的改动 Live Coding 打不了补丁，必须关编辑器全量编译。
 
-## 敌人突进锁点窗口（2026-11-22 代码落地，用户裁决方案 C）
+## 敌人突进锁点：黑板快照键方案（2026-11-23 用户裁决，方案 C 已否决回退）
 
-- **背景与语义**：Crunch 连续 Dashing 每段激活都重新 `ResolveDashTarget`（最近玩家当前位置），多段连发视觉上是"追踪"。突进 GA 内**单段轨迹本来就是激活瞬间锁定的**（方向成员中途无人改写；AM_Dashing 无 Root Motion/转向 Notify；BB 的 TargetLocationKey 持续刷新是 UpdateKeyInfo 服务正常行为且 Crunch 树无消费方，与轨迹无关）——真正要修的是跨段重瞄。方案 C（GA 内锁点窗口，不碰行为树）：`UCEnemyDashAttack` 新增 `bLockDashTargetLocation`（基类默认 false，存量资产零影响）/ `DashLockWindowDuration`（默认 8s）；启用后首次激活快照最近玩家位置（`DashLockLocation`+`DashLockExpireTime`，**跨激活保留**，EndAbility 不清），窗口内再次激活直接冲同一点、跳过目标解析；窗口过期后下次激活重新解析并刷新锁点。窗口时长必须大于树上突进分支重触发间隔（BTDecorator_Cooldown，Crunch Dashing 分支 5s）才能跨段生效。
-- **抵达锁点退出**：锁点启用时 `bActiveDashTargetLocked`/`ActiveDashTargetLocation`（protected）指向本次固定点，`UCEnemyStraightDashAttack::UpdateDashMovement` 检测冲过锁定点（沿 `DashDirection` 点积 ≥0）即 `HandleDashExit("ReachedLockedLocation")` 收招，不对着"残影"滑满 MaxDashDistance；锁点关闭时不生效，弧线突进（Boris `GA_Boris_DistantATK_P1`，基类默认关）保持历史行为。
-- **启用面与边界**：`UCEnemyStraightDashAttack` ctor 默认开启（`GA_Crunch_Dashing` 资产无覆盖，全量编译后 CDO 继承 true；UPROPERTY 变更需关编辑器全量编译）；窗口内再次激活若 Boss 已在锁定点旁（方向零向量）解算失败按 SolveFailed 收招——BT 距离装饰器（>1000）+ 冷却使该场景罕见。
-
+- **裁决记录**：方案 C（GA 内锁点窗口，`UCEnemyDashAttack` 加 `bLockDashTargetLocation`/`DashLockWindowDuration` + 直线子类抵达锁点退出）已落地并被用户否决回退（d70935e 中的源文件部分已 restore；同提交的骑柱地图修复与本方案无关，保留）。改按方案 B：**黑板快照键**，锁点状态外置到黑板，由 BT 侧管理生命周期。
+- **语义**：`CBTBlackboardKeys::DashLockLocation`（Vector，零向量=无锁约定，同 Wraith AimLocation 惯例）。突进分支挂专属 BT 服务：**首次进分支**把 `TargetActor` 当前位置快照写入 `DashLockLocation`；分支退出（CeaseRelevant）清键。窗口内再次激活的突进 GA 经 `bUseBlackboardDashLockLocation`（`UCEnemyDashAttack` 开关，对齐 Wraith `bAimAtBlackboardLocation` 的 BB 直读惯例）读该键解算突进方向，不再重瞄最近玩家当前位置；键为空/零向量回退原解析。黑板键为进程共享状态——不重新快照就一直冲同一点，正是"一次决策的多段突进冲同一点"的锁点语义。
 
 
 ## 角色间碰撞：突进 GA 临时忽略玩家，禁全局穿透（2026-10-24 用户裁决）

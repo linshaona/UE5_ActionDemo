@@ -13,8 +13,6 @@
  * （移动模式 save/restore 惯例同 CBaseEnemyCharacter 的 AwaitBattle 冻结，含 MOVE_None 兜底）。
  *
  * 新增退出条件【卡墙】：连续多帧实际位移远低于预期位移（撞墙推不进）即收招。
- * 新增退出条件【抵达锁点】：本类 ctor 默认启用基类锁点窗口（bLockDashTargetLocation），
- * 一次决策的多段突进冲同一快照位置；冲过该点即收招，不对着"残影"滑满 MaxDashDistance。
  * 命中/距离/超时退出与蒙太奇收招流程全部沿用基类；bExitOnLand 对贴地突进自然不触发。
  */
 UCLASS()
@@ -23,8 +21,6 @@ class ACTIONDEMO_API UCEnemyStraightDashAttack : public UCEnemyDashAttack
 	GENERATED_BODY()
 
 public:
-	UCEnemyStraightDashAttack();
-
 	virtual void EndAbility(const FGameplayAbilitySpecHandle Handle,
 	                        const FGameplayAbilityActorInfo* ActorInfo,
 	                        const FGameplayAbilityActivationInfo ActivationInfo,

@@ -2,6 +2,9 @@
 
 #include "AbilitySystem/Abilities/Enemy/CEnemyDashAttack.h"
 
+#include "AIController.h"
+#include "BehaviorTree/BlackboardComponent.h"
+#include "Character/CBaseEnemyCharacter.h"
 #include "Engine/World.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/Character.h"
@@ -77,20 +80,43 @@ AActor* UCEnemyDashAttack::ResolveDashTarget(const FGameplayAbilityActorInfo* Ac
 	return BestTarget;
 }
 
+bool UCEnemyDashAttack::ResolveDashLockLocation(FVector& OutLockLocation) const
+{
+	if (!bUseBlackboardDashLockLocation || DashLockLocationKeyName == NAME_None)
+	{
+		return false;
+	}
+
+	const ACBaseEnemyCharacter* EnemyCharacter = Cast<ACBaseEnemyCharacter>(GetAvatarActorFromActorInfo());
+	if (!EnemyCharacter)
+	{
+		return false;
+	}
+
+	const AAIController* AIController = Cast<AAIController>(EnemyCharacter->GetController());
+	const UBlackboardComponent* Blackboard = AIController ? AIController->GetBlackboardComponent() : nullptr;
+	if (!Blackboard)
+	{
+		return false;
+	}
+
+	// Vector 键沿用零向量=无锁约定（Wraith ResolveAimLocation 同款）
+	const FBlackboard::FKey LockKey = Blackboard->GetKeyID(DashLockLocationKeyName);
+	return Blackboard->GetLocationFromEntry(LockKey, OutLockLocation) && !OutLockLocation.IsZero();
+}
+
 void UCEnemyDashAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
                                         const FGameplayAbilityActorInfo* ActorInfo,
                                         const FGameplayAbilityActivationInfo ActivationInfo,
                                         const FGameplayEventData* TriggerEventData)
 {
-	// 每次激活重置退出状态（InstancedPerActor 复用同一实例；锁点状态跨激活保留，不在此清）
+	// 每次激活重置退出状态（InstancedPerActor 复用同一实例）
 	bDashLaunched = false;
 	bDashExited = false;
 	bObservedAirborne = false;
 	DashStartLocation = FVector::ZeroVector;
 	DashStartTime = 0.0f;
 	LastDashTickTime = 0.0f;
-	bActiveDashTargetLocked = false;
-	ActiveDashTargetLocation = FVector::ZeroVector;
 
 	// 蒙太奇播放与命中结算沿用普攻；提交失败时父类已 EndAbility
 	Super::ActivateAbility(Handle, ActorInfo, ActivationInfo, TriggerEventData);
@@ -107,16 +133,14 @@ void UCEnemyDashAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 		return;
 	}
 
-	// 锁点窗口：窗口内再次激活直接冲首次快照的目标位置，不逐段重新瞄准最近玩家当前位置；
-	// 窗口过期（或从未锁定）时本次重新解析并刷新锁点
-	const UWorld* DashWorld = GetWorld();
-	const float Now = DashWorld ? DashWorld->GetTimeSeconds() : 0.0f;
-	const bool bUseLockedLocation = bLockDashTargetLocation && Now < DashLockExpireTime;
-
+	// 突进位移形态由子类钩子决定（基类默认=弧线 Launch）；目标位置激活瞬间锁定。
+	// 黑板锁点优先（BT 服务写的快照——多段突进冲同一点不重瞄），键无效回退最近玩家解析
+	const FVector StartLoc = DashCharacter->GetActorLocation();
 	FVector EndLoc;
-	if (bUseLockedLocation)
+	if (ResolveDashLockLocation(EndLoc))
 	{
-		EndLoc = DashLockLocation;
+		UE_LOG(LogTemp, Display, TEXT("[%s] Dash using locked location (dist: %d)"),
+			*GetNameSafe(DashCharacter), FMath::RoundToInt(FVector::Dist(StartLoc, EndLoc)));
 	}
 	else
 	{
@@ -128,18 +152,7 @@ void UCEnemyDashAttack::ActivateAbility(const FGameplayAbilitySpecHandle Handle,
 			return;
 		}
 		EndLoc = DashTarget->GetActorLocation();
-		if (bLockDashTargetLocation)
-		{
-			DashLockLocation = EndLoc;
-			DashLockExpireTime = Now + DashLockWindowDuration;
-		}
 	}
-	// 锁点启用时本次必冲一个固定点（新锁或窗口内旧锁），形态子类据此做"抵达锁点"退出
-	bActiveDashTargetLocked = bLockDashTargetLocation;
-	ActiveDashTargetLocation = EndLoc;
-
-	// 突进位移形态由子类钩子决定（基类默认=弧线 Launch）；目标位置激活瞬间锁定
-	const FVector StartLoc = DashCharacter->GetActorLocation();
 
 	UE_LOG(LogTemp, Display, TEXT("[%s] Dash target distance: %d"),
 		*GetNameSafe(DashCharacter), FMath::RoundToInt(FVector::Dist(StartLoc, EndLoc)));
