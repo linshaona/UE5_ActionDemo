@@ -72,9 +72,16 @@ void UCBossGroupHealthBarWidget::SyncEntriesTick()
 	}
 
 	const ACGameState* MatchGS = GetWorld() ? GetWorld()->GetGameState<ACGameState>() : nullptr;
+	const bool bRegionEncounter = MatchGS && MatchGS->HasRegionEncounter();
+	if (bRegionEncounter && MatchGS->GetMatchPhase() != EMatchPhase::InProgress)
+	{
+		EnsureEntryCount(0);
+		return;
+	}
 
-	// Single and Coop share the registered formation. PvP resolves its opponent separately.
-	if (MatchGS && MatchGS->GetMatchMode() != EMatchMode::PvP && !MatchGS->GetBossEnemies().IsEmpty())
+	// 区域对局的编队可能暂未复制到本端，保持空条目直到收到 Boss。
+	if (MatchGS && MatchGS->GetMatchMode() != EMatchMode::PvP
+		&& (bRegionEncounter || !MatchGS->GetBossEnemies().IsEmpty()))
 	{
 		TArray<ACBaseEnemyCharacter*, TInlineAllocator<4>> Bosses;
 		for (ACBaseEnemyCharacter* Boss : MatchGS->GetBossEnemies())
@@ -96,7 +103,7 @@ void UCBossGroupHealthBarWidget::SyncEntriesTick()
 		return;
 	}
 
-	// PvP 对手和未登记 Boss 的旧关卡仍由单条血条自行解析目标。
+	// PvP 对手和没有区域流程的旧关卡仍由单条血条自行解析目标。
 	EnsureEntryCount(1);
 	if (Entries.Num() > 0)
 	{

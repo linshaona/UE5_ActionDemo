@@ -37,6 +37,10 @@ void ACGameMode::InitGameState()
 	if (ACGameState* MatchGS = GetMatchState())
 	{
 		MatchGS->SetMatchMode(GetMatchMode());
+		if (GetCurrentRegion())
+		{
+			MatchGS->SetPreloadedRegionIndex(CurrentRegionIndex);
+		}
 	}
 }
 
@@ -366,15 +370,25 @@ TArray<ACBaseEnemyCharacter*> ACGameMode::FindRegionEnemies(const FRegionInfo& R
 		return Result;
 	}
 
+	const ACGameState* MatchGS = GetMatchState();
+	const ULevel* RegionLevel = MatchGS ? MatchGS->GetRegionStreamingLevel(RegionActor->GetRegionIndex()) : nullptr;
+	const ULevel* PersistentLevel = GetWorld()->PersistentLevel;
 	for (TActorIterator<ACBaseEnemyCharacter> It(GetWorld()); It; ++It)
 	{
 		ACBaseEnemyCharacter* Enemy = *It;
 		const UAbilitySystemComponent* ASC = Enemy ? Enemy->GetAbilitySystemComponent() : nullptr;
-		if (!Enemy || !ASC || ASC->HasMatchingGameplayTag(CTags::Status::Dead) || !RegionActor->ContainsEnemy(Enemy))
+		if (!ASC || ASC->HasMatchingGameplayTag(CTags::Status::Dead))
 		{
 			continue;
 		}
-		Result.Add(Enemy);
+
+		// 同时流送了多个区域时，按实际实例认领。标签和距离用于主关卡摆位。
+		const ULevel* EnemyLevel = Enemy->GetLevel();
+		if ((RegionLevel && EnemyLevel == RegionLevel)
+			|| (EnemyLevel == PersistentLevel && RegionActor->ContainsEnemy(Enemy)))
+		{
+			Result.Add(Enemy);
+		}
 	}
 	return Result;
 }
@@ -738,6 +752,7 @@ void ACGameMode::HandleRegionCleared()
 	if (MatchGS)
 	{
 		MatchGS->SetMatchPhase(EMatchPhase::WaitingForPlayers);
+		MatchGS->SetPreloadedRegionIndex(CurrentRegionIndex);
 	}
 }
 

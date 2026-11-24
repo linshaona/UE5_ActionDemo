@@ -5,6 +5,7 @@
 #include "AbilitySystemComponent.h"
 #include "Algo/AnyOf.h"
 #include "Character/CBaseEnemyCharacter.h"
+#include "Engine/Level.h"
 #include "Engine/LevelStreaming.h"
 #include "Engine/LevelStreamingDynamic.h"
 #include "EngineUtils.h"
@@ -65,6 +66,7 @@ void ACGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifet
 	DOREPLIFETIME(ACGameState, RegionResetCountdownTotal);
 	DOREPLIFETIME(ACGameState, RematchConfirmedPlayers);
 	DOREPLIFETIME(ACGameState, ReplicatedRegionIndex);
+	DOREPLIFETIME(ACGameState, PreloadedRegionIndex);
 	DOREPLIFETIME(ACGameState, ClearedRegionIndices);
 }
 
@@ -119,6 +121,22 @@ void ACGameState::SetBossEnemies(const TArray<ACBaseEnemyCharacter*>& InBosses)
 	{
 		BossEnemies.Add(Boss);
 	}
+}
+
+bool ACGameState::HasRegionEncounter() const
+{
+	if (MatchMode == EMatchMode::PvP)
+	{
+		return false;
+	}
+	if (PreloadedRegionIndex >= 0 || ReplicatedRegionIndex >= 0)
+	{
+		return true;
+	}
+
+	// 客户端收到区域索引之前，也可从主关卡的区域标记识别区域对局。
+	const UWorld* World = GetWorld();
+	return World && TActorIterator<ACCoopRegion>(World);
 }
 
 ACBaseEnemyCharacter* ACGameState::GetBossEnemy() const
@@ -223,13 +241,23 @@ void ACGameState::SetReplicatedRegionIndex(int32 NewIndex)
 	}
 	ReplicatedRegionIndex = NewIndex;
 	// OnRep 只在客户端触发，服务器本端立即应用流送
-	OnRep_ReplicatedRegionIndex();
+	OnRep_RegionStreamingIndices();
 }
 
-void ACGameState::OnRep_ReplicatedRegionIndex()
+void ACGameState::SetPreloadedRegionIndex(int32 NewIndex)
+{
+	if (!HasAuthority() || PreloadedRegionIndex == NewIndex)
+	{
+		return;
+	}
+	PreloadedRegionIndex = NewIndex;
+	OnRep_RegionStreamingIndices();
+}
+
+void ACGameState::OnRep_RegionStreamingIndices()
 {
 	UpdateRegionEntranceGates(*this);
-	ApplyRegionStreaming(ReplicatedRegionIndex);
+	ApplyRegionStreaming();
 }
 
 void ACGameState::MarkRegionCleared(int32 RegionIndex)
@@ -284,29 +312,11 @@ void ACGameState::ReloadRegion(const int32 RegionIndex)
 	MulticastReloadRegion(RegionIndex, RegionReloadSerial);
 }
 
-void ACGameState::ApplyRegionStreaming(int32 RegionIndex)
+void ACGameState::ApplyRegionStreaming()
 {
-	UWorld* World = GetWorld();
-	if (!World)
-	{
-		return;
-	}
-
-	// 解析目标区域的子关卡资产：ACCoopRegion 是关卡 Actor 各端都有，按序号取第一个匹配（与 GM 缓存的排序语义一致）
-	TSoftObjectPtr<UWorld> RegionLevel;
-	for (TActorIterator<ACCoopRegion> It(World); It; ++It)
-	{
-		if (It->GetRegionIndex() == RegionIndex)
-		{
-			RegionLevel = It->GetRegionLevel();
-			break;
-		}
-	}
-
-	// 卸载其余区域的流送实例（含失效条目清理）；目标区域随后单独处理
 	for (auto It = LoadedRegionLevels.CreateIterator(); It; ++It)
 	{
-		if (It->Key == RegionIndex && It->Value.IsValid())
+		if ((It->Key == ReplicatedRegionIndex || It->Key == PreloadedRegionIndex) && It->Value.IsValid())
 		{
 			continue;
 		}
@@ -318,15 +328,37 @@ void ACGameState::ApplyRegionStreaming(int32 RegionIndex)
 		It.RemoveCurrent();
 	}
 
-	// 目标区域未配置子关卡 → 无内容可载（视为就绪）
-	if (RegionLevel.IsNull())
+	LoadRegionIfNeeded(ReplicatedRegionIndex);
+	if (PreloadedRegionIndex != ReplicatedRegionIndex)
+	{
+		LoadRegionIfNeeded(PreloadedRegionIndex);
+	}
+}
+
+void ACGameState::LoadRegionIfNeeded(int32 RegionIndex)
+{
+	UWorld* World = GetWorld();
+	if (!World || RegionIndex < 0)
 	{
 		return;
 	}
 
-	// 幂等：本端已在加载/已加载（含加载失败被清掉后重试的路径），跳过重复加载
-	if (TWeakObjectPtr<ULevelStreamingDynamic>* Existing = LoadedRegionLevels.Find(RegionIndex);
+	if (const TWeakObjectPtr<ULevelStreamingDynamic>* Existing = LoadedRegionLevels.Find(RegionIndex);
 		Existing && Existing->IsValid())
+	{
+		return;
+	}
+
+	TSoftObjectPtr<UWorld> RegionLevel;
+	for (TActorIterator<ACCoopRegion> It(World); It; ++It)
+	{
+		if (It->GetRegionIndex() == RegionIndex)
+		{
+			RegionLevel = It->GetRegionLevel();
+			break;
+		}
+	}
+	if (RegionLevel.IsNull())
 	{
 		return;
 	}
@@ -355,14 +387,32 @@ bool ACGameState::IsRegionContentLoaded(int32 RegionIndex) const
 	{
 		return true;
 	}
-	return Entry->Get()->IsLevelLoaded();
+	return Entry->Get()->IsLevelVisible();
+}
+
+const ULevel* ACGameState::GetRegionStreamingLevel(const int32 RegionIndex) const
+{
+	const TWeakObjectPtr<ULevelStreamingDynamic>* Entry = LoadedRegionLevels.Find(RegionIndex);
+	const ULevelStreamingDynamic* Instance = Entry ? Entry->Get() : nullptr;
+	return Instance ? Instance->GetLoadedLevel() : nullptr;
+}
+
+bool ACGameState::IsRegionStreamingLevel(const ULevel* Level) const
+{
+	if (!Level)
+	{
+		return false;
+	}
+	return Algo::AnyOf(LoadedRegionLevels, [Level](const auto& Entry)
+	{
+		const ULevelStreamingDynamic* Instance = Entry.Value.Get();
+		return Instance && Instance->GetLoadedLevel() == Level;
+	});
 }
 
 UWorld* ACGameState::GetRegionStreamingWorld(const int32 RegionIndex) const
 {
-	const TWeakObjectPtr<ULevelStreamingDynamic>* Entry = LoadedRegionLevels.Find(RegionIndex);
-	const ULevelStreamingDynamic* Instance = Entry ? Entry->Get() : nullptr;
-	const ULevel* LoadedLevel = Instance ? Instance->GetLoadedLevel() : nullptr;
+	const ULevel* LoadedLevel = GetRegionStreamingLevel(RegionIndex);
 	return LoadedLevel ? LoadedLevel->GetTypedOuter<UWorld>() : nullptr;
 }
 

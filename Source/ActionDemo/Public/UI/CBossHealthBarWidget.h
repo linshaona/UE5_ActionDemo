@@ -14,7 +14,7 @@ class UAbilitySystemComponent;
  *
  * 两种工作方式：
  * 1. 自驱动（默认/单独使用）：0.5s 轮询解析"当前目标"——
- *    PvP 对手 → GS 登记的 Boss（兼容单条）→ 单机场上 ACBossEnemy 扫描
+ *    PvP 对手、区域开战后 GS 登记的 Boss、或没有区域流程的旧地图场上的 Boss。
  * 2. 容器推送（UCBossGroupHealthBarWidget 管理多 Boss 编队，一 Boss 一条）：
  *    SetExternalTarget 推送目标，跳过自解析轮询；ClearExternalTarget 退出推送回到自驱动
  *
@@ -43,7 +43,7 @@ protected:
 	UFUNCTION()
 	void ResolveTargetTick();
 
-	/** 解析当前目标：PvP 对手 → GS 登记的 Boss → 场上 ACBossEnemy 扫描（找到返回 true 并填充出参） */
+	/** 解析当前对手或 Boss（找到返回 true 并填充出参）。 */
 	bool ResolveTarget(UAbilitySystemComponent*& OutTargetASC, FText& OutTargetName, AActor*& OutTargetActor) const;
 
 	/** 蓝图事件：绑定到新目标（可用于入场动画；换绑目标会再次触发）。

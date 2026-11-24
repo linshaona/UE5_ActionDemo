@@ -147,11 +147,17 @@ bool UCBossHealthBarWidget::ResolveTarget(UAbilitySystemComponent*& OutTargetASC
 		return false;
 	}
 
-	// 2) Coop / 联机：GameState 登记处（GM 生成 Boss 时登记并复制到各客户端）
+	// 2) 区域对局：进入战斗后绑定 GameState 登记的 Boss。
+	const bool bRegionEncounter = MatchGS && MatchGS->HasRegionEncounter();
+	if (bRegionEncounter && MatchGS->GetMatchPhase() != EMatchPhase::InProgress)
+	{
+		return false;
+	}
+
 	ACBaseEnemyCharacter* Boss = MatchGS ? MatchGS->GetBossEnemy() : nullptr;
 
-	// 3) 单机 / 未登记：扫描场上 ACBossEnemy 子类（设计上一局一个 Boss，取首个）
-	if (!Boss)
+	// 3) 没有区域流程的旧关卡：扫描场上第一个 Boss。
+	if (!Boss && !bRegionEncounter)
 	{
 		TActorIterator<ACBossEnemy> BossIt(World);
 		Boss = BossIt ? *BossIt : nullptr;

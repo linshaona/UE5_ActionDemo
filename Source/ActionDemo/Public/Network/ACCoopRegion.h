@@ -47,7 +47,7 @@ struct FExtraBossSpawn
  *
  * 一个区域 = 一场 Boss 编队战 + 一个复活点（检查点）+ 一个开战区 + 一份可选 RegionLevel 专属内容子关卡：
  *  - 敌人预置在 RegionLevel 子关卡或 persistent 关卡（打 Region_N 标签），GM 只认领不生成；
- *  - 可参战玩家全部进入开战区 → 加载区域子关卡 → 认领预置敌人并挂待战 → 自动倒计时开局；
+ *  - 开始等待本区域时预加载子关卡，预置敌人进入待战；可参战玩家全部进圈后认领敌人并进入入场演出或开战；
  *  - 编队全灭 → 区域通关：死亡的队友在本区域复活点复活，推进到下一区域；
  *  - 全员倒下 → 区域失败：卸载重载本区域子关卡恢复全部预置敌人，全队回本区域复活点重打。
  *
@@ -68,7 +68,7 @@ public:
 	float GetArenaRadius() const { return ArenaRadius; }
 	TSubclassOf<ACBaseEnemyCharacter> GetBossClassOverride() const { return BossClassOverride; }
 
-	/** 本区域专属内容子关卡（空 = 无独立内容；流送由 ACGameState 按进入的区域驱动） */
+	/** 本区域专属内容子关卡（空 = 无独立内容；流送由 ACGameState 按待挑战和已进入的区域驱动） */
 	TSoftObjectPtr<UWorld> GetRegionLevel() const { return RegionLevel; }
 
 	/** Boss 入场 CG 关卡序列（区域首进开战时各端本地播放；空 = 本区无入场 CG，进圈直接开战倒计时） */
@@ -106,8 +106,8 @@ protected:
 	TSubclassOf<ACBaseEnemyCharacter> BossClassOverride;
 
 	/**
-	 * 本区域专属环境内容的子关卡（按世界坐标原地搭建，与主关卡对位；空 = 该区域无独立内容）。
-	 * 进入本区域开战区时由对局流程全端动态加载、进入其他区域时卸载（见 ACGameState::ApplyRegionStreaming）。
+	 * 本区域预置敌人的子关卡（按世界坐标原地搭建，与主关卡对位；空 = 该区域无独立内容）。
+	 * 开始等待本区域时各端加载，进入下一区域后卸载（见 ACGameState::ApplyRegionStreaming）。
 	 * 区域间过渡地面、灯光、NavMeshBoundsVolume、PlayerStart 与本 Actor 本体必须留在 persistent 关卡
 	 */
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Region")

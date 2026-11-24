@@ -8,6 +8,7 @@
 
 class ACBaseEnemyCharacter;
 class APlayerState;
+class ULevel;
 class ULevelStreamingDynamic;
 
 /** 对局模式（Single/Coop/PvP；由 GameMode 在 InitGameState 写入，复制给所有客户端） */
@@ -74,6 +75,9 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Match")
 	ACBaseEnemyCharacter* GetBossEnemy() const;
 
+	/** 区域对局的 Boss 血条由已认领编队和战斗阶段决定。 */
+	bool HasRegionEncounter() const;
+
 	UFUNCTION(BlueprintPure, Category = "Match")
 	int32 GetCountdownSeconds() const { return CountdownSeconds; }
 
@@ -89,9 +93,12 @@ public:
 
 	/**
 	 * 指定区域的子关卡内容在本端是否就绪（GameMode 开局门禁用）：
-	 * 区域未配置子关卡（或加载失败放弃）= 就绪；已配置 = 对应流送实例 IsLevelLoaded
+	 * 区域未配置子关卡（或加载失败放弃）= 就绪；已配置 = 对应流送实例已加入世界并可见
 	 */
 	bool IsRegionContentLoaded(int32 RegionIndex) const;
+
+	const ULevel* GetRegionStreamingLevel(int32 RegionIndex) const;
+	bool IsRegionStreamingLevel(const ULevel* Level) const;
 
 	/**
 	 * 获取指定区域当前已加载动态子关卡对应的 StreamingWorld（供 Boss 入场 CG 的
@@ -127,10 +134,12 @@ public:
 	void ClearRematchConfirmations();
 
 	/**
-	 * 进入区域（仅服务器，GM 进圈判定时调用）：值变化时复制到全端。
-	 * 服务器本端直接应用流送；客户端经 OnRep_ReplicatedRegionIndex 应用
+	 * 进入区域（仅服务器，GM 进圈判定时调用）。全端同步入口雾门与已进入区域的子关卡。
 	 */
 	void SetReplicatedRegionIndex(int32 NewIndex);
+
+	/** 当前待挑战区域。各端在玩家进圈前加载它的子关卡。 */
+	void SetPreloadedRegionIndex(int32 NewIndex);
 
 	/** 登记已通关区域，由各端打开对应的出口雾门。仅服务器调用。 */
 	void MarkRegionCleared(int32 RegionIndex);
@@ -168,7 +177,7 @@ protected:
 	void OnRep_RematchConfirmedPlayers();
 
 	UFUNCTION()
-	void OnRep_ReplicatedRegionIndex();
+	void OnRep_RegionStreamingIndices();
 
 	UFUNCTION()
 	void OnRep_ClearedRegionIndices();
@@ -201,9 +210,13 @@ protected:
 	UPROPERTY(ReplicatedUsing = OnRep_RematchConfirmedPlayers)
 	TArray<TObjectPtr<APlayerState>> RematchConfirmedPlayers;
 
-	/** 玩家当前已进入的区域序号（GM 进圈判定时写入；客户端 OnRep 后各自流送区域内容） */
-	UPROPERTY(ReplicatedUsing = OnRep_ReplicatedRegionIndex)
+	/** 玩家当前已进入的区域序号（GM 进圈判定时写入）。 */
+	UPROPERTY(ReplicatedUsing = OnRep_RegionStreamingIndices)
 	int32 ReplicatedRegionIndex = -1;
+
+	/** GM 在开局或通关推进时公布的待挑战区域。 */
+	UPROPERTY(ReplicatedUsing = OnRep_RegionStreamingIndices)
+	int32 PreloadedRegionIndex = -1;
 
 	/** 记录本局已通关的区域，供复活中的玩家及后加入的客户端同步出口。 */
 	UPROPERTY(ReplicatedUsing = OnRep_ClearedRegionIndices)
@@ -212,12 +225,9 @@ protected:
 	/** 区域重载代数：仅用于生成唯一流送实例名，不复制（触发时机由 multicast 显式下发） */
 	int32 RegionReloadSerial = 0;
 
-	/**
-	 * 区域内容流送（全端各自执行，服务器在 Set 时、客户端在 OnRep 时进入）：
-	 * 加载目标区域的 RegionLevel 子关卡（恒等变换、实例名 Region_N 幂等），
-	 * 卸载其余区域实例——任意时刻至多"当前进入的区域"的内容在内存
-	 */
-	void ApplyRegionStreaming(int32 RegionIndex);
+	/** 保留已进入区域和待挑战区域的流送实例，卸载其余实例。 */
+	void ApplyRegionStreaming();
+	void LoadRegionIfNeeded(int32 RegionIndex);
 
 	/** 本端卸载并重新加载指定区域；Serial 只用于生成唯一流送实例名，防止旧实例尚未移除时命名冲突 */
 	void ReloadRegionLocal(int32 RegionIndex, int32 Serial);

@@ -19,6 +19,7 @@
 #include "GameplayTags/Tags.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Network/CGameState.h"
 #include "UI/CEnemyHealthBarWidget.h"
 #include "Utils/UCustomDefinition.h"
 
@@ -226,6 +227,11 @@ void ACBaseEnemyCharacter::BeginPlay()
 		if (HasAuthority())
 		{
 			InitializeAttributes();
+			if (const ACGameState* MatchGS = GetWorld()->GetGameState<ACGameState>();
+				MatchGS && MatchGS->IsRegionStreamingLevel(GetLevel()))
+			{
+				SetAwaitBattle(true);
+			}
 			GiveStartupAbilities();
 		}
 	}
